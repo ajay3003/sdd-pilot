@@ -846,11 +846,19 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await RealM2lb.EnsureCurrentAsync(page, _folder, output);
             var result = page.GetByTestId("dr-result");
 
+            // 2026-12-15 (ReviewPage): the summary, the findings and the earlier runs are always on the page; the other sections are extra tabs.
             async Task SectionAsync(string section)
             {
-                var tab = page.Locator($"[data-testid=dr-section][data-section={section}]");
+                if (section is "summary" or "findings") return;
+                if (section == "history")
+                {
+                    var runs = page.GetByTestId("dr-history");
+                    if (await runs.GetAttributeAsync("open") is null) await page.GetByTestId("dr-history-toggle").ClickAsync();
+                    return;
+                }
+                var tab = page.GetByTestId($"dr-extra-{section}");
                 await tab.ClickAsync();
-                await Assertions.Expect(tab).ToHaveAttributeAsync("aria-current", "true");
+                await Assertions.Expect(tab).ToHaveAttributeAsync("aria-selected", "true");
             }
 
             await steps.RunAsync("Dependency Review reviews M2LB with M2LB.Common included", async () =>
@@ -864,8 +872,8 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 await page.GetByTestId("dr-landing-run").ClickAsync();
                 await Assertions.Expect(result).ToBeVisibleAsync(new() { Timeout = 600000 });
                 await Assertions.Expect(page.Locator("[data-testid=dr-landing-included][data-repository='M2LB.Common']")).ToHaveAttributeAsync("data-pending", "false", new() { Timeout = 600000 });
-                await Assertions.Expect(page.GetByTestId("dr-kpis")).ToContainTextAsync(new Regex(@"\b2\s*repositories"), new() { Timeout = 120000 });
-                return $"KPIs: {(await page.GetByTestId("dr-kpis").InnerTextAsync()).Replace('\n', ' ')}";
+                await Assertions.Expect(page.GetByTestId("dr-coverage-value")).ToHaveTextAsync(new Regex(@"/\s*2$"), new() { Timeout = 120000 });
+                return $"summary: {(await page.GetByTestId("dr-summary").InnerTextAsync()).Replace('\n', ' ')}";
             });
 
             await steps.RunAsync("Dependency Review › Update flow: M2LB's 51 Renovate rules, groups and the never-updated Parquet.Net", async () =>
@@ -886,13 +894,12 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Dependency Review › Findings: findings that need review and the coverage limitations", async () =>
             {
                 await SectionAsync("findings");
-                await Assertions.Expect(page.GetByTestId("dr-attention")).ToContainTextAsync("Needs review");
                 var count = await page.GetByTestId("dr-findings-count").InnerTextAsync();
-                var rules = await AttrsAsync(page.GetByTestId("dr-finding-group"), "data-rule");
+                var rules = (await AttrsAsync(page.GetByTestId("dr-finding"), "data-finding")).Select(id => id.Split('|')[0]).Distinct().ToArray();
                 if (rules.Length == 0) await Assertions.Expect(page.GetByTestId("dr-no-findings")).ToHaveTextAsync("No policy findings need review.");
-                var repositories = await AttrsAsync(page.GetByTestId("dr-finding"), "data-repository");
+                var repositories = await AttrsAsync(page.GetByTestId("dr-finding"), "data-area");
                 repositories.Should().OnlyContain(r => r == "M2LB" || r == "M2LB.Common");
-                (await AttrsAsync(page.GetByTestId("dr-limitation"), "data-rule")).Should().Contain("runtime-not-assessed");
+                (await page.GetByTestId("dr-not-checked-item").CountAsync()).Should().BeGreaterThan(0, "the offline review names what it could not evaluate (runtime automation among them) under «Not checked»");
                 return $"«{count.Trim()}» · groups [{string.Join(", ", rules)}] · repositories [{string.Join(", ", repositories.Distinct())}]";
             });
 
@@ -988,34 +995,33 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Dependency Review › History: the stored source reviews", async () =>
             {
                 await SectionAsync("history");
-                var options = await page.GetByTestId("dr-history").First.Locator("option").AllInnerTextsAsync();
+                var options = await page.GetByTestId("dr-history-run").First.Locator("option").AllInnerTextsAsync();
                 options.Should().Contain(o => o.StartsWith("Source review") && o.Contains("finding"));
                 return string.Join(" | ", options.Take(4));
             });
 
             await steps.RunAsync("Dependency Review › «Review again» stores a second run; History lists it first and shows it", async () =>
             {
-                var before = (await page.GetByTestId("dr-history").First.Locator("option").AllInnerTextsAsync()).Count(o => o.StartsWith("Source review"));
+                var before = (await page.GetByTestId("dr-history-run").First.Locator("option").AllInnerTextsAsync()).Count(o => o.StartsWith("Source review"));
                 var again = page.GetByTestId("dr-landing-run");
                 await Assertions.Expect(again).ToHaveTextAsync(new Regex("Review again"), new() { Timeout = 60000 });
                 await again.ClickAsync();
                 // The review runs (the button is busy); afterwards the History section lists every stored source review.
-                async Task<int> MostOptionsAsync() => (await page.GetByTestId("dr-history").EvaluateAllAsync<int[]>("ss => ss.map(s => s.options.length)")).DefaultIfEmpty(0).Max();
+                async Task<int> MostOptionsAsync() => (await page.GetByTestId("dr-history-run").EvaluateAllAsync<int[]>("ss => ss.map(s => s.options.length)")).DefaultIfEmpty(0).Max();
                 var seen = new List<string>();
                 var count = 0;
                 for (var deadline = DateTime.UtcNow.AddMinutes(10); DateTime.UtcNow < deadline; await page.WaitForTimeoutAsync(3000))
                 {
                     if (await page.GetByTestId("dr-error").CountAsync() > 0) throw new Xunit.Sdk.XunitException("Review again failed: " + Flat(await page.GetByTestId("dr-error").InnerTextAsync()));
                     if (!await again.IsEnabledAsync()) { seen.Add("busy"); continue; }
-                    var tab = page.Locator("[data-testid=dr-section][data-section=history]");
-                    if (await tab.CountAsync() > 0 && await tab.GetAttributeAsync("aria-current") != "true") await tab.ClickAsync();
+                    if (await page.GetByTestId("dr-history").CountAsync() > 0 && await page.GetByTestId("dr-history").GetAttributeAsync("open") is null) await page.GetByTestId("dr-history-toggle").ClickAsync();
                     count = await MostOptionsAsync();
                     seen.Add($"options {count}");
                     if (count >= before + 2) break;
                 }
                 count.Should().BeGreaterThanOrEqualTo(before + 2,
                     $"«Review again» stores a second source review in History (before {before} stored; observed: {string.Join(", ", seen.Distinct())}; landing «{(await page.GetByTestId("dr-landing").CountAsync() > 0 ? Flat(await page.GetByTestId("dr-landing").InnerTextAsync()) : "")}»)");
-                var history = page.Locator("[data-testid=dr-history-section] [data-testid=dr-history]");
+                var history = page.Locator("[data-testid=dr-history] [data-testid=dr-history-run]");
                 await Assertions.Expect(history).ToBeVisibleAsync(new() { Timeout = 30000 });
                 var options = (await history.Locator("option").AllInnerTextsAsync()).Skip(1).ToArray();
                 (await history.InputValueAsync()).Should().Be(await history.Locator("option").Nth(1).GetAttributeAsync("value"), "the newest stored run is the one shown");

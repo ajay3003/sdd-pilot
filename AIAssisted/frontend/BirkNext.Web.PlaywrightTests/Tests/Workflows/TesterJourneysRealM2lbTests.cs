@@ -1332,14 +1332,14 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         else await page.EvaluateAsync("u => Blazor.navigateTo(u)", url);
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
         await page.GetByTestId("dr-landing-run").WaitForAsync(new() { Timeout = 240000 });
-        try { await page.Locator("[data-testid=dr-section]").First.WaitForAsync(new() { Timeout = 15000 }); }
+        try { await page.Locator("[data-testid=dr-extras] [role=tab]").First.WaitForAsync(new() { Timeout = 15000 }); }
         catch (TimeoutException)
         {
             await page.GetByTestId("dr-landing-run").ClickAsync();
-            await page.Locator("[data-testid=dr-section]").First.WaitForAsync(new() { Timeout = 300000 });
+            await page.Locator("[data-testid=dr-extras] [role=tab]").First.WaitForAsync(new() { Timeout = 300000 });
         }
-        if (await page.Locator("[data-testid=dr-section][aria-current=true]").First.GetAttributeAsync("data-section") != "automation")
-            await page.Locator("[data-testid=dr-section][data-section=automation]").ClickAsync();
+        if (await page.Locator("[data-testid=dr-extras] [role=tab][aria-selected=true]").First.GetAttributeAsync("data-key") != "automation")
+            await page.Locator("[data-testid=dr-extra-automation]").ClickAsync();
         var automation = page.GetByTestId("dr-automation");
         await Assertions.Expect(automation).ToBeVisibleAsync(new() { Timeout = 300000 });
         await automation.Locator("[data-testid=rc-case], [data-testid=rc-cases-none], [data-testid=rc-cases-no-project], [data-testid=dr-automation-open-case]").First.WaitForAsync(new() { Timeout = 120000 });

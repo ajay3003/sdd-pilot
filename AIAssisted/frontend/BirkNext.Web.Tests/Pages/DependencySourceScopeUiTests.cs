@@ -52,14 +52,19 @@ public sealed class DependencySourceScopeUiTests : BunitContext
     {
         Setup(sourceAnalysisEnabled);
         var cut = Render<DependencyReview>();
-        cut.Find("[data-testid='dr-mode'][data-mode='Source']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Source']").Click();
         return cut;
     }
 
-    private static string Next(IRenderedComponent<DependencyReview> cut) => cut.Find("[data-testid='dr-next-text']").TextContent;
+    private static string Next(IRenderedComponent<DependencyReview> cut) => cut.Find("[data-testid='dr-next-action']").TextContent;
 
-    private static void Section(IRenderedComponent<DependencyReview> cut, string section) =>
-        cut.FindAll("[data-testid='dr-section']").Single(s => s.GetAttribute("data-section") == section).Click();
+    /// <summary>Opens one section of the stored source review. Since 2026-12-15 (ReviewPage) the summary, the findings and the history are always on
+    /// the page; the other sections are the review's extra tabs (dr-extra-…).</summary>
+    private static void Section(IRenderedComponent<DependencyReview> cut, string section)
+    {
+        if (section is "summary" or "findings" or "history") return;
+        cut.Find($"[data-testid='dr-extra-{section}']").Click();
+    }
 
     private static DependencyReviewResult Run(bool scoped) => new()
     {
@@ -82,9 +87,8 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         var cut = Open();
         cut.Find("[data-testid='dr-source-empty']").TextContent.Should().Contain("No source snapshot available").And.Contain("managed by Source Analysis");
         cut.Find("[data-testid='dr-open-source-analysis']").GetAttribute("href").Should().Be("source-analysis?returnTo=dependency-review");
-        cut.FindAll("[data-testid='dr-setup'] input[type=file]").Select(i => i.GetAttribute("accept")).Should().Equal(new[] { ".json,.json5,.renovaterc" }, "only the optional Renovate config override remains — no source ZIP");
+        cut.FindAll("[data-testid='dr-override'] input[type=file]").Select(i => i.GetAttribute("accept")).Should().Equal(new[] { ".json,.json5,.renovaterc" }, "only the optional Renovate config override remains — no source ZIP");
         Next(cut).Should().Be("Open Source Analysis");
-        cut.Find("[data-testid='dr-readiness-state']").ClassList.Should().NotContain("dr-badge-attention", "no snapshot is not a failure");
         cut.Find("[data-testid='dr-next-action']").GetAttribute("data-action").Should().Be(nameof(DependencyReviewNextAction.OpenSourceAnalysis), "no run is offered without a snapshot");
     }
 
@@ -133,7 +137,7 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         cut.Find("[data-testid='dr-next-action']").Click();
         _api.LastRequest!.RelatedSnapshotIds.Should().Equal(SourceScopeFixture.Common.SnapshotId);
 
-        cut.Find("[data-testid='dr-mode'][data-mode='Source']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Source']").Click();
         cut.Find("[data-testid='dr-related-remove']").Click();
         cut.Find("[data-testid='dr-related-count']").TextContent.Should().Contain("None included");
         cut.Find("[data-testid='dr-primary-summary']").Should().NotBeNull("removing a related source keeps the primary");
@@ -210,8 +214,8 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         cut.Find("[data-testid='dr-primary']").Change(old.SnapshotId.ToString());
         cut.Find("[data-testid='dr-primary-evidence']").TextContent.Should().Contain("Not available").And.Contain("Analyze the archive again in Source Analysis");
         Next(cut).Should().Be("Choose a snapshot with dependency evidence");
-        cut.Find("[data-testid='dr-ready-row'][data-row='declared'] [data-testid='dr-ready-state']").TextContent.Should().Be("Not available");
-        cut.Find("[data-testid='dr-readiness']").TextContent.Should().NotContain("Failed");
+        cut.Find("[data-testid='dr-ready-row'][data-row='declared'] .ui-check-row-status").TextContent.Trim().Should().Be("Not available");
+        cut.Find("[data-testid='dr-readiness-card']").TextContent.Should().NotContain("Failed");
         cut.Find("[data-testid='dr-next-action']").GetAttribute("data-action").Should().Be(nameof(DependencyReviewNextAction.ChooseSourceSnapshot), "no run is offered without dependency evidence");
     }
 
@@ -222,7 +226,7 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         cut.Find("[data-testid='dr-source-disabled']").TextContent.Should().Contain("Source Analysis is disabled").And.Contain("no snapshot or result is removed").And.Contain("inventory, SBOM and deployed evidence remain available");
         _api.ScopeCalls.Should().BeEmpty("hidden Source Analysis is not bypassed");
         Next(cut).Should().Be("Choose other dependency evidence");
-        cut.FindAll("[data-testid='dr-mode']").Should().HaveCount(4, "existing inventory, SBOM and deployed evidence stay available");
+        cut.FindAll("[data-testid='dr-modes'] [data-key]").Should().HaveCount(4, "existing inventory, SBOM and deployed evidence stay available");
     }
 
     [Fact]

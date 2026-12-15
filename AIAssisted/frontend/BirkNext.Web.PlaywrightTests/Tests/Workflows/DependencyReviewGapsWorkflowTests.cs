@@ -57,11 +57,11 @@ public sealed class DependencyReviewGapsWorkflowTests(ITestOutputHelper output) 
         var name = SyntheticProjects.NewName("DrGaps");
         await ImportAndReviewAsync(page, name, DependencyReviewGapsSource.Zip(name, lockFile: true, ignoreEntries: true));
 
-        // 2. The Summary says how much there is to look at and opens the section.
-        var summary = page.GetByTestId("dr-summary-supply-chain");
-        await Assertions.Expect(summary).ToContainTextAsync("to look at", new() { Timeout = 60000 });
-        await summary.GetByRole(AriaRole.Button).ClickAsync();
-        await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=supply-chain]")).ToHaveAttributeAsync("aria-current", "true");
+        // 2. 2026-12-15 (ReviewPage): the «Build & supply chain» tab carries the engine's count and opens the section.
+        var tab = page.GetByTestId("dr-extra-supply-chain");
+        await Assertions.Expect(tab.Locator(".ui-badge")).ToBeVisibleAsync(new() { Timeout = 60000 });
+        await tab.ClickAsync();
+        await Assertions.Expect(tab).ToHaveAttributeAsync("aria-selected", "true");
         var panel = page.GetByTestId("dr-supply-chain");
         await Assertions.Expect(panel).ToBeVisibleAsync();
         var headline = page.GetByTestId("dr-sc-headline");
@@ -99,13 +99,13 @@ public sealed class DependencyReviewGapsWorkflowTests(ITestOutputHelper output) 
 
         // 7. A deep link opens the section on the stored review.
         await page.GotoAsync(Url("dependency-review?section=supply-chain"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=supply-chain]")).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = 240000 });
+        await Assertions.Expect(page.GetByTestId("dr-extra-supply-chain")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 240000 });
         await Assertions.Expect(page.GetByTestId("dr-sc-in-source-row")).ToHaveCountAsync(1, new() { Timeout = 60000 });
 
         // 8. Another source without a lock file: indirect packages are honestly not checked — never «no advisories».
         var bare = SyntheticProjects.NewName("DrGapsNoLock");
         await ImportAndReviewAsync(page, bare, DependencyReviewGapsSource.Zip(bare, lockFile: false, ignoreEntries: false));
-        await page.Locator("[data-testid=dr-section][data-section=supply-chain]").ClickAsync();
+        await page.GetByTestId("dr-extra-supply-chain").ClickAsync();
         await Assertions.Expect(page.GetByTestId("dr-sc-indirect-coverage")).ToHaveAttributeAsync("data-state", "NotChecked", new() { Timeout = 60000 });
         await Assertions.Expect(page.GetByTestId("dr-sc-indirect-coverage")).ToContainTextAsync("Indirect packages not checked: no lock file in source");
         await Assertions.Expect(page.GetByTestId("dr-sc-summary")).ToContainTextAsync("Indirect packages not checked: no lock file in source");

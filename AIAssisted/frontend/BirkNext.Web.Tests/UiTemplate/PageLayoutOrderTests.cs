@@ -25,7 +25,9 @@ public sealed class PageLayoutOrderTests
         { "Pages/PerformanceTestReview.razor", ["TestId=\"pt-guided-setup\"", "data-testid=\"pt-readiness-cta\""] },
         { "Pages/PerformanceTestReview.razor", ["@SetupCard()", "data-testid=\"pt-next-step\""] },
         { "Pages/PerformanceTestReview.razor", ["PerformanceTestPlansPanel @ref=\"_plansPanel\"", "data-testid=\"ptp-run-progress\"", "data-testid=\"ptp-run-results\""] },
-        { "Pages/DependencyReview.razor", ["data-testid=\"dr-readiness-help\"", "data-testid=\"dr-ready-details\"", "data-testid=\"dr-next-action\"", "data-testid=\"dr-status\""] },
+        // 2026-12-15: Dependency Review renders through the kit ReviewPage (scope → advanced → card → action → results are the template's order);
+        // these markers keep the page's own slot content in that order too.
+        { "Pages/DependencyReview.razor", ["data-testid=\"dr-landing\"", "data-testid=\"dr-modes\"", "data-testid=\"dr-override\"", "data-testid=\"dr-landing-run\"", "data-testid=\"dr-next-action\"", "data-testid=\"dr-status\""] },
         { "Pages/ProjectImport.razor", ["data-testid=\"pi-source-only-note\"", "data-testid=\"pi-choose-file\""] },
         { "Pages/ProjectImport.razor", ["data-testid=\"pi-app-required\"", "data-testid=\"pi-format-required\"", "data-testid=\"pi-roles-required\"", "data-testid=\"pi-import\""] },
         { "Components/GitImportWizard.razor", ["data-testid=\"giw-needs-fetch\"", "OnClick=\"ImportAsync\""] },
@@ -60,8 +62,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/IntegrationQualityReview.razor", ["@ReviewCoverage(readiness, profile)\n                    @* 2026-12-13", "@ReadinessSummaryCard(toolReadiness)\n                    @RunBar(readiness, profile, \"iqr-run\")"] },
         { "Pages/PerformanceTestReview.razor", ["@SetupCard()", "@ReadinessSummaryCard()\n        <div class=\"ptc-next", "data-testid=\"pt-next-step\""] },
         { "Pages/PipelineReview.razor", ["@ReadinessSummaryCard()\n        <section class=\"prv-evidence\"", "data-testid=\"pr-scope\""] },
-        { "Pages/DependencyReview.razor", ["@ReadinessSummaryCard()\n            <div class=\"dr-landing-actions\">", "data-testid=\"dr-landing-run\""] },
-        { "Pages/DependencyReview.razor", ["data-testid=\"dr-ready-details\"", "@ReadinessSummaryCard()\n        <div class=\"dr-actions\">", "data-testid=\"dr-next-action\""] },
+        { "Pages/DependencyReview.razor", ["<ReviewPage Title=\"Dependency Review\"", "    <Scope>", "    <Advanced>", "    <Action Context=\"action\">", "    <FindingsToolbar>", "    <Extras>", "    <History>", "</ReviewPage>"] },
     };
 
     [Theory]
@@ -102,7 +103,8 @@ public sealed class PageLayoutOrderTests
     [InlineData("Pages/InfrastructureReview.razor")]
     [InlineData("Pages/ResilienceReview.razor")]
     [InlineData("Pages/MessagingReview.razor")]
-    [InlineData("Pages/DependencyReview.razor")]
+    // Dependency Review left this list on 2026-12-15: it renders through the kit ReviewPage, whose ReadinessPage holds the one pill and the
+    // one card (ReviewPageTests G-RV1).
     public void Every_tool_page_has_the_readiness_pill_in_its_title_row_and_the_card(string file)
     {
         var text = File.ReadAllText(Path.Combine(UiTemplatePaths.Web, file));

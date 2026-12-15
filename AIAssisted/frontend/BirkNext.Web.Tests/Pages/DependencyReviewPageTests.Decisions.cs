@@ -56,21 +56,18 @@ public sealed partial class DependencyReviewPageTests
             && r.FindingKey == ScopeKey && r.Reason == FindingDismissReason.FalsePositive && r.Comment == "The rule text is old; the matcher is right");
         cut.Find("[data-testid='dr-findings-count']").TextContent.Should().Be("1 finding");
         cut.Find("[data-testid='dr-decision-dismissed-count']").TextContent.Should().Contain("1 dismissed");
-        cut.FindAll("[data-testid='dr-finding-group']").Select(g => g.GetAttribute("data-rule")).Should().Equal("renovate-missing");
-        cut.Find("[data-testid='dr-kpi-findings']").TextContent.Should().StartWith("1");
-        cut.Find("[data-testid='dr-section'][data-section='findings']").TextContent.Should().Contain("1");
+        FindingRules(cut).Should().Equal("renovate-missing");
+        SummaryTotal(cut).Should().Be(1);
+        cut.Find("[data-testid='dr-findings']").GetAttribute("data-count").Should().Be("1");
 
         cut.Find("[data-testid='dr-decision-filter'] [data-key='Dismissed']").Click();
-        cut.FindAll("[data-testid='dr-finding-group']").Select(g => g.GetAttribute("data-rule")).Should().Equal("rule-scope-inconsistent");
+        FindingRules(cut).Should().Equal("rule-scope-inconsistent");
         cut.Find($"{DrControl(ScopeKey)} [data-testid='dr-decision-summary']").TextContent.Should().Be("Dismissed (False positive) on 2026-12-12 10:00 UTC by tester@birk.no");
         cut.Find($"{DrControl(ScopeKey)} [data-testid='dr-decision-comment']").TextContent.Should().Contain("The rule text is old");
 
-        Open(cut, "summary");
-        cut.Find("[data-testid='dr-summary-needs-review']").TextContent.Should().Be("1");
-        cut.Find("[data-testid='dr-headline']").TextContent.Should().Contain("1 policy observation needs review");
+        SummaryTotal(cut).Should().Be(1, "the summary is built from the same findings as the cards");
 
         // Undo → open again.
-        Open(cut, "findings");
         cut.Find("[data-testid='dr-decision-filter'] [data-key='Dismissed']").Click();
         cut.Find($"{DrControl(ScopeKey)} [data-testid='dr-decision-undo']").Click();
         decisions.Stored.Should().BeEmpty();
@@ -98,7 +95,7 @@ public sealed partial class DependencyReviewPageTests
         changed.GetAttribute("data-state").Should().Be("open");
         changed.QuerySelector("[data-testid='dr-decision-changed']")!.TextContent.Trim().Should()
             .Be("Changed since it was accepted on 2026-12-10 07:15 UTC by per@birk.no: the earlier decision no longer applies, so it is open again.");
-        cut.Find("[data-testid='dr-kpi-findings']").TextContent.Should().StartWith("1");
+        SummaryTotal(cut).Should().Be(1);
         decisions.Requests.Should().BeEmpty("reading never writes a decision");
     }
 

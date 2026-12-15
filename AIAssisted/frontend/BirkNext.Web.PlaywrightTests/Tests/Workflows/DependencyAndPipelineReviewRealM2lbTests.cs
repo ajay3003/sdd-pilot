@@ -69,35 +69,32 @@ public sealed class DependencyAndPipelineReviewRealM2lbTests(ITestOutputHelper o
             else await Assertions.Expect(result).Not.ToHaveAttributeAsync("data-run", storedRun, new() { Timeout = 600000 });
             await Assertions.Expect(runButton).ToBeEnabledAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("dr-landing-reviewed")).ToBeVisibleAsync(new() { Timeout = 120000 });
-            var kpis = (await page.GetByTestId("dr-kpis").InnerTextAsync()).Replace('\n', ' ');
-            output.WriteLine($"    reviewed in {(DateTime.UtcNow - started).TotalSeconds:0} s · {await page.GetByTestId("dr-result-identity").InnerTextAsync()} · KPIs: {kpis}");
+            var kpis = (await page.GetByTestId("dr-summary").InnerTextAsync()).Replace('\n', ' ');
+            output.WriteLine($"    reviewed in {(DateTime.UtcNow - started).TotalSeconds:0} s · {await page.GetByTestId("dr-result-identity").InnerTextAsync()} · summary: {kpis}");
             await Shot(page, "c-dr-02-result.png");
 
-            // 3. The KPIs open their sections.
-            await page.GetByTestId("dr-kpi-rules").ClickAsync();
-            await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=rules]")).ToHaveAttributeAsync("aria-current", "true");
-            await page.GetByTestId("dr-kpi-findings").ClickAsync();
-            await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=findings]")).ToHaveAttributeAsync("aria-current", "true");
-            output.WriteLine($"[DR{++step}] KPI «Renovate rules» → rules, KPI «need review» → findings");
+            // 3. 2026-12-15 (ReviewPage): the summary and the findings are always on the page; the extras open on «How updates flow».
+            await Assertions.Expect(page.GetByTestId("dr-findings")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("dr-extra-rules")).ToHaveAttributeAsync("aria-selected", "true");
+            output.WriteLine($"[DR{++step}] summary + findings shown; the extras open on the rules");
 
             // 4. Every section (including Automation) opens and shows its content.
-            var sections = await page.GetByTestId("dr-section").EvaluateAllAsync<string[][]>("bs => bs.map(b => [b.dataset.section, b.textContent.trim()])");
+            var sections = await page.Locator("[data-testid=dr-extras] [role=tab]").EvaluateAllAsync<string[][]>("bs => bs.map(b => [b.dataset.key, b.textContent.trim()])");
             output.WriteLine($"[DR{++step}] Sections: {string.Join(" | ", sections.Select(s => s[1]))}");
-            sections.Select(s => s[0]).Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical", "history");
+            sections.Select(s => s[0]).Should().Equal("automation", "rules", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical");
             foreach (var section in sections)
             {
                 var before = pageErrors.Count;
-                var tab = page.Locator($"[data-testid=dr-section][data-section={section[0]}]");
+                var tab = page.GetByTestId($"dr-extra-{section[0]}");
                 await tab.ClickAsync();
-                await Assertions.Expect(tab).ToHaveAttributeAsync("aria-current", "true");
+                await Assertions.Expect(tab).ToHaveAttributeAsync("aria-selected", "true");
                 await page.WaitForTimeoutAsync(300);
                 var text = await result.InnerTextAsync();
                 output.WriteLine($"    {section[0]}: {text.Length} characters in the result{(pageErrors.Count > before ? " · PAGE ERROR" : "")}");
                 if (section[0] == "automation") await Assertions.Expect(page.GetByTestId("dr-automation")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                if (section[0] == "summary") await Assertions.Expect(page.GetByTestId("dr-summary")).ToBeVisibleAsync();
                 await Shot(page, $"c-dr-03-section-{section[0]}.png");
             }
-            await page.Locator("[data-testid=dr-section][data-section=summary]").ClickAsync();
+            await page.GetByTestId("dr-extra-rules").ClickAsync();
             await RealM2lbChecks.NoHorizontalScrollAsync(page, "Dependency Review result", problems);
 
             // 5. Export the review as HTML.
@@ -112,7 +109,7 @@ public sealed class DependencyAndPipelineReviewRealM2lbTests(ITestOutputHelper o
 
             // 6. A deep link opens a section; a reload shows the stored review again.
             await page.GotoAsync(Url("dependency-review?section=automation"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=automation]")).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("dr-extra-automation")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("dr-automation")).ToBeVisibleAsync(new() { Timeout = 60000 });
             output.WriteLine($"[DR{++step}] ?section=automation opens Automation on the stored review");
 

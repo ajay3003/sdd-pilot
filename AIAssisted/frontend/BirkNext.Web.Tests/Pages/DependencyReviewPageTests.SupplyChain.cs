@@ -8,7 +8,7 @@ namespace BirkNext.Web.Tests.Pages;
 public sealed partial class DependencyReviewPageTests
 {
     [Fact]
-    public void Build_and_supply_chain_is_a_section_with_the_engines_count_and_the_summary_links_to_it()
+    public void Build_and_supply_chain_is_a_tab_with_the_engines_count()
     {
         var two = Fixture();
         _api.Result = two with
@@ -27,13 +27,13 @@ public sealed partial class DependencyReviewPageTests
         var cut = RunReview();
         var limits = DependencySupplyChainFacts.Evaluate(_api.Result).Limits.Count;
 
-        var tab = cut.FindAll("[data-testid='dr-section']").Single(s => s.GetAttribute("data-section") == "supply-chain");
+        // 2026-12-15 (ReviewPage): the section is an extra tab with the engine's count.
+        var tab = cut.Find("[data-testid='dr-extra-supply-chain']");
         tab.TextContent.Should().StartWith("Build & supply chain");
-        tab.QuerySelector(".dr-section-count")!.TextContent.Should().Be(limits.ToString());
-        cut.Find("[data-testid='dr-summary-supply-chain']").TextContent.Should().Contain($"{limits} things to look at");
+        tab.QuerySelector(".ui-badge")!.TextContent.Should().Be(limits.ToString());
 
-        cut.Find("[data-testid='dr-summary-supply-chain'] button").Click();
-        cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("supply-chain");
+        tab.Click();
+        cut.Find("[data-testid='dr-extra-supply-chain']").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid='dr-supply-chain']");
         cut.FindAll("[data-testid='dr-sc-repository']").Should().HaveCount(_api.Result.Repositories.Count);
         cut.Find("[data-testid='dr-sc-in-source-row']").TextContent.Should().Contain("M2LB.Common: 6.6.0 in 3 projects · 6.2.0 in Mu (1)");

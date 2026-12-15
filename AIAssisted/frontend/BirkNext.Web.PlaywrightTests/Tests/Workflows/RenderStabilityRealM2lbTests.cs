@@ -244,12 +244,12 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
                     await Assertions.Expect(page.GetByTestId("dr-landing-reviewed")).ToBeVisibleAsync(new() { Timeout = 600000 });
                 }
                 await Assertions.Expect(page.GetByTestId("dr-result")).ToBeVisibleAsync(new() { Timeout = 240000 });
-                var sections = await page.GetByTestId("dr-section").EvaluateAllAsync<string[]>("bs => bs.map(b => b.dataset.section)");
+                var sections = await page.Locator("[data-testid=dr-extras] [role=tab]").EvaluateAllAsync<string[]>("bs => bs.map(b => b.dataset.key)");
                 var seen = new List<string>();
                 foreach (var section in sections)
                 {
-                    await page.Locator($"[data-testid=dr-section][data-section={section}]").ClickAsync();
-                    await Assertions.Expect(page.Locator($"[data-testid=dr-section][data-section={section}]")).ToHaveAttributeAsync("aria-current", "true");
+                    await page.GetByTestId($"dr-extra-{section}").ClickAsync();
+                    await Assertions.Expect(page.GetByTestId($"dr-extra-{section}")).ToHaveAttributeAsync("aria-selected", "true");
                     await StableRender.AssertStableAsync(page, $"Dependency Review › {section}", idleMs: 1500, windowMs: 2000);
                     seen.Add(section);
                 }

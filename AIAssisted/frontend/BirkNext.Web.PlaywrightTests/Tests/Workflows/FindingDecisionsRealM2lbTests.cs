@@ -62,10 +62,10 @@ public sealed class FindingDecisionsRealM2lbTests(ITestOutputHelper output) : IA
             await Assertions.Expect(landingRun).ToBeEnabledAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("dr-landing-reviewed")).ToBeVisibleAsync(new() { Timeout = 120000 });
             var firstRun = await page.GetByTestId("dr-result").GetAttributeAsync("data-run");
-            await page.GetByTestId("dr-kpi-findings").ClickAsync();
+            await page.GetByTestId("dr-findings").ScrollIntoViewIfNeededAsync();
             await Assertions.Expect(page.GetByTestId("dr-decision-filter")).ToBeVisibleAsync(new() { Timeout = 60000 });
-            var kpi = page.Locator("[data-testid=dr-kpi-findings] .dr-kpi-n");
-            var before = Leading(await kpi.InnerTextAsync());
+            var kpi = page.GetByTestId("dr-findings"); // 2026-12-15 (ReviewPage): the open finding cards; the summary counts the same list
+            var before = int.Parse((await kpi.GetAttributeAsync("data-count"))!);
             var countBefore = (await page.GetByTestId("dr-findings-count").InnerTextAsync()).Trim();
             output.WriteLine($"[DR{++step}] Review {firstRun}: KPI «need review» {before} · Findings «{countBefore}» · filter «{(await page.GetByTestId("dr-decision-filter").InnerTextAsync()).Replace('\n', ' ')}»");
             before.Should().BeGreaterThan(0, "the real M2LB review has policy findings to decide on");
@@ -85,7 +85,7 @@ public sealed class FindingDecisionsRealM2lbTests(ITestOutputHelper output) : IA
             await page.GetByTestId("dr-decision-note").FillAsync("Playwright: reviewed with the team, not relevant for M2LB");
             await Assertions.Expect(confirm).ToBeEnabledAsync();
             await confirm.ClickAsync();
-            await Assertions.Expect(kpi).ToHaveTextAsync((before - 1).ToString(), new() { Timeout = 60000 });
+            await Assertions.Expect(kpi).ToHaveAttributeAsync("data-count", (before - 1).ToString(), new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("dr-findings-count")).ToContainTextAsync($"{before - 1} finding");
             await Assertions.Expect(page.GetByTestId("dr-decision-dismissed-count")).ToContainTextAsync("1 dismissed");
             await Assertions.Expect(page.Locator($"[data-testid=dr-decision][data-key=\"{key}\"]")).ToHaveCountAsync(0);
@@ -105,8 +105,8 @@ public sealed class FindingDecisionsRealM2lbTests(ITestOutputHelper output) : IA
             // 4. Reload: the stored review opens and the finding is still dismissed.
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("dr-result")).ToBeVisibleAsync(new() { Timeout = 240000 });
-            await Assertions.Expect(kpi).ToHaveTextAsync((before - 1).ToString(), new() { Timeout = 60000 });
-            await page.GetByTestId("dr-kpi-findings").ClickAsync();
+            await Assertions.Expect(kpi).ToHaveAttributeAsync("data-count", (before - 1).ToString(), new() { Timeout = 60000 });
+            await page.GetByTestId("dr-findings").ScrollIntoViewIfNeededAsync();
             await page.Locator("[data-testid=dr-decision-filter] [data-key=Dismissed]").ClickAsync();
             await Assertions.Expect(page.Locator($"[data-testid=dr-decision][data-key=\"{key}\"]")).ToHaveAttributeAsync("data-state", "dismissed", new() { Timeout = 60000 });
             output.WriteLine($"[DR{++step}] Reload: KPI {before - 1}, «{key}» still dismissed");
@@ -115,8 +115,8 @@ public sealed class FindingDecisionsRealM2lbTests(ITestOutputHelper output) : IA
             await page.GetByTestId("dr-landing-run").ClickAsync();
             await Assertions.Expect(page.GetByTestId("dr-result")).Not.ToHaveAttributeAsync("data-run", firstRun!, new() { Timeout = 600000 });
             var secondRun = await page.GetByTestId("dr-result").GetAttributeAsync("data-run");
-            await Assertions.Expect(kpi).ToHaveTextAsync((before - 1).ToString(), new() { Timeout = 60000 });
-            await page.GetByTestId("dr-kpi-findings").ClickAsync();
+            await Assertions.Expect(kpi).ToHaveAttributeAsync("data-count", (before - 1).ToString(), new() { Timeout = 60000 });
+            await page.GetByTestId("dr-findings").ScrollIntoViewIfNeededAsync();
             await page.Locator("[data-testid=dr-decision-filter] [data-key=Dismissed]").ClickAsync();
             var again = page.Locator($"[data-testid=dr-decision][data-key=\"{key}\"]");
             await Assertions.Expect(again).ToHaveAttributeAsync("data-state", "dismissed", new() { Timeout = 60000 });

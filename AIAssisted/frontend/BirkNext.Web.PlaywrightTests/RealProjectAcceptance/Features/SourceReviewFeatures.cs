@@ -97,7 +97,7 @@ public sealed class DependencyReviewFeature : AcceptanceFeature
     protected override async Task RunAsync(RealProjectAcceptanceContext context, PlaywrightAcceptanceSession session, FeatureResultBuilder result, CancellationToken ct)
     {
         await OpenAsync(session, result);
-        await session.Page.Locator("[data-testid=dr-mode][data-mode=Source]").ClickAsync();
+        await session.Page.Locator("[data-testid=dr-modes] [data-key=Source]").ClickAsync();
         var picked = await session.WaitAnyAsync(60_000, "[data-testid=dr-use-current]", "select[data-testid=dr-primary]", "[data-testid=dr-primary-summary]");
         if (picked == "[data-testid=dr-use-current]") await session.Page.Locator("[data-testid=dr-use-current]").ClickAsync();
         else if (picked == "select[data-testid=dr-primary]" && context.Workspace.SourceSnapshotId is { } id) await session.Page.Locator("select[data-testid=dr-primary]").SelectOptionAsync(id);
@@ -113,12 +113,13 @@ public sealed class DependencyReviewFeature : AcceptanceFeature
             result.Defect("dependency-review-failed", await session.TextAsync("[data-testid=dr-error]"));
             return;
         }
-        // Counts are in the result summary; the reviewed snapshots in the "Source scope" section.
-        var facts = await session.Page.Locator("[data-testid=dr-summary-scope] dl > div").EvaluateAllAsync<string[]>("els => els.map(e => e.querySelector('dt').innerText + '=' + e.querySelector('dd').innerText)");
+        // Counts and the reviewed snapshots are in the "Source scope" tab (2026-12-15: ReviewPage; the summary is by severity).
+        await session.Page.Locator("[data-testid=dr-extra-scope]").ClickAsync();
+        await session.Page.Locator("[data-testid=dr-result-scope] dl > div").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
+        var facts = await session.Page.Locator("[data-testid=dr-result-scope] dl > div").EvaluateAllAsync<string[]>("els => els.map(e => e.querySelector('dt').innerText + '=' + e.querySelector('dd').innerText)");
         int Fact(string label) => facts.Where(f => f.StartsWith(label + "=", StringComparison.OrdinalIgnoreCase)).Select(f => Number(f[(label.Length + 1)..])).FirstOrDefault();
         var declared = Fact("Dependencies discovered");
         var repositories = Fact("Repositories reviewed");
-        await session.Page.Locator("[data-testid=dr-section][data-section=scope]").ClickAsync();
         await session.Page.Locator("[data-testid=dr-result-scope-entry]").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 });
         var primary = await session.AttrAsync("[data-testid=dr-result-scope-entry][data-role=Primary]", "data-snapshot");
         result.Observe("status", await session.TextAsync("[data-testid=dr-status]")).Observe("primary snapshot", primary).Observe("repositories", repositories).Observe("declared dependencies", declared);

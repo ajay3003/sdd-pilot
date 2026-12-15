@@ -1142,7 +1142,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             await steps.RunAsync("Evidence chooser: four modes with their purpose", async () =>
             {
                 await ChooserAsync();
-                var titles = (await page.GetByTestId("dr-mode").Locator(".dr-mode-title").AllInnerTextsAsync()).Select(t => t.Trim()).ToArray();
+                var titles = (await page.Locator("[data-testid=dr-modes] [role=radio]").AllInnerTextsAsync()).Select(t => t.Trim()).ToArray();
                 titles.Should().Equal("Source snapshot", "Existing inventory", "Review SBOM", "Deployed evidence");
                 return string.Join(" | ", titles);
             });

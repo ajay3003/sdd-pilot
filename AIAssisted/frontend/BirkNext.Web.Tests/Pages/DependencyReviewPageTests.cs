@@ -180,8 +180,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         cut.Find("[data-testid='dr-related-chip']").TextContent.Should().Contain("M2LB.Common");
         if (withConfig)
         {
-            cut.Find("[data-testid='dr-override'] button").Click();
-            cut.FindComponents<InputFile>()[0].UploadFiles(InputFileContent.CreateFromText("{}", "renovate.json"));
+            cut.FindComponents<InputFile>().Single(f => f.Instance.AdditionalAttributes?.TryGetValue("accept", out var a) == true && a?.ToString() == ".json,.json5,.renovaterc").UploadFiles(InputFileContent.CreateFromText("{}", "renovate.json"));
         }
         cut.Find("[data-testid='dr-next-action']").GetAttribute("data-action").Should().Be(nameof(DependencyReviewNextAction.RunSourceReview));
         cut.Find("[data-testid='dr-next-action']").Click();
@@ -256,24 +255,40 @@ public sealed partial class DependencyReviewPageTests : BunitContext
     {
         var cut = Render<DependencyReview>();
         cut.FindAll("[data-testid='dr-landing']").Should().BeEmpty();
-        cut.Find("[data-testid='dr-steps']");
+        cut.Find("[data-ui-review-page]");
         cut.Find("[data-testid='dr-modes']");
     }
 
-    /// <summary>Opens one section of the stored source review (Summary, Findings, Dependency mapping …).</summary>
-    private static void Open(IRenderedComponent<DependencyReview> cut, string section) =>
-        cut.FindAll("[data-testid='dr-section']").Single(s => s.GetAttribute("data-section") == section).Click();
+    /// <summary>Opens one section of the stored source review. Since 2026-12-15 (ReviewPage) the summary, the findings and the history are always on
+    /// the page; the other sections are the review's extra tabs (dr-extra-…).</summary>
+    /// <summary>The rule of each finding card (the template's card id is «rule|title»).</summary>
+    private static List<string> FindingRules(IRenderedComponent<DependencyReview> cut) =>
+        cut.FindAll("[data-testid='dr-finding']").Select(c => c.GetAttribute("data-finding")!.Split('|')[0]).ToList();
+
+    /// <summary>The summary's findings, from its severity metrics (the same list as the cards).</summary>
+    private static int SummaryTotal(IRenderedComponent<DependencyReview> cut) =>
+        cut.FindAll("[data-testid='dr-metric']").Sum(m => int.Parse(m.QuerySelector(".ui-metric-value")!.TextContent));
+
+    private static void Open(IRenderedComponent<DependencyReview> cut, string section)
+    {
+        if (section is "summary" or "findings" or "history") return;
+        cut.Find($"[data-testid='dr-extra-{section}']").Click();
+    }
 
     [Fact]
     public void ResultSectionsFollowTheDecisionOrder_AndSummaryComesFirst()
     {
         var cut = RunReview();
 
-        cut.FindAll("[data-testid='dr-section']").Select(s => s.GetAttribute("data-section"))
-            .Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical", "history");
-        cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("summary");
-        cut.Find("[data-testid='dr-result-identity']").TextContent.Should().Contain("Evidence: Source snapshot");
-        cut.Find("[data-testid='dr-summary-outside']").TextContent.Should().Contain("Registry/advisory status").And.Contain("Not assessed in source review")
+        // 2026-12-15 (ReviewPage): the summary, the findings and the earlier runs are the template's, in that order; the rest are extra tabs.
+        cut.FindAll("[data-testid='dr-summary'], [data-testid='dr-findings'], [data-testid='dr-extras'], [data-testid='dr-history']").Select(e => e.GetAttribute("data-testid"))
+            .Should().Equal("dr-summary", "dr-findings", "dr-extras", "dr-history");
+        cut.FindAll("[data-testid='dr-extras'] [role=tab]").Select(s => s.GetAttribute("data-key"))
+            .Should().Equal("automation", "rules", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical");
+        cut.Find("[data-testid='dr-extras'] [role=tab][aria-selected='true']").GetAttribute("data-key").Should().Be("rules", "the extras open on how updates flow");
+        cut.Find("[data-testid='dr-result-identity']").TextContent.Should().Contain("Source snapshot");
+        Open(cut, "policy");
+        cut.Find("[data-testid='dr-outside']").TextContent.Should().Contain("Registry/advisory status").And.Contain("Not assessed in source review")
             .And.Contain("Runtime Renovate execution").And.Contain("Deployed comparison");
         cut.FindAll("[data-testid='dr-matrix']").Should().BeEmpty("simulation scenarios are their own section, not part of the summary");
     }
@@ -286,10 +301,9 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         var two = Fixture();
         _api.Result = two with { Repositories = [two.Repositories[0]], CrossSource = [] };
         var cut = RunReview();
-        var single = cut.FindAll("[data-testid='dr-section']");
-        single.Single(s => s.GetAttribute("data-section") == "mapping").QuerySelector(".dr-section-count").Should().BeNull();
-        single.Single(s => s.GetAttribute("data-section") == "versions").QuerySelector(".dr-section-count").Should().BeNull();
-        cut.Find("[data-testid='dr-kpi-declarations']").TextContent.Should().Contain("dependency declarations").And.Contain("NuGet packages");
+        cut.Find("[data-testid='dr-extra-mapping']").QuerySelector(".ui-badge").Should().BeNull();
+        cut.Find("[data-testid='dr-extra-versions']").QuerySelector(".ui-badge").Should().BeNull();
+        cut.Find("[data-testid='dr-coverage-value']").TextContent.Should().Be("1 / 1", "the summary counts the repositories reviewed");
     }
 
     [Fact]
@@ -297,9 +311,8 @@ public sealed partial class DependencyReviewPageTests : BunitContext
     {
         // 2026-12-08 (user: «visualize all information in a non-tech readable form … like a picture flow … dynamic»).
         var cut = RunReview();
-        cut.Find("[data-testid='dr-kpi-rules']").TextContent.Should().Contain("1").And.Contain("Renovate rules");
-        cut.Find("[data-testid='dr-goto-rules']").Click();
-        cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("rules");
+        cut.Find("[data-testid='dr-extra-rules']").QuerySelector(".ui-badge").Should().NotBeNull("the tab counts the rule steps");
+        cut.Find("[data-testid='dr-extra-rules']").GetAttribute("aria-selected").Should().Be("true", "the extras open on how updates flow");
         var area = cut.Find("[data-testid='dr-flow-area']");
         area.GetAttribute("data-scope").Should().Be("CdcReplay/**");
         area.TextContent.Should().Contain("CdcReplay").And.Contain("All kinds of dependencies");
@@ -315,11 +328,11 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
         cut.FindAll("[data-testid='dr-related-chip']").Should().ContainSingle("M2LB.Common, which M2LB references, is included by default");
 
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Ready to run");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().BeOneOf(new[] { "Ready", "ReadyWithLimits" });
         cut.Find("[data-testid='dr-ready-summary']").TextContent.Should().Contain("M2LB + 1 related source")
             .And.Contain("Registry, advisory and license checks require inventory evidence");
         cut.FindAll("[data-testid='dr-next']").Should().BeEmpty("the ready state is a compact summary, not a blocker panel");
-        cut.Find("[data-testid='dr-ready-details']").HasAttribute("open").Should().BeFalse("readiness details are collapsed when ready");
+        cut.Find("[data-testid='dr-readiness-checks']").HasAttribute("open").Should().BeFalse("readiness details are collapsed when ready");
         cut.FindAll(".ui-btn-primary").Should().ContainSingle("one primary run action, not a second run panel")
             .Which.TextContent.Should().Be("Run source dependency analysis");
     }
@@ -368,7 +381,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         var cut = Render<DependencyReview>();
 
         cut.Find("[data-testid='dr-next-action']").GetAttribute("data-action").Should().NotBe(nameof(DependencyReviewNextAction.RunSourceReview));
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Not ready");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
         cut.Find("[data-testid='dr-next-action']").GetAttribute("data-action").Should().Be(nameof(DependencyReviewNextAction.RunSourceReview));
         cut.Find("[data-testid='dr-next-action']").HasAttribute("disabled").Should().BeFalse();
@@ -387,12 +400,27 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         tabs.Select(t => t.GetAttribute("data-repository")).Should().Equal("M2LB", "M2LB.Common");
         tabs[1].TextContent.Should().Contain("Missing");
         tabs[1].Click();
-        cut.Find("[data-testid='dr-coverage']").TextContent.Should().Be("Missing");
+        cut.Find("[data-testid='dr-repo-coverage']").TextContent.Should().Be("Missing");
         cut.Find("[data-testid='dr-config'] button").Click();
         cut.Find("[data-testid='dr-no-config']").TextContent.Should().Contain("No Renovate configuration");
         Open(cut, "simulation");
         cut.FindAll("[data-testid='dr-matrix']").Should().BeEmpty();
         cut.Find("[data-testid='dr-sim-none']").TextContent.Should().Contain("No scenarios");
+    }
+
+    /// <summary>G-RV2 (2026-12-15, ReviewPage): no findings while the offline review could not evaluate something is «Ready with limits», never
+    /// green; the summary is built from the same (empty) findings list and the coverage.</summary>
+    [Fact]
+    public void G_RV2_no_findings_while_something_was_not_checked_is_ready_with_limits()
+    {
+        var review = Fixture();
+        _api.Result = review with { Repositories = [.. review.Repositories.Select(r => r with { Findings = [.. r.Findings.Where(f => f.Severity == DependencyFindingSeverity.Info)] })] };
+        var cut = RunReview();
+
+        cut.FindAll("[data-testid='dr-finding']").Should().BeEmpty();
+        cut.Find("[data-testid='dr-no-findings']").TextContent.Should().Be("No policy findings need review.");
+        cut.Find("[data-testid='dr-coverage']").GetAttribute("data-partial").Should().Be("true", "presets not expanded were not checked");
+        cut.Find("[data-testid='dr-summary']").GetAttribute("data-state").Should().Be("ReadyWithLimits", "no findings with partial coverage is never green");
     }
 
     [Fact]
@@ -408,15 +436,15 @@ public sealed partial class DependencyReviewPageTests : BunitContext
     {
         var cut = RunReview();
 
-        Open(cut, "findings");
-        var groups = cut.FindAll("[data-testid='dr-finding-group']");
-        groups.Select(g => g.GetAttribute("data-rule")).Should().Equal("rule-scope-inconsistent", "renovate-missing");
-        groups[0].TextContent.Should().Contain("Needs review").And.Contain("Review rule matchers").And.Contain("1 repository");
-        groups[0].QuerySelector("button")!.Click();
-        cut.FindAll("[data-testid='dr-finding-group']")[0].TextContent.Should().Contain("CdcReplay").And.Contain("Aspire");
-        var limitations = cut.Find("[data-testid='dr-coverage-limitations']");
-        limitations.QuerySelectorAll("[data-testid='dr-limitation']").Select(l => l.GetAttribute("data-rule")).Should().Contain(["preset-unresolved", "runtime-not-assessed"]);
-        cut.Find("[data-testid='dr-attention']").TextContent.Should().NotContain("Presets not expanded", "a limitation is never a finding");
+        // 2026-12-15 (ReviewPage): findings are kit cards by severity; what the review could not evaluate is «Not checked» under the summary.
+        FindingRules(cut).Should().Equal("rule-scope-inconsistent", "renovate-missing");
+        var card = cut.FindAll("[data-testid='dr-finding']")[0];
+        card.QuerySelector("[data-testid='dr-finding-severity']")!.TextContent.Should().Be("Medium", "«Needs review» is a medium finding");
+        card.QuerySelector("[data-testid='dr-finding-fix']")!.TextContent.Should().NotBeNullOrWhiteSpace();
+        card.QuerySelector("[data-testid='dr-finding-evidence']")!.TextContent.Should().Contain("CdcReplay").And.Contain("Aspire");
+        cut.Find("[data-testid='dr-not-checked']").TextContent.Should().Contain("Presets not expanded");
+        cut.Find("[data-testid='dr-findings']").TextContent.Should().NotContain("Presets not expanded", "a limitation is never a finding");
+        cut.Find("[data-testid='dr-summary']").GetAttribute("data-state").Should().Be("ReadyWithLimits", "findings to review and a partial check are never green");
         Open(cut, "technical");
         cut.Find("[data-testid='dr-drift']").TextContent.Should().Contain("added CdcReplay");
     }
@@ -515,7 +543,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         cut.Find("[data-testid='dr-security']").TextContent.Should().Contain("Not configured").And.Contain("no vulnerability claim");
         cut.Find("[data-testid='dr-runtime']").TextContent.Should().Contain("Not assessed");
         cut.Find("[data-testid='dr-policy-summary']").TextContent.Should().Contain("1 not expanded").And.Contain("Partial");
-        Open(cut, "summary");
+        Open(cut, "scope");
         cut.Find("[data-testid='dr-category'][data-category='Runtime automation']").TextContent.Should().Contain("Not assessed");
     }
 
@@ -525,10 +553,10 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         _api.History.Add(new DependencyReviewRunSummary(_api.Result!.RunId, _api.Result.CompletedAt, "stored", 2, 3));
         var cut = Render<DependencyReview>();
 
-        cut.Find("[data-testid='dr-history']").Change(_api.Result.RunId.ToString());
+        cut.Find("[data-testid='dr-history-run']").Change(_api.Result.RunId.ToString());
 
-        cut.Find("[data-testid='dr-headline']").TextContent.Should().Contain("2 repositories reviewed");
-        cut.Find("[data-testid='dr-mode'][aria-pressed='true']").GetAttribute("data-mode").Should().Be(nameof(DependencyReviewMode.Source));
+        cut.Find("[data-testid='dr-coverage-value']").TextContent.Should().Be("2 / 2", "2 repositories reviewed");
+        cut.Find("[data-testid='dr-modes'] [data-key][aria-checked='true']").GetAttribute("data-key").Should().Be(nameof(DependencyReviewMode.Source));
         cut.Find("[data-testid='dr-status']").TextContent.Should().Contain("stored source review").And.Contain("evidence: Source snapshot");
     }
 
@@ -564,7 +592,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         var cut = RunReview();
 
         Open(cut, "simulation");
-        cut.FindAll("[data-testid='dr-section']").Single(b => b.GetAttribute("data-section") == "simulation").TextContent.Should().StartWith("Rule check");
+        cut.Find("[data-testid='dr-extra-simulation']").TextContent.Should().StartWith("Rule check");
         cut.Find("[data-testid='rc-hero']").TextContent.Should().Contain("What would Renovate do?").And.Contain("nothing is built");
         cut.Find("[data-testid='rc-tally']").TextContent.Should().Contain("updates checked");
         cut.FindAll("[data-testid='rc-finding']").Should().NotBeEmpty();

@@ -17,172 +17,158 @@
 
 <PageTitle>Dependency Review</PageTitle>
 
-@* Dependency / supply-chain review, separate from Integration Quality Review, with four evidence modes:
-   - Source snapshot: Source Analysis snapshots (one primary + explicitly included related snapshots), never an upload here; no dependency
-     file, config, branch, commit, push or PR is produced and Renovate is never triggered. Simulated versions are SYNTHETIC scenario versions — never "latest", "available" or "published".
-   - Existing inventory / SBOM / deployed evidence: a source-free dependency health review (registry, advisories, licenses, comparisons,
-     automation runtime) over a stored inventory. Each result is an immutable snapshot; refresh creates a new one.
-   Static Renovate configuration and Renovate runtime automation stay separate concepts.
-   Result identity: a result is shown as current only under the evidence mode that produced it; results of other modes stay in History.
-   Readiness shows pre-run states only — never a result. Deployed evidence uses a Target Environment (URL/environment derived). *@
-<div class="dr-page">
-    <PageHeader Title="Dependency Review"
-                Description="@(_landing is not null && !_chooserOpen ? "What the project depends on, how Renovate updates it, and what an update could affect — read from the imported source." : "Choose dependency evidence. A source snapshot from Source Analysis tests declared dependencies and Renovate policy; the other evidence runs registry, security and license checks without source.")">
-        <Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-pill" /></Status>
-        <ChildContent>
+@* 2026-12-15 (user: «a review template common to all review pages»): Dependency Review is the model page of the kit ReviewPage (which composes
+   ReadinessPage): one title row (evidence badges, the one pill), one purpose line, «What was reviewed» (the reviewed sources and the packages
+   between them, from the result), the scope, the one readiness card, the action, the summary from the findings, the findings as kit cards, the
+   review's own sections as extra tabs, and the earlier runs. The findings, the coverage and the diagram come from the adapter
+   Services/DependencyReviewFindings.cs; the page builds no summary, readiness or findings list of its own.
+   Four evidence modes stay: Source snapshot (the default with a project: the landing), Existing inventory, SBOM and Deployed evidence («Other
+   evidence»). A result is shown as current only under the evidence mode that produced it; results of other modes stay in the earlier runs.
+   Nothing runs by itself; no dependency file, config, branch, commit, push or PR is produced and Renovate is never triggered. *@
+@{
+    var next = NextStep;
+    var shownSource = CurrentSource;
+    var reviewGroups = shownSource is null ? null : ShownFindingGroups(shownSource);
+}
+<ReviewPage Title="Dependency Review" Evidence="@(shownSource is null ? null : DependencyReviewFindings.Evidence(shownSource))"
+            EvidenceLimits="@(shownSource is null ? null : DependencyReviewFindings.EvidenceLimits(shownSource))"
+            Purpose="What the project depends on, and how updates reach it."
+            GuideHref="/user-guide#dependency-review" Report="@ToolReadinessNow()" OnCheckAgain="RecheckReadinessAsync" OnFix="OnReadinessFixAsync"
+            Latest="@LatestLine" TestIdPrefix="dr"
+            DiagramNodes="@(shownSource is null ? null : DependencyReviewFindings.Nodes(shownSource))" DiagramEdges="@(shownSource is null ? null : DependencyReviewFindings.Edges(shownSource))"
+            DiagramTitle="What was reviewed"
+            Findings="@(reviewGroups is null || shownSource is null ? null : DependencyReviewFindings.Findings(reviewGroups, FD.DependencyKeys(shownSource)))" Coverage="@(shownSource is null ? null : DependencyReviewFindings.Coverage(shownSource))"
+            ResultIdentity="@(shownSource is null ? null : $"Source snapshot · {shownSource.Label} · {Utc(shownSource.CompletedAt)}")"
+            NoFindingsText="No policy findings need review."
+            ExtraTabs="@(shownSource is null ? null : ExtraTabs(shownSource))" SelectedExtra="@R.Slug(_section)" SelectedExtraChanged="SelectExtra" ExtrasLabel="Dependency review sections"
+            HistoryCount="@(_history.Count + _healthHistory.Count)" Class="dr-page">
+    <TitleContent>
         @if (CurrentSource is not null)
         {
-            <Button Icon="IconName.Download" data-testid="dr-export" OnClick="ExportHtml">Export HTML</Button>
+            <Button Icon="IconName.Download" data-testid="dr-export" Title="Download this review as one HTML file" OnClick="ExportHtml">Export HTML</Button>
         }
-        </ChildContent>
-    </PageHeader>
-
-    @{ var readiness = Readiness; var next = NextStep; var ready = DependencyReviewReadiness.ReadySummary(ReadinessSelections); }
-    @* 2026-12-08 (user: «go ahead» on «open directly on the active project's latest snapshot»): with a project selected, the page opens on its
-       newest source snapshot — its latest review, or one button to review it. The evidence chooser, the steps and readiness are behind «Other
-       evidence»; without a project they are the page, as before. *@
-    @if (_landing is { } land && !_chooserOpen)
-    {
-        <section class="dr-landing" aria-label="Source of this review" data-testid="dr-landing" data-snapshot="@land.SnapshotId">
-            <div class="dr-landing-text">
-                <span class="dr-landing-kicker">Selected project@(_landingProject is { } pn && !string.Equals(pn, land.Repository, StringComparison.OrdinalIgnoreCase) ? $" · {pn}" : "")</span>
-                <strong>@land.Repository</strong> <span class="dr-muted">· source imported @Utc(land.AnalyzedAt)</span>
-                @if (CurrentSource is { } shown && shown.SourceScope?.Primary.SnapshotId == land.SnapshotId)
-                { <span class="dr-landing-state is-ok" data-testid="dr-landing-reviewed">Reviewed @Utc(shown.CompletedAt)</span> }
-                else if (_landingLoading)
-                { <span class="dr-landing-state" role="status" data-testid="dr-landing-loading">Opening the latest review…</span> }
-                else if (CurrentSource is null)
-                { <span class="dr-landing-state" data-testid="dr-landing-not-reviewed">Not reviewed yet</span> }
-            </div>
-            @* 2026-12-09 (user: «Also uses section is also confusing»): one row says what the review reads (removable, and marked when not reviewed
-               yet), one row what can be added — with what kind of source it is. *@
-            <div class="dr-landing-sources" data-testid="dr-landing-sources">
-                <span class="dr-landing-label">In this review</span>
-                <Tag Color="UiColor.Info" data-testid="dr-landing-primary">@land.Repository <small>project</small></Tag>
-                @* 2026-12-13 (user approved «include by default»): the related rows show once the project's scope is set up, so a default
-                   component never jumps from «Can be added» to «In this review» while the page opens (no flicker). *@
-                @if (!_landingLoading)
+    </TitleContent>
+    <CardContent>
+        @* 2026-12-15 (ReviewPage): what the chosen evidence will assess, and each check with what it depends on, inside the ONE readiness card
+           (kit CheckList; the state above comes from the engine). Folded: the card's line and items say what blocks. *@
+        @if (_landing is null || _chooserOpen)
+        {
+            var ready = DependencyReviewReadiness.ReadySummary(ReadinessSelections);
+            @if (ready is not null)
+            {
+                <div class="dr-ready" data-testid="dr-ready-summary">
+                    <strong data-testid="dr-ready-title">@ready.Title</strong>
+                    <DescriptionList Dense="true" Entries="@ready.Facts.Select(f => new DescriptionList.Entry(f.Label, f.Value)).ToList()" />
+                    <span data-testid="dr-ready-assess">This review will assess: @ready.WillAssess</span>
+                    @if (ready.NotInThisRun is { } notInRun) { <span class="dr-muted" data-testid="dr-ready-not-in-run">@notInRun</span> }
+                </div>
+            }
+            else if (_mode == DependencyReviewMode.Deployed)
+            {
+                <DescriptionList Dense="true" Entries="@DependencyReviewReadiness.DeployedFacts(ReadinessSelections).Select(f => new DescriptionList.Entry(f.Label, f.Value)).ToList()" data-testid="dh-deployed-facts" />
+            }
+            <Details Quiet="true" Summary="Readiness details" SummaryTestId="dr-readiness-checks-toggle" data-testid="dr-readiness-checks">
+                @foreach (var group in new[] { ReadinessGroup.Inputs, ReadinessGroup.Analysis, ReadinessGroup.Comparison })
                 {
-                    var defaultNotes = DefaultNotes();
-                    @foreach (var rel in _scope.Related.Keys.Select(k => (Key: k, Snapshot: _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k]))).Where(x => x.Snapshot is not null))
-                    {
-                        var r = rel;
-                        var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
-                        var note = defaultNotes.GetValueOrDefault(r.Key);
-                        <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" Wrap="true" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")" data-default="@(note is null ? "false" : "true")"
-                              title="@((note is null ? "" : $"{note}. Remove it with × if this review should leave it out. ") + (pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below."))">
-                            @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
-                            @if (note is not null) { <small class="dr-muted" data-testid="dr-landing-default-note">· @FirstLower(note)</small> }
-                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@($"Remove {r.Snapshot.Repository} from the review")" Title="Remove from this review. It is not added back by itself." Disabled="@_busy" data-testid="dr-landing-remove" OnClick="() => RemoveRelatedAsync(r.Key)" />
-                        </Tag>
-                    }
+                    <CheckList Compact="true" Heading="@group.ToString()" Label="@($"Readiness: {group}")" data-testid="dr-ready-group" data-group="@group">
+                        @foreach (var row in Readiness.Rows.Where(r => r.Group == group))
+                        {
+                            <CheckRow Label="@row.Name" Value="@(row.Detail.Length > 0 ? row.Detail : null)"
+                                      Detail="@(group == ReadinessGroup.Inputs || row.DependsOn.Length == 0 ? null : $"Depends on: {row.DependsOn}")"
+                                      Status="@ReadyRowStatus(row.Tone)" StatusText="@row.State" data-testid="dr-ready-row" data-row="@row.Key" />
+                        }
+                    </CheckList>
                 }
-            </div>
-            @* 2026-12-13: components the project references and its own infrastructure are included by default (see ApplyScopeChoice); what
-               is offered here is what the user removed, what was imported after the choice, and components that only use the project's packages. *@
-            @if (!_landingLoading && (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0))
-            {
-                <div class="dr-landing-related" data-testid="dr-landing-related">
-                    <span class="dr-landing-label" title="Imported sources this project uses. Added, their dependencies are reviewed with the project's, and links between them are shown under Dependency mapping.">Can be added</span>
-                    @* 2026-12-08 (real-data check): the project's infrastructure components (the role «Infrastructure
-                       evidence», or a snapshot read as «Infrastructure only») add their providers and modules; offered like a related source, never silently. *@
-                    @foreach (var infra in InfrastructureNotIncluded)
+            </Details>
+        }
+    </CardContent>
+    <Scope>
+        @if (_landing is { } land && !_chooserOpen)
+        {
+            @* 2026-12-08: with a project selected the page opens on its newest source snapshot; the other evidence is behind «Other evidence». *@
+            <section class="dr-landing" aria-label="Source of this review" data-testid="dr-landing" data-snapshot="@land.SnapshotId">
+                <div class="dr-landing-text">
+                    <strong>@land.Repository</strong> <span class="dr-muted">· source imported @Utc(land.AnalyzedAt)</span>
+                    @if (CurrentSource is { } shown && shown.SourceScope?.Primary.SnapshotId == land.SnapshotId)
+                    { <Tag Color="UiColor.Success" Text="@($"Reviewed {Utc(shown.CompletedAt)}")" data-testid="dr-landing-reviewed" /> }
+                    else if (_landingLoading)
+                    { <Tag Color="UiColor.Info" Text="Opening the latest review…" role="status" data-testid="dr-landing-loading" /> }
+                    else if (CurrentSource is null)
+                    { <Tag Text="Not reviewed yet" data-testid="dr-landing-not-reviewed" /> }
+                </div>
+                <div class="dr-landing-sources" data-testid="dr-landing-sources">
+                    <span class="dr-landing-label">In this review</span>
+                    <Tag Color="UiColor.Info" data-testid="dr-landing-primary">@land.Repository <small>project</small></Tag>
+                    @* 2026-12-13: the related rows show once the project's scope is set up (no flicker). *@
+                    @if (!_landingLoading)
                     {
-                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="@AddTitle(infra.RepositoryKey, "An infrastructure component of this project: its Terraform providers and modules join the review")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">@infra.Repository <small class="dr-muted">infrastructure</small></Button>
-                    }
-                    @foreach (var c in NotIncludedAvailable)
-                    {
-                        var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
-                        @if (newest is not null)
+                        var defaultNotes = DefaultNotes();
+                        @foreach (var rel in _scope.Related.Keys.Select(k => (Key: k, Snapshot: _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k]))).Where(x => x.Snapshot is not null))
                         {
-                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" Title="@AddTitle(c.RepositoryKey, ReferencesComponent(c) ? "A component this project references: its packages join the review" : "Uses this project's packages: add it to see the links under Dependency mapping")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">@c.Repository <small class="dr-muted">component</small></Button>
+                            var r = rel;
+                            var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
+                            var note = defaultNotes.GetValueOrDefault(r.Key);
+                            <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" Wrap="true" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")" data-default="@(note is null ? "false" : "true")"
+                                  Title="@((note is null ? "" : $"{note}. Remove it with × if this review should leave it out. ") + (pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below."))">
+                                @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
+                                @if (note is not null) { <small class="dr-muted" data-testid="dr-landing-default-note">· @FirstLower(note)</small> }
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@($"Remove {r.Snapshot.Repository} from the review")" Title="Remove from this review. It is not added back by itself." Disabled="@_busy" data-testid="dr-landing-remove" OnClick="() => RemoveRelatedAsync(r.Key)" />
+                            </Tag>
                         }
                     }
                 </div>
-            }
-            @if (UnlinkedInfrastructureNotIncluded.Count > 0)
-            {
-                @* 2026-12-08: infrastructure imported as its own project (before components were suggested) is not linked to this project, so it is
-                   offered apart from «Also uses», with the way to link it. *@
-                <div class="dr-landing-related" data-testid="dr-landing-unlinked-infra">
-                    <span class="dr-muted msb-small" title="Import the ZIP again as a component of this project to link it">Other imported infrastructure (not linked to this project):</span>
-                    @foreach (var infra in UnlinkedInfrastructureNotIncluded)
-                    {
-                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_busy" data-testid="dr-landing-include-unlinked-infra" data-repository="@infra.Repository" Title="Imported as a project of its own. Its Terraform providers and modules join this review only if you include it." OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository</Button>
-                    }
-                </div>
-            }
-            @if (CurrentSource is not null && _scope.Related.Values.Any(id => !ReviewedRelated.Contains(id)) || CurrentSource is not null && ReviewedRelated.Any(id => !_scope.Related.Values.Contains(id)))
-            {
-                <p class="dr-landing-pending" role="status" data-testid="dr-landing-pending">The sources changed since the review below. Click <strong>Review again</strong> to read them.</p>
-            }
-            @* 2026-12-13: the kit readiness card — the sources, when they were last reviewed and whether they changed since — directly above
-               the review button (same on every Verktøy page). Nothing runs by itself. *@
-            @ReadinessSummaryCard()
-            <div class="dr-landing-actions">
-                <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</Button>
-                <Button OnClick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</Button>
-            </div>
-        </section>
-    }
-    else
-    {
-    @if (_landing is not null)
-    {
-        <p class="dr-landing-back"><Button Variant="ButtonVariant.Link" OnClick="() => _chooserOpen = false" data-testid="dr-landing-back">← Back to @_landing.Repository</Button></p>
-    }
-    @* Workflow: Choose evidence → Check readiness → Run review. A hint, not a wizard: every panel stays reachable. *@
-    <ol class="dr-steps" aria-label="Dependency Review workflow" data-testid="dr-steps">
-        @foreach (var (number, label, done) in Steps(next))
-        {
-            var current = !done && Steps(next).First(s => !s.Done).Number == number;
-            <li class="dr-step @(done ? "dr-step-done" : current ? "dr-step-current" : "")" aria-current="@(current ? "step" : null)" data-testid="dr-step" data-step="@number" data-state="@(done ? "done" : current ? "current" : "pending")">
-                <span class="dr-step-number" aria-hidden="true">@if (done) {<Icon Name="IconName.Checkmark" />} else {@number}</span>
-                <span class="dr-step-label">@label</span>
-                <span class="dr-step-state">@(done ? "Done" : current ? "Current step" : "")</span>
-            </li>
-        }
-    </ol>
-
-    <section class="dr-modes" aria-labelledby="dr-modes-heading" data-testid="dr-modes">
-        <h2 id="dr-modes-heading" class="dr-modes-heading">1. Choose dependency evidence</h2>
-        <div class="dr-mode-grid @(_mode == DependencyReviewMode.None ? "" : "dr-mode-grid-chosen")" role="group" aria-labelledby="dr-modes-heading">
-            @foreach (var mode in DependencyReviewReadiness.Modes)
-            {
-                var selected = _mode == mode.Mode;
-                <button type="button" class="dr-mode @(selected ? "active" : "")" aria-pressed="@(selected ? "true" : "false")" aria-controls="@($"dr-panel-{mode.Mode}")"
-                        data-testid="dr-mode" data-mode="@mode.Mode" @ref="_modeCards[mode.Mode]" @onclick="() => SelectModeAsync(mode.Mode)">
-                    <span class="dr-mode-head">
-                        <span class="dr-mode-title">@mode.Title</span>
-                        @if (mode.Mode == DependencyReviewMode.Source && !selected) { <span class="dr-mode-recommended" data-testid="dr-mode-recommended">Recommended</span> }
-                        @if (selected) { <span class="dr-mode-selected" data-testid="dr-mode-selected"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span>Selected</span> }
-                    </span>
-                    <span class="dr-mode-purpose" data-testid="dr-mode-purpose">@mode.Purpose</span>
-                    <span class="dr-mode-sub">@mode.Summary</span>
-                    <span class="dr-mode-best" data-testid="dr-mode-best">Best for: @mode.BestFor</span>
-                    <span class="dr-mode-action" aria-hidden="true">@mode.Action →</span>
-                </button>
-            }
-        </div>
-        @if (DependencyReviewReadiness.Modes.FirstOrDefault(m => m.Mode == _mode) is { } chosenMode)
-        {
-            <div class="dr-mode-scope" data-testid="dr-mode-scope">
-                <p><strong>Can assess:</strong> @string.Join(", ", chosenMode.CanAssess).</p>
-                <p><strong>Cannot assess from this evidence alone:</strong> @string.Join(", ", chosenMode.CannotAssess).</p>
-                <details class="dr-mode-providers" data-testid="dr-mode-providers">
-                    <summary>Evidence providers for this mode</summary>
-                    <ul>
-                        @foreach (var provider in DependencyEvidenceProviders.ForMode(ProviderModeKey(_mode)))
+                @* 2026-12-13: what is offered is what the user removed, what was imported after the choice, and components that only use the project's packages. *@
+                @if (!_landingLoading && (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0))
+                {
+                    <div class="dr-landing-related" data-testid="dr-landing-related">
+                        <span class="dr-landing-label" title="Imported sources this project uses. Added, their dependencies are reviewed with the project's, and links between them are shown under Dependency mapping.">Can be added</span>
+                        @foreach (var infra in InfrastructureNotIncluded)
                         {
-                            <li data-testid="dr-mode-provider" data-provider="@provider.Key"><strong>@provider.Name</strong> · @provider.Layer layer · @(provider.RequiresNetwork ? "online (explicit, optional)" : "offline") — @provider.Proves <em>Cannot prove:</em> @provider.CannotProve</li>
+                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="@AddTitle(infra.RepositoryKey, "An infrastructure component of this project: its providers and modules join the review")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">@infra.Repository <small class="dr-muted">infrastructure</small></Button>
                         }
-                    </ul>
-                </details>
-            </div>
+                        @foreach (var c in NotIncludedAvailable)
+                        {
+                            var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
+                            @if (newest is not null)
+                            {
+                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" Title="@AddTitle(c.RepositoryKey, ReferencesComponent(c) ? "A component this project references: its packages join the review" : "Uses this project's packages: add it to see the links under Dependency mapping")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">@c.Repository <small class="dr-muted">component</small></Button>
+                            }
+                        }
+                    </div>
+                }
+                @if (UnlinkedInfrastructureNotIncluded.Count > 0)
+                {
+                    <div class="dr-landing-related" data-testid="dr-landing-unlinked-infra">
+                        <span class="dr-landing-label" title="Imported as a project of its own. Import the ZIP again as a component of this project to link it.">Other imported infrastructure</span>
+                        @foreach (var infra in UnlinkedInfrastructureNotIncluded)
+                        {
+                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_busy" data-testid="dr-landing-include-unlinked-infra" data-repository="@infra.Repository" Title="Imported as a project of its own. Its providers and modules join this review only if you include it." OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository</Button>
+                        }
+                    </div>
+                }
+            </section>
         }
-
-        @if (_mode == DependencyReviewMode.None) { <p class="dr-muted" data-testid="dr-run-none">Choose dependency evidence to see what it needs.</p> }
-
+        else
+        {
+            @if (_landing is not null)
+            {
+                <Button Variant="ButtonVariant.Link" Icon="IconName.ArrowLeft" Title="Back to the project's source review" OnClick="() => _chooserOpen = false" data-testid="dr-landing-back">Back to @_landing.Repository</Button>
+            }
+            @* The evidence: one choice (kit ToggleGroup), its scope in one fold-out, then the chosen evidence's setup. *@
+            <div class="dr-modes" data-testid="dr-modes" tabindex="-1" @ref="_modesElement">
+                <ToggleGroup Label="Dependency evidence" Items="@ModeItems" Value="@(_mode == DependencyReviewMode.None ? null : _mode.ToString())" ValueChanged="SelectModeKeyAsync" data-testid="dr-mode-choice" />
+                @if (DependencyReviewReadiness.Modes.FirstOrDefault(m => m.Mode == _mode) is { } chosenMode)
+                {
+                    <Details Quiet="true" Summary="@chosenMode.Purpose" SummaryTitle="@chosenMode.Summary" data-testid="dr-mode-scope">
+                        <DescriptionList Dense="true" Entries="@([new DescriptionList.Entry("Can assess", string.Join(", ", chosenMode.CanAssess)), new DescriptionList.Entry("Cannot assess from this evidence alone", string.Join(", ", chosenMode.CannotAssess)), new DescriptionList.Entry("Best for", chosenMode.BestFor)])" />
+                        <ul class="dr-list" data-testid="dr-mode-providers">
+                            @foreach (var provider in DependencyEvidenceProviders.ForMode(ProviderModeKey(_mode)))
+                            {
+                                <li data-testid="dr-mode-provider" data-provider="@provider.Key" title="@($"{provider.Proves} Cannot prove: {provider.CannotProve}")"><strong>@provider.Name</strong> · @provider.Layer layer · @(provider.RequiresNetwork ? "online (explicit, optional)" : "offline")</li>
+                            }
+                        </ul>
+                    </Details>
+                }
         <section class="dr-card dr-source" id="dr-panel-Source" aria-labelledby="dr-setup-heading" data-testid="dr-setup" hidden="@(_mode != DependencyReviewMode.Source)">
             <h3 id="dr-setup-heading" tabindex="-1" @ref="_sourceHeading">Source snapshot</h3>
             <p class="dr-muted">Declared dependencies and Renovate policy of source already analyzed by Source Analysis: one primary snapshot plus any related sources you include, each reviewed separately with its own provenance. Source Analysis owns source snapshots — nothing is uploaded here, nothing is written to a repository and Renovate is not run.</p>
@@ -195,24 +181,7 @@
                                         InclusionRule="@DefaultInclusionRule" DefaultNote="key => DefaultNotes().GetValueOrDefault(key)"
                                         OnScopeChanged="ScopeChangedAsync" OnChangeSnapshot="FocusPrimaryAsync" />
             </SourceEvidencePrerequisite>
-            <ReviewDisclosure Text="Optional Renovate config override" CollapseText="Hide Renovate config override" TestId="dr-override" Class="disclosure-inline" Hint="advanced">
-                <p class="dr-muted">Used only for this review: the supplied file replaces the chosen repository's in-repository configuration for this evaluation; the source snapshot is not changed.</p>
-                <div class="dr-upload">
-                    <label class="dr-field">Repository
-                        <select class="form-control" data-testid="dr-override-repo" value="@_overrideRepository" @onchange="e => _overrideRepository = e.Value?.ToString() ?? string.Empty" disabled="@(ScopeRepositories.Count == 0 || _busy)">
-                            <option value="">@(ScopeRepositories.Count == 0 ? "Choose a source snapshot first" : "Choose repository")</option>
-                            @foreach (var repository in ScopeRepositories) { <option value="@repository">@repository</option> }
-                        </select>
-                    </label>
-                    <label class="dr-file-button">
-                        <InputFile class="dr-file-input" accept=".json,.json5,.renovaterc" OnChange="PickConfig" disabled="@_busy" aria-label="Choose a Renovate config file" data-testid="dr-override-file" />
-                        <span aria-hidden="true">Choose config file</span>
-                    </label>
-                    <span class="dr-muted" data-testid="dr-override-picked">@(_config is null ? "No config chosen." : _config.Value.Name)</span>
-                </div>
-            </ReviewDisclosure>
         </section>
-
         <section class="dr-card dr-source" id="dr-panel-Inventory" aria-labelledby="dh-inventory-heading" data-testid="dh-inventory-card" hidden="@(_mode != DependencyReviewMode.Inventory)">
             <h3 id="dh-inventory-heading" tabindex="-1" @ref="_inventoryHeading">Existing inventory</h3>
             <p class="dr-muted">Run registry, security and license checks without uploading source, on a stored inventory: a previous source review, an SBOM, a lock file or deployed evidence.</p>
@@ -437,190 +406,114 @@
                 </li>
             </ol>
         </section>
-    </section>
-
-    <section class="dr-card dr-readiness @(next.Ready ? "dr-readiness-ready" : "dr-readiness-blocked")" aria-labelledby="dr-readiness-heading" data-testid="dr-readiness" data-ready="@(next.Ready ? "true" : "false")">
-        <h2 id="dr-readiness-heading">2. Readiness &amp; run <span class="dr-badge dr-badge-@(next.Ready ? "info" : next.Tone == "attention" ? "attention" : "muted")" data-testid="dr-readiness-state">@(next.Ready ? "Ready to run" : next.Status)</span></h2>
-        @if (ready is not null)
-        {
-            <div class="dr-ready" data-testid="dr-ready-summary">
-                <p class="dr-ready-title" data-testid="dr-ready-title">@ready.Title</p>
-                <dl class="dr-ready-facts">
-                    @foreach (var (label, value) in ready.Facts) { <div><dt>@label</dt><dd>@value</dd></div> }
-                </dl>
-                <p data-testid="dr-ready-assess"><strong>This review will assess:</strong> @ready.WillAssess</p>
-                @if (ready.NotInThisRun is { } notInRun) { <p class="dr-muted" data-testid="dr-ready-not-in-run">@notInRun</p> }
             </div>
         }
-        else
+    </Scope>
+    <Advanced>
+        @if ((_landing is not null && !_chooserOpen) || _mode == DependencyReviewMode.Source)
         {
-            @if (_mode == DependencyReviewMode.Deployed)
+            <div class="dr-upload" data-testid="dr-override" title="Used only for this review: the file replaces the repository's own Renovate configuration for this evaluation; the source snapshot is not changed.">
+                <Select Label="Renovate config override: repository" TestId="dr-override-repo" Value="@_overrideRepository" ValueChanged="v => _overrideRepository = v ?? string.Empty"
+                        Items="@ScopeRepositories.Select(r => new Select.Item(r, r)).ToList()" EmptyText="@(ScopeRepositories.Count == 0 ? "Choose a source snapshot first" : "Choose repository")"
+                        Disabled="@(ScopeRepositories.Count == 0 || _busy)" />
+                <FilePicker Accept=".json,.json5,.renovaterc" MaxBytes="1048576" OnPicked="PickConfig" Disabled="@_busy" DisabledReason="A review is running." ButtonLabel="Choose config file" Tooltip="A Renovate config file used only for this review" TooLargeText="The config file is larger than 1 MB." TestId="dr-override-file" />
+                <span class="dr-muted" data-testid="dr-override-picked">@(_config is null ? "No config chosen." : _config.Value.Name)</span>
+            </div>
+        }
+    </Advanced>
+    <Action Context="action">
+        <div class="dr-actions">
+            @if (_landing is { } runLand && !_chooserOpen)
             {
-                <dl class="dr-ready-facts" data-testid="dh-deployed-facts">
-                    @foreach (var (label, value) in DependencyReviewReadiness.DeployedFacts(ReadinessSelections)) { <div><dt>@label</dt><dd>@value</dd></div> }
-                </dl>
+                <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || _landingLoading)" DisabledReason="@(_landingLoading ? "Opening the latest review…" : "A review is running.")"
+                        Title="Reads the dependencies of the sources in this review. Nothing is changed." OnClick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {runLand.Repository}'s dependencies" : "Review again")</Button>
+                <Button Variant="ButtonVariant.Secondary" Title="An inventory, an SBOM or deployed evidence instead of the source" OnClick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</Button>
             }
-            <div class="dr-next" data-testid="dr-next" data-action="@next.Action">
-                <p class="dr-next-label">@(_mode == DependencyReviewMode.None ? "Next step" : "Blocker")</p>
-                <p class="dr-next-text" data-testid="dr-next-text">@next.Label</p>
-                <p class="dr-muted" data-testid="dr-next-reason">@next.Reason</p>
-            </div>
-        }
-        <p class="dr-muted" data-testid="dr-readiness-help">@DependencyReviewReadiness.ReadinessMeaning</p>
-
-        <details class="dr-ready-details" data-testid="dr-ready-details">
-            <summary>Readiness details</summary>
-            @foreach (var group in new[] { ReadinessGroup.Inputs, ReadinessGroup.Analysis, ReadinessGroup.Comparison })
+            else
             {
-                var groupRows = readiness.Rows.Where(r => r.Group == group).ToList();
-                var groupId = $"dr-ready-{group.ToString().ToLowerInvariant()}";
-                <div class="dr-ready-group" data-testid="dr-ready-group" data-group="@group">
-                    <h3 id="@groupId">@group</h3>
-                    <table class="dr-ready-table" aria-labelledby="@groupId">
-                        <thead><tr><th scope="col">@(group == ReadinessGroup.Inputs ? "Input" : "Check")</th><th scope="col">Status</th><th scope="col">@(group == ReadinessGroup.Inputs ? "Selected" : "Depends on")</th></tr></thead>
-                        <tbody>
-                            @foreach (var row in groupRows)
-                            {
-                                <tr data-testid="dr-ready-row" data-row="@row.Key">
-                                    <th scope="row">@row.Name</th>
-                                    <td data-label="Status"><span class="dr-badge dr-badge-@row.Tone" data-testid="dr-ready-state">@row.State</span>@if (group != ReadinessGroup.Inputs && row.Detail.Length > 0) { <span class="dr-muted dr-ready-detail"> @row.Detail</span> }</td>
-                                    <td data-label="@(group == ReadinessGroup.Inputs ? "Selected" : "Depends on")" class="dr-ready-depends" data-testid="dr-ready-depends">@(group == ReadinessGroup.Inputs ? (row.Detail.Length > 0 ? row.Detail : "—") : row.DependsOn)</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@NextActionDisabled(next)" DisabledReason="@NextActionDisabledReason(next)"
+                        Title="@next.Reason" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
+                @if (_mode != DependencyReviewMode.None) { <Tag Text="@DependencyReviewReadiness.ModeName(_mode)" Title="The dependency evidence this run reads" data-testid="dr-next-mode" /> }
+            }
+        </div>
+        @if (_status is { Length: > 0 } status) { <span class="dr-status" role="status" aria-live="polite" data-testid="dr-status">@status</span> }
+        @if (_healthStatus is { Length: > 0 } healthStatus) { <span class="dr-status" role="status" aria-live="polite" data-testid="dh-status">@healthStatus</span> }
+        @if (_error is { } error) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="dr-error">@error</Alert> }
+        @if (_healthError is { } healthError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="dh-error">@healthError</Alert> }
+        @if (CurrentSource is not null && (_scope.Related.Values.Any(id => !ReviewedRelated.Contains(id)) || ReviewedRelated.Any(id => !_scope.Related.Values.Contains(id))))
+        {
+            <Tag Color="UiColor.Warning" Icon="IconName.ArrowsCirclepath" Text="The sources changed since the review below: Review again reads them." role="status" data-testid="dr-landing-pending" />
+        }
+    </Action>
+    <FindingsToolbar>
+        @if (reviewGroups is not null && shownSource is not null)
+        {
+            var decisionStates = DecisionStates(shownSource);
+            var openCount = decisionStates.Count(st => st != FindingDecisionState.Dismissed);
+            var dismissedCount = decisionStates.Count - openCount;
+            <Tag Color="@(openCount == 0 ? UiColor.Neutral : UiColor.Warning)" Text="@($"{openCount} finding{(openCount == 1 ? "" : "s")}")" Title="Findings that count as open (open and accepted; dismissed ones are not counted)" data-testid="dr-findings-count" />
+            @if (dismissedCount > 0) { <span class="dr-muted" data-testid="dr-decision-dismissed-count">@dismissedCount dismissed</span> }
+            @if (Decisions.Available && decisionStates.Count > 0)
+            {
+                <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(decisionStates)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
+                             title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="dr-decision-filter" />
+                @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="dr-decision-error">@decisionError</Alert> }
+            }
+        }
+    </FindingsToolbar>
+    <FindingActions Context="finding">
+        @if (Decisions.Available && shownSource is not null)
+        {
+            var findingKeys = FD.DependencyKeys(shownSource);
+            var findingKey = DependencyReviewFindings.DecisionKeyOf(finding.Id);
+            @if (findingKeys.FirstOrDefault(k => k.Value == findingKey).Key is { } item)
+            {
+                var repository = finding.Area;
+                var findingFingerprint = FD.DependencyFingerprint(item);
+                <div class="dr-decision-item" data-testid="dr-decision-item" data-repository="@repository" data-rule="@item.RuleId">
+                    <FindingDecisionControl Prefix="dr-decision" FindingKey="@findingKey" FindingTitle="@($"{item.Title} — {repository}")" View="@DrView(findingKeys, item)"
+                        Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == findingKey)"
+                        OnAccept="() => Decisions.AcceptAsync(findingKey, findingFingerprint, item.Title)"
+                        OnDismiss="d => Decisions.DismissAsync(findingKey, findingFingerprint, item.Title, d)"
+                        OnUndo="() => Decisions.UndoAsync(findingKey)" />
                 </div>
             }
-        </details>
-        @ReadinessSummaryCard()
-        <div class="dr-actions">
-            <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
-            @if (_mode != DependencyReviewMode.None) { <span class="dr-muted">Dependency evidence: <strong data-testid="dr-next-mode">@DependencyReviewReadiness.ModeName(_mode)</strong></span> }
-        </div>
-        <p class="dr-status" role="status" aria-live="polite" data-testid="dr-status">@_status</p>
-        <p class="dr-status" role="status" aria-live="polite" data-testid="dh-status">@_healthStatus</p>
-        @if (_error is { } error) { <p class="dr-error" role="alert" data-testid="dr-error">@error</p> }
-        @if (_healthError is { } healthError) { <p class="dr-error" role="alert" data-testid="dh-error">@healthError</p> }
-    </section>
-    }
-
-    @* A result from another evidence mode is never shown as the current one: it is offered compactly, and stays in History. *@
-    @if (_mode != DependencyReviewMode.None)
-    {
-        @foreach (var other in OtherModeResults)
-        {
-            <div class="dr-other-result" data-testid="dr-other-result" data-mode="@other.Mode">
-                <span><strong>Previous result available</strong> · @other.Description</span>
-                <Button Variant="ButtonVariant.Link" data-testid="dr-other-result-open" OnClick="() => OpenOtherAsync(other.Mode)">Open result<span class="visually-hidden"> (@DependencyReviewReadiness.ModeName(other.Mode))</span></Button>
-            </div>
         }
-    }
-
-    @if (CurrentHealth is { } health)
-    {
-        <DependencyHealthResult Run="health" Busy="_busy" EvidenceMode="@_healthOrigin" OnRefresh="RefreshHealthAsync" OnExport="ExportHealthHtml">
-            <History>@HealthHistory(_healthOrigin)</History>
-        </DependencyHealthResult>
-    }
-
-    @if (CurrentSource is { } result)
-    {
-        var usage = DependencyUsagePresentation.Build(result);
-        var mappings = R.Mappings(result);
-        @* 2026-12-12: dismissed findings are not open: the counts and the summary leave them out (Findings lists them under «Dismissed»). *@
-        var openResult = FD.WithoutDismissed(result, Decisions.Book);
-        <section class="dr-card dr-result" aria-labelledby="dr-result-heading" data-testid="dr-result" data-run="@result.RunId">
-            <div class="dr-result-head">
-                <h2 id="dr-result-heading">Source dependency review</h2>
-                <p class="dr-muted" data-testid="dr-result-identity">Evidence: Source snapshot · @result.Label · @Utc(result.CompletedAt) · stored result</p>
-            </div>
+    </FindingActions>
+    <Extras>
+        @* A result from another evidence mode is never shown as the current one: it is offered compactly, and stays in the earlier runs. *@
+        @if (_mode != DependencyReviewMode.None)
+        {
+            @foreach (var other in OtherModeResults)
+            {
+                <div class="dr-other-result" data-testid="dr-other-result" data-mode="@other.Mode">
+                    <Tag Text="Previous result available" Title="A result from another dependency evidence; it stays in the earlier runs" /> <span>@other.Description</span>
+                    <Button Variant="ButtonVariant.Link" Title="@other.Description" data-testid="dr-other-result-open" OnClick="() => OpenOtherAsync(other.Mode)">Open result<span class="visually-hidden"> (@DependencyReviewReadiness.ModeName(other.Mode))</span></Button>
+                </div>
+            }
+        }
+        @if (CurrentHealth is { } health)
+        {
+            <DependencyHealthResult Run="health" Busy="_busy" EvidenceMode="@_healthOrigin" OnRefresh="RefreshHealthAsync" OnExport="ExportHealthHtml">
+                <History>@HealthHistory(_healthOrigin)</History>
+            </DependencyHealthResult>
+        }
+        @if (CurrentSource is { } result)
+        {
+            var usage = DependencyUsagePresentation.Build(result);
+            var mappings = R.Mappings(result);
+            <section class="dr-result" aria-label="Source dependency review" data-testid="dr-result" data-run="@result.RunId">
             @* 2026-12-08: after a re-import, the previous vs the new snapshot in Impact Analysis (nothing duplicated here). *@
             @foreach (var pair in DependencyPackageImpact.ChangePairs(result.SourceScope, _scope.Snapshots))
             {
-                <p class="dr-change-link" data-testid="dr-change-link" data-repository="@pair.Repository">
-                    <strong>@pair.Repository</strong> was imported again (@pair.PreviousAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") → @pair.LatestAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")).
-                    @if (!pair.ReviewedIsLatest) { <span data-testid="dr-change-newer"> This review read the older import; re-run it to review the new one.</span> }
-                    <a class="btn btn-sm btn-outline-primary" href="@pair.ImpactAnalysisHref" data-testid="dr-change-open">See what the change affects</a>
-                </p>
+                <div class="dr-change-link" data-testid="dr-change-link" data-repository="@pair.Repository">
+                    <Tag Color="UiColor.Info" Icon="IconName.ArrowsCirclepath" Text="@($"{pair.Repository} was imported again")" Title="@($"{pair.PreviousAt.ToLocalTime():yyyy-MM-dd HH:mm} → {pair.LatestAt.ToLocalTime():yyyy-MM-dd HH:mm}")" />
+                    @if (!pair.ReviewedIsLatest) { <span data-testid="dr-change-newer">This review read the older import; review again to read the new one.</span> }
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@pair.ImpactAnalysisHref" Title="Impact Analysis compares the two imports" data-testid="dr-change-open">See what the change affects</Button>
+                </div>
             }
-            @{ var kpiNeeds = R.NeedsReview(openResult).Sum(g => g.Findings.Count); }
-            <div class="dr-kpis" data-testid="dr-kpis">
-                <div class="dr-kpi"><span class="dr-kpi-n">@result.Repositories.Count</span><span class="dr-kpi-l">@(result.Repositories.Count == 1 ? "repository" : "repositories")</span></div>
-                @* 2026-12-09 (user: 613 here, 93 in Usage): this counts every declaration (per file, every manager); Usage lists each NuGet package once. *@
-                <div class="dr-kpi" data-testid="dr-kpi-declarations" title="@($"Every declared dependency, counted once per file that declares it, across all managers (NuGet, npm, Docker …). Usage lists the {usage.Rows.Count} NuGet packages once each.")"><span class="dr-kpi-n">@R.DeclaredPackages(result)</span><span class="dr-kpi-l">dependency declarations · @usage.Rows.Count NuGet packages</span></div>
-                <button type="button" class="dr-kpi" @onclick="() => _section = SourceResultSection.Rules" data-testid="dr-kpi-rules"><span class="dr-kpi-n">@result.Repositories.Sum(r => r.Rules.Count)</span><span class="dr-kpi-l">Renovate rules</span></button>
-                <button type="button" class="dr-kpi @(kpiNeeds > 0 ? "is-attention" : "is-ok")" @onclick="() => _section = SourceResultSection.Findings" data-testid="dr-kpi-findings"><span class="dr-kpi-n">@kpiNeeds</span><span class="dr-kpi-l">need review</span></button>
-            </div>
-            <nav class="dr-section-nav" aria-label="Source dependency review sections" data-testid="dr-section-nav">
-                @foreach (var sec in R.Sections)
-                {
-                    var active = _section == sec;
-                    <button type="button" class="dr-section-tab @(active ? "active" : "")" aria-current="@(active ? "true" : null)" data-testid="dr-section" data-section="@R.Slug(sec)"
-                            @onclick="() => _section = sec">@R.Title(sec)@SectionCount(openResult, sec, mappings)</button>
-                }
-            </nav>
-
             @switch (_section)
             {
-                case SourceResultSection.Summary:
-                    var needsReview = R.NeedsReview(openResult);
-                    var limitationGroups = R.Limitations(result);
-                    var sims = R.Summary(result.Repositories.SelectMany(r => r.Simulations));
-                    <section aria-labelledby="dr-summary-heading" data-testid="dr-summary">
-                        <h3 id="dr-summary-heading">Source dependency review completed</h3>
-                        <ul class="dr-headline-list" data-testid="dr-headline">@foreach (var line in R.Headline(openResult)) { <li>@line</li> }</ul>
-                        <div class="dr-summary-groups">
-                            <section class="dr-summary-group" aria-labelledby="dr-sum-scope" data-testid="dr-summary-scope">
-                                <h4 id="dr-sum-scope">Review scope</h4>
-                                <dl class="dr-facts">
-                                    <div><dt>Repositories reviewed</dt><dd>@result.Repositories.Count</dd></div>
-                                    <div><dt>Dependencies discovered</dt><dd>@R.DeclaredPackages(result)</dd></div>
-                                    <div><dt>Source snapshots</dt><dd>@(result.SourceScope is { } s ? 1 + s.Related.Count : result.Repositories.Count)</dd></div>
-                                </dl>
-                            </section>
-                            <section class="dr-summary-group" aria-labelledby="dr-sum-policy" data-testid="dr-summary-policy">
-                                <h4 id="dr-sum-policy">Policy assessment</h4>
-                                <dl class="dr-facts">
-                                    <div><dt>Policy findings needing review</dt><dd data-testid="dr-summary-needs-review">@needsReview.Sum(g => g.Findings.Count)</dd></div>
-                                    <div><dt>Simulation</dt><dd>@sims.Generated scenarios generated · @sims.NotAssessable not assessable</dd></div>
-                                    @if (result.Repositories.Count > 1) { <div><dt>Cross-source version differences</dt><dd>@result.CrossSource.Count package@(result.CrossSource.Count == 1 ? "" : "s")</dd></div> }
-                                    @{ var supplyChain = DependencySupplyChainFacts.Evaluate(result); }
-                                    <div data-testid="dr-summary-supply-chain" data-state="@supplyChain.State"><dt>Build &amp; supply chain</dt><dd><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Title="@supplyChain.Summary" OnClick="() => _section = SourceResultSection.SupplyChain">@(supplyChain.Limits.Count == 0 ? "Nothing to look at" : $"{supplyChain.Limits.Count} thing{(supplyChain.Limits.Count == 1 ? "" : "s")} to look at")</Button></dd></div>
-                                    <div><dt>Security-update policy</dt><dd>@string.Join(" · ", result.Repositories.Select(r => $"{r.Repository}: {DependencyLabels.Category(r.SecurityUpdatePolicy.State)}"))</dd></div>
-                                </dl>
-                            </section>
-                            <section class="dr-summary-group dr-summary-outside" aria-labelledby="dr-sum-outside" data-testid="dr-summary-outside">
-                                <h4 id="dr-sum-outside">Outside this review</h4>
-                                <dl class="dr-facts">
-                                    <div><dt>Registry/advisory status</dt><dd>Not assessed in source review</dd></div>
-                                    <div><dt>Runtime Renovate execution</dt><dd>Not assessed</dd></div>
-                                    <div><dt>Deployed comparison</dt><dd>Not assessed</dd></div>
-                                </dl>
-                            </section>
-                        </div>
-                        <p class="dr-actions">
-                            @if (result.Repositories.Any(r => r.Rules.Count > 0)) { <Button Class="dr-goto-flow" data-testid="dr-goto-rules" OnClick="() => _section = SourceResultSection.Rules">See how updates flow</Button> }
-                            @if (needsReview.Count > 0) { <Button data-testid="dr-goto-findings" OnClick="() => _section = SourceResultSection.Findings">Review findings</Button> }
-                            @if (mappings.Count > 0) { <Button data-testid="dr-goto-mapping" OnClick="() => _section = SourceResultSection.Mapping">View mapping</Button> }
-                            <a class="btn-secondary" href="source-analysis">Open Source Analysis</a>
-                        </p>
-                        <details class="dr-categories-detail" data-testid="dr-categories">
-                            <summary>Review categories</summary>
-                            <ul class="dr-categories">
-                                @foreach (var category in result.Categories)
-                                {
-                                    <li class="dr-category" data-testid="dr-category" data-category="@category.Name">
-                                        <span class="dr-category-name">@category.Name</span>
-                                        <span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(category.State)">@DependencyLabels.Category(category.State)</span>
-                                        <span class="dr-muted">@category.Detail</span>
-                                    </li>
-                                }
-                            </ul>
-                        </details>
-                        @if (limitationGroups.Count > 0) { <p class="dr-muted" data-testid="dr-summary-limitations">@limitationGroups.Count coverage limitation@(limitationGroups.Count == 1 ? "" : "s") — see Findings → Coverage limitations.</p> }
-                    </section>
-                    break;
-
                 case SourceResultSection.Rules:
                     @* 2026-12-08 (user: «stylish and user friendly»): the Renovate packageRules as one grid per repository — what Renovate does per
                        part of the repository, ecosystem and update type — read from the configuration file only. *@
@@ -730,96 +623,6 @@
                                 }
                             </article>
                         }
-                    </section>
-                    break;
-
-                case SourceResultSection.Findings:
-                    var allGroups = R.NeedsReview(result);
-                    var findingKeys = FD.DependencyKeys(result);
-                    var decisionStates = allGroups.SelectMany(g => g.Findings).Select(x => DrView(findingKeys, x.Finding).State).ToList();
-                    var openCount = decisionStates.Count(st => st != FindingDecisionState.Dismissed);
-                    var dismissedCount = decisionStates.Count - openCount;
-                    var groups = allGroups.Select(g => FilterGroup(g, findingKeys)).OfType<DependencyReviewPresentation.FindingGroup>().ToList();
-                    var limitations = R.Limitations(result);
-                    <section aria-labelledby="dr-attention-heading" data-testid="dr-attention">
-                        <h3 id="dr-attention-heading">Needs review <span class="dr-badge dr-badge-@(openCount == 0 ? "muted" : "attention")" data-testid="dr-findings-count" title="Findings that count as open (open and accepted; dismissed ones are not counted)">@openCount finding@(openCount == 1 ? "" : "s")</span>@if (dismissedCount > 0) { <span class="dr-muted" data-testid="dr-decision-dismissed-count"> · @dismissedCount dismissed</span> }</h3>
-                        <p class="dr-muted">Review-worthy Renovate policy observations. No security severity is invented: these are policy risks to review, not vulnerabilities.</p>
-                        @if (Decisions.Available && allGroups.Count > 0)
-                        {
-                            <div class="dr-decision-bar" data-testid="dr-decision-bar">
-                                <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(decisionStates)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
-                                             title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="dr-decision-filter" />
-                            </div>
-                            @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="dr-decision-error">@decisionError</Alert> }
-                        }
-                        @if (allGroups.Count == 0) { <p class="dr-muted" data-testid="dr-no-findings">No policy findings need review.</p> }
-                        else if (groups.Count == 0) { <p class="dr-muted" role="status" data-testid="dr-decision-none">No finding matches this decision filter.</p> }
-                        <ul class="dr-findings" data-testid="dr-findings">
-                            @foreach (var group in groups)
-                            {
-                                var first = group.Findings[0].Finding;
-                                <li class="dr-finding-group" data-testid="dr-finding-group" data-rule="@first.RuleId" data-count="@group.Findings.Count">
-                                    <div class="dr-finding-head"><strong>@first.Title</strong> <span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(first.Severity)">@DependencyLabels.Severity(first.Severity)</span></div>
-                                    <dl class="dr-finding-facts">
-                                        <div><dt>Affected</dt><dd data-testid="dr-finding-affected">@group.Findings.Select(f => f.Repository).Distinct().Count() repositor@(group.Findings.Select(f => f.Repository).Distinct().Count() == 1 ? "y" : "ies")@(group.Findings.Count(f => f.Finding.RuleIndex is not null) is var rules && rules > 0 ? $" · {rules} package rule{(rules == 1 ? "" : "s")}" : "")</dd></div>
-                                        @if (R.WhyItMatters(first.RuleId) is { Length: > 0 } why) { <div><dt>Why this matters</dt><dd>@why</dd></div> }
-                                        <div><dt>Action</dt><dd>@R.Action(first.RuleId)</dd></div>
-                                    </dl>
-                                    @if (Decisions.Available)
-                                    {
-                                        <ul class="dr-decision-list" aria-label="@($"Decisions on {first.Title}")">
-                                            @foreach (var (repository, finding) in group.Findings)
-                                            {
-                                                var findingKey = findingKeys.GetValueOrDefault(finding) ?? "";
-                                                var findingFingerprint = FD.DependencyFingerprint(finding);
-                                                <li class="dr-decision-item" data-testid="dr-decision-item" data-repository="@repository" data-rule="@finding.RuleId">
-                                                    <strong>@repository</strong>@if (finding.RuleIndex is { } decisionRule) { <span class="dr-muted"> · rule #@decisionRule</span> }
-                                                    <FindingDecisionControl Prefix="dr-decision" FindingKey="@findingKey" FindingTitle="@($"{finding.Title} — {repository}")" View="@DrView(findingKeys, finding)"
-                                                        Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == findingKey)"
-                                                        OnAccept="() => Decisions.AcceptAsync(findingKey, findingFingerprint, finding.Title)"
-                                                        OnDismiss="d => Decisions.DismissAsync(findingKey, findingFingerprint, finding.Title, d)"
-                                                        OnUndo="() => Decisions.UndoAsync(findingKey)" />
-                                                </li>
-                                            }
-                                        </ul>
-                                    }
-                                    <ReviewDisclosure Text="View evidence" CollapseText="Hide evidence" Class="disclosure-inline" Hint="@(group.Findings.Count > 1 ? $"{group.Findings.Count} items" : null)">
-                                        @if (group.SharedDetail is { } detail) { <p>@detail</p> }
-                                        <ul class="dr-list">
-                                            @foreach (var (repository, finding) in group.Findings)
-                                            {
-                                                <li class="dr-finding" data-testid="dr-finding" data-rule="@finding.RuleId" data-repository="@repository">
-                                                    <span class="visually-hidden">@DependencyLabels.Severity(finding.Severity): @finding.Title — </span><strong>@repository</strong>@if (finding.RuleIndex is { } index) { <span class="dr-muted"> · rule #@index</span> }@if (group.SharedDetail is null) { <span> — @finding.Detail</span> }
-                                                    @if (finding.Evidence.Count > 0) { <ul class="dr-list dr-mono">@foreach (var evidence in finding.Evidence) { <li>@evidence</li> }</ul> }
-                                                </li>
-                                            }
-                                        </ul>
-                                    </ReviewDisclosure>
-                                </li>
-                            }
-                        </ul>
-                    </section>
-                    <section class="dr-limitations" aria-labelledby="dr-limitations-heading" data-testid="dr-coverage-limitations">
-                        <h3 id="dr-limitations-heading">Coverage limitations <Tag Color="UiColor.Neutral">@limitations.Sum(g => g.Findings.Count)</Tag></h3>
-                        <p class="dr-muted">What this offline review could not evaluate. Information about coverage — not a dependency risk, vulnerability or failure.</p>
-                        @if (limitations.Count == 0) { <p class="dr-muted" data-testid="dr-no-limitations">No coverage limitations reported.</p> }
-                        <ul class="dr-limitation-list">
-                            @foreach (var group in limitations)
-                            {
-                                var first = group.Findings[0].Finding;
-                                <li data-testid="dr-limitation" data-rule="@first.RuleId"><Tag Color="UiColor.Neutral">Info</Tag> <strong>@first.Title</strong>
-                                    <span class="dr-muted"> · @string.Join(", ", group.Findings.Select(f => f.Repository).Distinct())</span>
-                                    <ReviewDisclosure Text="View details" CollapseText="Hide details" Class="disclosure-inline">
-                                        <ul class="dr-list">@foreach (var (repository, finding) in group.Findings) { <li><strong>@repository</strong> — @finding.Detail</li> }</ul>
-                                    </ReviewDisclosure>
-                                </li>
-                            }
-                            @foreach (var manifestRepo in result.Repositories.Where(r => r.UnsupportedManifests.Count > 0))
-                            {
-                                <li data-testid="dr-limitation" data-rule="unsupported-manifests"><Tag Color="UiColor.Neutral">Info</Tag> <strong>Manifests BirkNext does not read</strong> <span class="dr-muted"> · @manifestRepo.Repository: @string.Join(", ", manifestRepo.UnsupportedManifests)</span></li>
-                            }
-                            <li data-testid="dr-limitation" data-rule="runtime-not-assessed"><Tag Color="UiColor.Neutral">Info</Tag> <strong>Runtime Renovate execution not assessed</strong> <span class="dr-muted"> · @R.RuntimeCaveat</span></li>
-                        </ul>
                     </section>
                     break;
 
@@ -1200,6 +1003,8 @@
                     break;
 
                 case SourceResultSection.Policy:
+                    @* What a source review never assesses: said here, never a result (moved from the old summary on 2026-12-15). *@
+                    <DescriptionList Dense="true" data-testid="dr-outside" Entries="@OutsideThisReview" />
                     @RepositoryPicker(result)
                     @if (Selected is { } repo)
                     {
@@ -1207,7 +1012,7 @@
                         <section aria-labelledby="dr-policy-heading" data-testid="dr-policy">
                             <h3 id="dr-policy-heading">Policy &amp; updates <span class="dr-muted">· @repo.Repository</span></h3>
                             <dl class="dr-facts dr-policy-summary" data-testid="dr-policy-summary">
-                                <div><dt>Renovate coverage</dt><dd><span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(repo.Coverage)" data-testid="dr-coverage">@DependencyReviewPresentation.Coverage(repo.Coverage)</span> @repo.CoverageDetail</dd></div>
+                                <div><dt>Renovate coverage</dt><dd><span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(repo.Coverage)" data-testid="dr-repo-coverage">@DependencyReviewPresentation.Coverage(repo.Coverage)</span> @repo.CoverageDetail</dd></div>
                                 <div><dt>Automerge</dt><dd>@summary.Automerge</dd></div>
                                 <div><dt>Presets</dt><dd>@summary.Presets</dd></div>
                                 <div><dt>Security-update policy</dt><dd data-testid="dr-security"><span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(repo.SecurityUpdatePolicy.State)">@DependencyLabels.Category(repo.SecurityUpdatePolicy.State)</span> @repo.SecurityUpdatePolicy.Detail <span class="dr-muted">@R.SecurityPolicyCaveat</span></dd></div>
@@ -1309,6 +1114,7 @@
                                 <div><dt>Primary source</dt><dd>@scope.Primary.Repository</dd></div>
                                 <div><dt>Related sources</dt><dd data-testid="dr-result-related">@(scope.Related.Count == 0 ? "None selected" : string.Join(", ", scope.Related.Select(r => r.Repository)))</dd></div>
                                 <div><dt>Repositories reviewed</dt><dd>@result.Repositories.Count</dd></div>
+                                <div><dt>Dependencies discovered</dt><dd>@result.Repositories.Sum(r => r.Dependencies.Count)</dd></div>
                                 <div><dt>Projects with package references</dt><dd data-testid="dr-projects-found">@usage.CurrentProjects current@(usage.HasRelated ? $" + {usage.RelatedProjects} related" : "")</dd></div>
                                 <div><dt>Usage outside source scope</dt><dd data-testid="dr-outside-scope">Unknown</dd></div>
                             </dl>
@@ -1333,6 +1139,17 @@
                         {
                             <p class="dr-muted" data-testid="dr-result-legacy">Legacy source input: repository archives uploaded directly to Dependency Review before Source Analysis owned source snapshots. No Source Analysis snapshot is linked to this run.</p>
                         }
+                        <Details Quiet="true" Summary="Review categories" SummaryTitle="What the source review assessed, per category" data-testid="dr-categories">
+                            <ul class="dr-categories">
+                                @foreach (var category in result.Categories)
+                                {
+                                    <li class="dr-category" data-testid="dr-category" data-category="@category.Name">
+                                        <span class="dr-category-name">@category.Name</span>
+                                        <Tag Text="@DependencyLabels.Category(category.State)" Color="@DependencyReviewFindings.CategoryColor(category.State)" Title="@category.Detail" />
+                                    </li>
+                                }
+                            </ul>
+                        </Details>
                     </section>
                     break;
 
@@ -1401,31 +1218,18 @@
                         <p class="dr-muted">Offline evaluation: Renovate is not invoked and presets are not expanded. Scenario versions are synthetic test values that test policy — not observed, available or published versions. The source review uses no vulnerability source, so nothing here is a vulnerability status; advisories are checked in the dependency health review.</p>
                     </section>
                     break;
-
-                case SourceResultSection.History:
-                    <section aria-labelledby="dr-history-heading" data-testid="dr-history-section">
-                        <h3 id="dr-history-heading">History</h3>
-                        @SourceHistory
-                    </section>
-                    break;
             }
-        </section>
-    }
-
-    @if (CurrentSource is null && CurrentHealth is null && (_history.Count > 0 || _healthHistory.Count > 0))
-    {
-        <section class="dr-card dr-history-card" aria-labelledby="dr-previous-heading" data-testid="dr-previous">
-            <h2 id="dr-previous-heading">Stored results</h2>
-            <p class="dr-muted" data-testid="dr-previous-summary">@_history.Count source review@(_history.Count == 1 ? "" : "s") · @_healthHistory.Count dependency health review@(_healthHistory.Count == 1 ? "" : "s") — opened exactly as recorded under their own evidence mode; no registry or advisory source is queried.</p>
-            <ReviewDisclosure Text="Open history" CollapseText="Hide history" TestId="dr-history-disclosure" Class="disclosure-inline">
-                <div class="dr-option-grid">
-                    @if (_history.Count > 0) { @SourceHistory }
-                    @if (_healthHistory.Count > 0) { @HealthHistory(null) }
-                </div>
-            </ReviewDisclosure>
-        </section>
-    }
-</div>
+            </section>
+        }
+    </Extras>
+    <History>
+        <div class="dr-option-grid" data-testid="dr-previous">
+            @if (_history.Count > 0) { @SourceHistory }
+            @if (_healthHistory.Count > 0) { @HealthHistory(null) }
+            @if (_history.Count == 0 && _healthHistory.Count == 0) { <span class="dr-muted" data-testid="dr-previous-none">No stored reviews yet.</span> }
+        </div>
+    </History>
+</ReviewPage>
 
 @code {
     // ── «What could an update affect?» (2026-12-08; audit R1–R8): the current snapshot only, files only ──────────────────────────────────────────
@@ -1606,7 +1410,7 @@
     private PolicyResult? _filter;
     private DependencyUpdateType? _simType;
     private int _simLimit = 40;
-    private SourceResultSection _section = SourceResultSection.Summary;
+    private SourceResultSection _section = SourceResultSection.Rules;
     private SourceResultSection? _linkedSection;
     private string? _linkedPlan;
     /// <summary>True while the page opens the project's latest stored review: «Review» stays disabled so a click cannot replace it (DR-1).</summary>
@@ -1714,7 +1518,8 @@
         if (await Decisions.EnsureAsync(FD.DependencyScope(result))) await InvokeAsync(StateHasChanged);
     }
 
-    private MarkupString SectionCount(DependencyReviewResult result, SourceResultSection section, IReadOnlyList<DependencyMapping> mappings)
+    /// <summary>The count a section's tab shows; null for none.</summary>
+    private static int? SectionCount(DependencyReviewResult result, SourceResultSection section, IReadOnlyList<DependencyMapping> mappings)
     {
         var count = section switch
         {
@@ -1728,7 +1533,7 @@
         // 2026-12-09 (user: «dependency mapping 0 — is it correct?»): with one source there is nothing to map or compare across sources, so no
         // number (a 0 read as a result); the section says to include a related source.
         if (section is SourceResultSection.Mapping or SourceResultSection.VersionDifferences && result.Repositories.Count < 2) count = -1;
-        return count < 0 ? default : (MarkupString)$" <span class=\"dr-section-count\">{count}</span>";
+        return count < 0 ? null : count;
     }
 
     private RenderFragment RepositoryPicker(DependencyReviewResult result) => __builder =>
@@ -1747,24 +1552,19 @@
 
     private RenderFragment SourceHistory => __builder =>
     {
-        <label class="dr-field dr-history">Source reviews · Evidence: Source snapshot
-            <select class="form-control" data-testid="dr-history" value="@(_result?.RunId.ToString() ?? "")" @onchange="OpenRunAsync" disabled="@_busy">
-                <option value="">Choose a stored review</option>
-                @foreach (var run in _history) { <option value="@run.RunId">Source review · Source snapshot · @run.CompletedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC · @run.Label (@run.Findings findings)</option> }
-            </select>
-        </label>
+        @* 2026-12-15 (ReviewPage): the kit Select; dr-history-run, since dr-history is the template's «Earlier runs» fold-out. *@
+        <Select Label="Source reviews · Evidence: Source snapshot" TestId="dr-history-run" Value="@(_result?.RunId.ToString() ?? "")" OnChange="OpenRunAsync" Disabled="@_busy"
+                EmptyText="Choose a stored review" Class="dr-history"
+                Items="@_history.Select(run => new Select.Item(run.RunId.ToString(), $"Source review · Source snapshot · {run.CompletedAt.ToUniversalTime():yyyy-MM-dd HH:mm} UTC · {run.Label} ({run.Findings} findings)")).ToList()" />
     };
 
     /// <summary>Stored health runs, each labelled with its evidence mode; filtered to one mode inside that mode's result.</summary>
     private RenderFragment HealthHistory(string? mode) => __builder =>
     {
         var runs = _healthHistory.Where(r => mode is null || (r.EvidenceMode ?? DependencyEvidenceModes.Inventory) == mode).ToList();
-        <label class="dr-field dr-history">@(mode is null ? "Dependency health reviews" : $"Stored {DependencyEvidenceModes.ReviewType(mode).ToLowerInvariant()}s · Evidence: {DependencyEvidenceModes.Label(mode)}")
-            <select class="form-control" data-testid="dh-history" value="@(_health?.RunId.ToString() ?? "")" @onchange="OpenHealthAsync" disabled="@_busy">
-                <option value="">Choose a stored review</option>
-                @foreach (var run in runs) { <option value="@run.RunId">@DependencyEvidenceModes.ReviewType(run.EvidenceMode) · @DependencyEvidenceModes.Label(run.EvidenceMode) · @run.CompletedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC · @run.Label (@run.Dependencies deps, @run.Findings findings)@(run.RefreshOf is not null ? " · refresh" : "")</option> }
-            </select>
-        </label>
+        <Select Label="@(mode is null ? "Dependency health reviews" : $"Stored {DependencyEvidenceModes.ReviewType(mode).ToLowerInvariant()}s · Evidence: {DependencyEvidenceModes.Label(mode)}")"
+                TestId="dh-history" Value="@(_health?.RunId.ToString() ?? "")" OnChange="OpenHealthAsync" Disabled="@_busy" EmptyText="Choose a stored review" Class="dr-history"
+                Items="@runs.Select(run => new Select.Item(run.RunId.ToString(), $"{DependencyEvidenceModes.ReviewType(run.EvidenceMode)} · {DependencyEvidenceModes.Label(run.EvidenceMode)} · {run.CompletedAt.ToUniversalTime():yyyy-MM-dd HH:mm} UTC · {run.Label} ({run.Dependencies} deps, {run.Findings} findings){(run.RefreshOf is not null ? " · refresh" : "")}")).ToList()" />
     };
 
     protected override async Task OnInitializedAsync()
@@ -1786,7 +1586,6 @@
     }
 
     // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _readinessCheckedAt;
 
     /// <summary>The landing's repository reviewed earlier from an older snapshot (a newer one was imported since), newest first.</summary>
@@ -1961,12 +1760,15 @@
         if (parts.Length == 2 && Guid.TryParse(parts[1], out var snapshotId)) await IncludeRelatedAsync(parts[0], snapshotId);
     }
 
-    private RenderFragment ReadinessSummaryCard() => __builder =>
+    /// <summary>The card's «latest saved» line (the ReviewPage card, above the action).</summary>
+    private string? LatestLine
     {
-        var latest = LatestRunForReadiness;
-        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-card" OnCheckAgain="RecheckReadinessAsync" OnFix="OnReadinessFixAsync"
-                       Latest="@ToolReadinessPresentation.DependencyReviewLatest(latest?.CompletedAt, latest?.Label, latest?.Findings)" />
-    };
+        get
+        {
+            var latest = LatestRunForReadiness;
+            return ToolReadinessPresentation.DependencyReviewLatest(latest?.CompletedAt, latest?.Label, latest?.Findings);
+        }
+    }
 
     /// <summary>«Check again»: the stored reviews and the source snapshots, read again. Never a review.</summary>
     private async Task RecheckReadinessAsync()
@@ -2103,19 +1905,77 @@
         : next.Action == DependencyReviewNextAction.RunHealthReview && CurrentHealth is not null ? $"{next.Label} again"
         : next.Label;
 
-    /// <summary>Workflow hint: 1 when evidence is chosen, 2 when its inputs are ready, 3 when this mode's result is shown.</summary>
-    private IReadOnlyList<(int Number, string Label, bool Done)> Steps(DependencyReviewNextStep next) =>
+    /// <summary>Run is never offered without its input: the health run needs an inventory, the capture a URL.</summary>
+    private bool NextActionDisabled(DependencyReviewNextStep next) =>
+        _busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null);
+
+    private string? NextActionDisabledReason(DependencyReviewNextStep next) =>
+        _busy ? "A review is running." : next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null ? "Choose an inventory first."
+        : next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null ? "Choose a Target Environment with a URL first." : null;
+
+    /// <summary>What the source review does not assess (other evidence modes do).</summary>
+    private static readonly IReadOnlyList<DescriptionList.Entry> OutsideThisReview =
     [
-        (1, "Choose evidence", _mode != DependencyReviewMode.None),
-        (2, "Check readiness", next.Ready),
-        (3, "Run review", next.Ready && (CurrentSource is not null || CurrentHealth is not null)),
+        new("Registry/advisory status", "Not assessed in source review"),
+        new("Runtime Renovate execution", "Not assessed"),
+        new("Deployed comparison", "Not assessed"),
     ];
 
-    private readonly Dictionary<DependencyReviewMode, ElementReference> _modeCards = new();
+    /// <summary>A readiness row's tone as the kit check state: ready green, waiting grey, a problem orange.</summary>
+    private static CheckState ReadyRowStatus(string tone) => tone switch
+    {
+        "info" => CheckState.Passed,
+        "attention" => CheckState.Warning,
+        _ => CheckState.NotRun,
+    };
+
+    /// <summary>The four dependency evidence modes as one choice (kit ToggleGroup).</summary>
+    private static IReadOnlyList<ToggleGroup.ToggleItem> ModeItems { get; } =
+        DependencyReviewReadiness.Modes.Select(m => new ToggleGroup.ToggleItem(m.Mode.ToString(), m.Title)).ToList();
+
+    private Task SelectModeKeyAsync(string key) =>
+        Enum.TryParse<DependencyReviewMode>(key, out var mode) ? SelectModeAsync(mode) : Task.CompletedTask;
+
+    // ── 2026-12-15: the ReviewPage parts (findings, extras) ──────────────────────────────────────────────────────────
+
+    /// <summary>The extra sections as tabs (the summary, the findings and the history are the template's own).</summary>
+    private static readonly IReadOnlyList<SourceResultSection> ExtraSections = R.Sections.Where(s => s is not (SourceResultSection.Summary or SourceResultSection.Findings or SourceResultSection.History)).ToList();
+
+    private IReadOnlyList<Tabs.TabItem> ExtraTabs(DependencyReviewResult result)
+    {
+        var mappings = R.Mappings(result);
+        return ExtraSections.Select(s => new Tabs.TabItem(R.Slug(s), R.Title(s), Count: SectionCount(result, s, mappings))).ToList();
+    }
+
+    private void SelectExtra(string slug)
+    {
+        if (ExtraSections.FirstOrDefault(s => R.Slug(s) == slug) is var section && R.Slug(section) == slug) _section = section;
+    }
+
+    /// <summary>A link's section, or «How updates flow» (the rules); the summary, findings and history are always on the page.</summary>
+    private static SourceResultSection ExtraSection(SourceResultSection? linked) =>
+        linked is { } s && ExtraSections.Contains(s) ? s : SourceResultSection.Rules;
+
+    /// <summary>The decision states of the review's findings (dismissed included).</summary>
+    private List<FindingDecisionState> DecisionStates(DependencyReviewResult result)
+    {
+        var keys = FD.DependencyKeys(result);
+        return R.NeedsReview(result).SelectMany(g => g.Findings).Select(x => DrView(keys, x.Finding).State).ToList();
+    }
+
+    /// <summary>The finding groups the decision filter shows: the cards, and the summary from the same list.</summary>
+    private IReadOnlyList<DependencyReviewPresentation.FindingGroup> ShownFindingGroups(DependencyReviewResult result)
+    {
+        var keys = FD.DependencyKeys(result);
+        return R.NeedsReview(result).Select(g => FilterGroup(g, keys)).OfType<DependencyReviewPresentation.FindingGroup>().ToList();
+    }
+
     private InputFile? _sbomInput;
     private ElementReference _inventorySelect;
     private ElementReference _targetSelect;
     private Func<ElementReference?>? _focusControl;
+    /// <summary>The evidence choice: «Choose a review source» moves the focus there and chooses nothing itself.</summary>
+    private ElementReference _modesElement;
 
     /// <summary>The next step's action: Choose* opens the right panel and focuses its control; the others call the panel's own command.</summary>
     private async Task NextActionAsync()
@@ -2123,7 +1983,7 @@
         void Choose(DependencyReviewMode mode, Func<ElementReference?> control) { _mode = mode; _focusControl = control; }
         switch (NextStep.Action)
         {
-            case DependencyReviewNextAction.ChooseReviewSource: _focusControl = () => _modeCards.TryGetValue(DependencyReviewMode.Source, out var card) ? card : null; break;
+            case DependencyReviewNextAction.ChooseReviewSource: _focusControl = () => _modesElement; break;
             case DependencyReviewNextAction.ChooseSourceSnapshot: Choose(DependencyReviewMode.Source, () => _selector?.SelectElement); break;
             case DependencyReviewNextAction.ResolveSourceScope: Choose(DependencyReviewMode.Source, () => _selector?.SelectElement); break;
             case DependencyReviewNextAction.OpenSourceAnalysis: Navigation.NavigateTo("source-analysis"); break;
@@ -2607,13 +2467,10 @@
     private async Task FocusSetupAsync() { try { await _sourceHeading.FocusAsync(); } catch (InvalidOperationException) { } }
     private string _usageSearch = "", _usageState = "", _usageRenovate = "";
 
-    private async Task PickConfig(InputFileChangeEventArgs args)
+    private void PickConfig(FilePicker.PickedFile file)
     {
         _error = null;
-        if (args.File.Size > 1024 * 1024) { _error = "The config file is larger than 1 MB."; return; }
-        using var buffer = new MemoryStream();
-        await args.File.OpenReadStream(1024 * 1024).CopyToAsync(buffer);
-        _config = (args.File.Name, buffer.ToArray());
+        _config = (file.Name, file.Content);
     }
 
     /// <summary>Runs the source dependency analysis over exactly the selected snapshots (bound by ID and fingerprint in the result).</summary>
@@ -2666,7 +2523,7 @@
         // 2026-12-09: a testplan's «Kjør i Dependency Review» lands on Automation (?section=automation).
         // 2026-12-12 (DR-1): the link's section is kept for every review shown on this visit — the landing's stored review and a review the
         // tester starts — instead of only the first one (a second Show used to drop it and open Summary).
-        _section = _linkedSection ?? SourceResultSection.Summary;
+        _section = ExtraSection(_linkedSection);
         _selectedRepository = (_linkedPlan is { Length: > 0 } plan && RenovateRuleCheck.DefinitionRepositories.ContainsKey(plan)
                 ? result.Repositories.FirstOrDefault(r => RenovateRuleCheck.IsRepositoryFor(plan, r.Repository)) : null)?.Repository
             ?? result.Repositories.FirstOrDefault()?.Repository;

@@ -92,7 +92,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
     private IRenderedComponent<DependencyReview> RunInventoryReview()
     {
         var cut = Render<DependencyReview>();
-        cut.Find("[data-testid='dr-mode'][data-mode='Inventory']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Inventory']").Click();
         cut.Find("[data-testid='dh-inventory']").Change(Common.Id.ToString());
         cut.Find("[data-testid='dr-next-action']").Click();
         cut.WaitForElement("[data-testid='dh-result']");
@@ -104,9 +104,9 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
     public void ReadinessExplanationAndDetailsComeBeforeTheNextAction()
     {
         var cut = RunInventoryReview();
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
-        var order = new[] { "dr-readiness-state", "dr-readiness-help", "dr-ready-details", "dr-next-action", "dr-status" }
+        var order = new[] { "dr-modes", "dr-readiness-card", "dr-readiness-checks", "dr-next-action" }
             .Select(id => cut.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
         order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder();
     }
@@ -117,17 +117,16 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         var cut = RunInventoryReview();
         var run = _api.HealthRuns.Single().RunId;
 
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
         cut.FindAll("[data-testid='dh-result']").Should().BeEmpty("an Existing inventory result is not the current SBOM result");
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Not ready");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid='dr-next-action']").TextContent.Should().Be("Upload SBOM");
         var other = cut.Find("[data-testid='dr-other-result']");
         other.TextContent.Should().Contain("Previous result available").And.Contain("Dependency health review · Existing inventory").And.Contain(Common.Name);
-        cut.FindAll("[data-testid='dr-step'][data-state='done']").Select(s => s.GetAttribute("data-step")).Should().NotContain("3", "nothing ran in SBOM mode");
 
         cut.Find("[data-testid='dr-other-result-open']").Click();
-        cut.Find("[data-testid='dr-mode'][aria-pressed='true']").GetAttribute("data-mode").Should().Be(nameof(DependencyReviewMode.Inventory));
+        cut.Find("[data-testid='dr-modes'] [data-key][aria-checked='true']").GetAttribute("data-key").Should().Be(nameof(DependencyReviewMode.Inventory));
         cut.Find("[data-testid='dh-result']").GetAttribute("data-run").Should().Be(run.ToString(), "switching back shows the stored result again");
     }
 
@@ -138,10 +137,10 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
 
         foreach (var mode in new[] { "Source", "Deployed" })
         {
-            cut.Find($"[data-testid='dr-mode'][data-mode='{mode}']").Click();
+            cut.Find($"[data-testid='dr-modes'] [data-key='{mode}']").Click();
             cut.FindAll("[data-testid='dh-result']").Should().BeEmpty($"{mode} mode never shows the inventory result");
         }
-        cut.Find("[data-testid='dr-mode'][data-mode='Inventory']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Inventory']").Click();
         cut.Find("[data-testid='dh-result']").GetAttribute("data-mode").Should().Be(DependencyEvidenceModes.Inventory);
         cut.FindAll("[data-testid='dh-section']").Select(s => s.GetAttribute("data-section")).Should().Equal("summary", "findings", "dependencies", "evidence", "automation", "history");
         cut.Markup.Should().NotContain("Dependency mapping", "inventory results have no source-only sections");
@@ -152,13 +151,11 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
     {
         RunInventoryReview();
         var cut = Render<DependencyReview>();
-
-        cut.Find("[data-testid='dr-history-disclosure-toggle']").Click();
         var option = cut.FindAll("[data-testid='dh-history'] option").Skip(1).Single();
         option.TextContent.Should().StartWith("Dependency health review · Existing inventory · 2026-10-22 06:21 UTC");
         cut.Find("[data-testid='dh-history']").Change(option.GetAttribute("value"));
 
-        cut.Find("[data-testid='dr-mode'][aria-pressed='true']").GetAttribute("data-mode").Should().Be(nameof(DependencyReviewMode.Inventory));
+        cut.Find("[data-testid='dr-modes'] [data-key][aria-checked='true']").GetAttribute("data-key").Should().Be(nameof(DependencyReviewMode.Inventory));
         cut.Find("[data-testid='dh-identity']").TextContent.Should().Contain("Evidence: Existing inventory").And.Contain("Previous source review");
     }
 
@@ -173,7 +170,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
     private IRenderedComponent<DependencyReview> ReadyToCapture()
     {
         var cut = Render<DependencyReview>();
-        cut.Find("[data-testid='dr-mode'][data-mode='Deployed']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Deployed']").Click();
         cut.Find("[data-testid='dh-deployed-known']").Change(Common.Id.ToString());
         cut.Find("[data-testid='dh-deployed-target']").Change("dev");
         cut.Find("[data-testid='dr-next-action']").TextContent.Should().Be("Capture deployment evidence");
@@ -196,7 +193,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         cut.Find("[data-testid='dh-capture-details-body']").HasAttribute("hidden").Should().BeTrue("technical strategy details are secondary");
         cut.Find("[data-testid='dh-capture-details-toggle']").Click();
         cut.Find("[data-testid='dh-capture-strategy'][data-strategy='classic-boot-manifest']").TextContent.Should().Contain("Not detected").And.Contain("HTTP 404");
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Not ready");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid='dh-deployed-facts']").TextContent.Should().Contain("Deployment evidenceNot captured");
     }
 
@@ -212,7 +209,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         cut.Find("[data-testid='dh-capture-summary']").TextContent.Should().StartWith("Captured with limitations");
         cut.Find("[data-testid='dh-capture-facts']").TextContent.Should().Contain("Capture methods usedBrowser runtime evidence").And.Contain("Package versionsNot available from this evidence")
             .And.Contain("Not available (browser evidence has no integrity values)");
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Ready to run");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().BeOneOf(new[] { "Ready", "ReadyWithLimits" });
         cut.Find("[data-testid='dr-next-action']").TextContent.Should().Be("Run deployment comparison");
     }
 
@@ -261,7 +258,6 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         var cut = RunInventoryReview();
         cut.Find("[data-testid='dh-inventory']").Change("");
         cut.FindAll("[data-testid='dh-result']").Should().BeEmpty("no inventory is selected, so no run is the current result");
-        cut.Find("[data-testid='dr-history-disclosure-toggle']").Click();
         cut.FindAll("[data-testid='dh-history'] option").Skip(1).Should().ContainSingle("the run stays in History");
     }
 
@@ -281,10 +277,10 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
     public void Each_mode_names_the_evidence_providers_it_uses()
     {
         var cut = Render<DependencyReview>();
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
         cut.FindAll("[data-testid='dr-mode-provider']").Select(p => p.GetAttribute("data-provider")).Should().Contain(["sbom", "registry-metadata", "security-advisories", "license-metadata"]).And.NotContain("source-snapshot");
-        cut.Find("[data-testid='dr-mode'][data-mode='Deployed']").Click();
-        cut.Find("[data-testid='dr-mode-provider'][data-provider='deployed-capture']").TextContent.Should().Contain("One failed method is not 'no deployment evidence'");
+        cut.Find("[data-testid='dr-modes'] [data-key='Deployed']").Click();
+        cut.Find("[data-testid='dr-mode-provider'][data-provider='deployed-capture']").GetAttribute("title").Should().Contain("One failed method is not 'no deployment evidence'");
     }
 
     [Fact]
@@ -303,13 +299,13 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         _api.Scan = new SbomCandidateScan { Checked = [new(SourceScopeFixture.Common.SnapshotId, "M2LB.Common", true, 120), new(SourceScopeFixture.App.SnapshotId, "M2LB", true, 2300)] };
         var cut = Render<DependencyReview>();
 
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
         _api.ScanRequests.Should().ContainSingle();
         var empty = cut.Find("[data-testid='dh-sbom-scan-empty']");
         empty.TextContent.Should().Be("No supported SBOM was detected in the selected source snapshots.");
         cut.Find("[data-testid='dh-sbom-scan']").TextContent.Should().Contain("Checked: M2LB.Common, M2LB").And.Contain("No CycloneDX, SPDX or packages.lock.json file was found");
-        cut.Find("[data-testid='dr-next-reason']").TextContent.Should().StartWith("No supported SBOM was detected in the checked source snapshots.");
+        cut.Find("[data-testid='dr-next-action']").GetAttribute("title")!.Should().StartWith("No supported SBOM was detected in the checked source snapshots.");
         cut.FindAll("[data-testid='dh-result']").Should().BeEmpty();
         _api.Imports.Should().Be(0);
     }
@@ -325,7 +321,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         };
         var cut = Render<DependencyReview>();
 
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
         cut.Find("[data-testid='dh-sbom-scan-found']").TextContent.Should().Contain("2 SBOM candidates found");
         cut.FindAll("[data-testid='dh-sbom-candidate']").Select(r => r.TextContent).Should().SatisfyRespectively(
@@ -333,7 +329,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
             r => r.Should().Contain("NuGet packages.lock.json").And.Contain("src/App/packages.lock.json"));
         cut.Find("[data-testid='dh-sbom-scan']").TextContent.Should().Contain("never merged").And.Contain("nothing is imported or selected automatically");
         cut.Find("[data-testid='dh-sbom-picked']").TextContent.Should().Be("No SBOM selected.");
-        cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Not ready");
+        cut.Find("[data-testid='dr-readiness-card']").GetAttribute("data-state").Should().Be("NotReady");
         _api.Imports.Should().Be(0);
     }
 
@@ -343,7 +339,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         var cut = Render<DependencyReview>();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.Common.SnapshotId.ToString());
 
-        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+        cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
         _api.ScanRequests.Single().Should().Equal(SourceScopeFixture.Common.SnapshotId);
     }
@@ -409,7 +405,7 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         cut.Find("[data-testid='dr-next-action']").Click();
         cut.WaitForElement("[data-testid='dr-summary']");
 
-        cut.FindAll("[data-testid='dr-section']").Single(s => s.GetAttribute("data-section") == "mapping").Click();
+        cut.Find("[data-testid='dr-extra-mapping']").Click();
 
         var card = cut.Find("[data-testid='dr-mapping-card']");
         card.GetAttribute("aria-label").Should().Be("M2LB.Common produces M2LB.Common, used by M2LB", "the relationship is understandable without the arrow");
@@ -459,7 +455,8 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         cut.Find("[data-testid='dr-next-action']").Click();
         cut.WaitForElement("[data-testid='dr-summary']");
 
-        cut.Find("[data-testid='dr-summary-outside']").TextContent.Should().Contain("Not assessed in source review");
+        cut.Find("[data-testid='dr-extra-policy']").Click();
+        cut.Find("[data-testid='dr-outside']").TextContent.Should().Contain("Not assessed in source review");
         cut.Find("[data-testid='dr-result']").TextContent.Should().NotContainAny("matched advisor", "License metadata", "Latest published stable");
     }
 }

@@ -67,7 +67,7 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await page.GetByTestId("dr-landing-run").ClickAsync();
             var automation = page.GetByTestId("dr-automation");
             await Assertions.Expect(automation).ToBeVisibleAsync(new() { Timeout = 240000 });
-            await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=automation]")).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(page.GetByTestId("dr-extra-automation")).ToHaveAttributeAsync("aria-selected", "true");
 
             // 5. 2026-12-12 (final hardening, 1.4): the seeded Renovate plan is about M2LB.Common. This synthetic repository has a renovate.json but is
             //    not M2LB.Common, so the plan's cases are NOT answered from its files (before, they were — the M2LB.Common plan answered from another

@@ -275,9 +275,9 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     await WaitAnyAsync(page, "[data-testid=dr-landing-run], [data-testid=dr-automation]");
                     if (await page.GetByTestId("dr-landing-run").CountAsync() > 0 && await page.GetByTestId("dr-landing-run").IsVisibleAsync()) await page.GetByTestId("dr-landing-run").ClickAsync();
                     // The link asks for Automation: the page must land there (a stored review is shown at once when one exists).
-                    await WaitAnyAsync(page, "[data-testid=dr-section][aria-current=true]", 300000);
-                    var landed = await page.Locator("[data-testid=dr-section][aria-current=true]").First.GetAttributeAsync("data-section");
-                    if (landed != "automation") await page.Locator("[data-testid=dr-section][data-section=automation]").ClickAsync();
+                    await WaitAnyAsync(page, "[data-testid=dr-extras] [role=tab][aria-selected=true]", 300000);
+                    var landed = await page.Locator("[data-testid=dr-extras] [role=tab][aria-selected=true]").First.GetAttributeAsync("data-key");
+                    if (landed != "automation") await page.Locator("[data-testid=dr-extra-automation]").ClickAsync();
                     var automation = page.GetByTestId("dr-automation");
                     await Assertions.Expect(automation).ToBeVisibleAsync(new() { Timeout = 300000 });
                     await Assertions.Expect(automation.GetByTestId("rc-case").First).ToBeVisibleAsync(new() { Timeout = 60000 });
