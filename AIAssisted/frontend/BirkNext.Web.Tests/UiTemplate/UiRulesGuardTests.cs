@@ -28,16 +28,16 @@ public sealed class UiRulesGuardTests
     internal static readonly Dictionary<string, int> Ceilings = new(StringComparer.Ordinal)
     {
         ["g2-product-title"] = 12,
-        ["g3-long-text"] = 454,
-        ["g3-paragraphs"] = 689,
+        ["g3-long-text"] = 453,
+        ["g3-paragraphs"] = 678,
         ["g4-file-reference"] = 6,
-        ["g5-disabled-without-reason"] = 420,
+        ["g5-disabled-without-reason"] = 418,
         ["g5-icon-only-without-name"] = 0,
         ["g6-success-summary"] = 0,
-        ["g6-repeated-readiness"] = 11,
+        ["g6-repeated-readiness"] = 9,
         ["g6b-own-prerequisites"] = 55,
-        ["g6c-readiness-outside-template"] = 21,
-        ["g7-small-font"] = 1703,
+        ["g6c-readiness-outside-template"] = 20,
+        ["g7-small-font"] = 1682,
         ["g7-far-end-status"] = 22,
     };
 
@@ -278,7 +278,7 @@ public sealed class UiRulesGuardTests
 
     private static IEnumerable<string> Titles(string text)
     {
-        foreach (Match m in Regex.Matches(text, @"<(?:PageHeader|PageTitleRow|ReadinessPage)\b[^>]*?\bTitle=""([^""]*)""")) yield return m.Groups[1].Value;
+        foreach (Match m in Regex.Matches(text, @"<(?:PageHeader|PageTitleRow|ReadinessPage|ReviewPage)\b[^>]*?\bTitle=""([^""]*)""")) yield return m.Groups[1].Value;
         foreach (Match m in Regex.Matches(text, @"<h([1-3])\b[^>]*>(.*?)</h\1>", RegexOptions.Singleline)) yield return Visible(m.Groups[2].Value);
         foreach (Match m in Regex.Matches(text, @"<PageTitle>(.*?)</PageTitle>", RegexOptions.Singleline)) yield return m.Groups[1].Value;
         foreach (Match m in Regex.Matches(text, @"new\s+(?:Tabs\.)?TabItem\(\s*""[^""]*""\s*,\s*""([^""]*)""")) yield return m.Groups[1].Value;

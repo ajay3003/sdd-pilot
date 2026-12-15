@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | | Pages and tabs |
 |---|---|
-| On the template (`yes`) | 21 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A) |
-| Needs it, engine today (tool pages) | 10 tool pages: Gateway, Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job); Dependency Review (ReviewPage job) |
+| On the template (`yes`) | 22 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review on ReviewPage) |
+| Needs it, engine today (tool pages) | 9 tool pages: Gateway, Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 80 rows; 21 files on the G6c baseline (10 tool pages + 11 of part B; was 38 before part A) |
+| In all | 80 rows; 20 files on the G6c baseline (9 tool pages + 11 of part B; was 38 before part A) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -54,7 +54,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Messaging Review | `Pages/MessagingReview.razor` | Run | engine | needed (ReviewPage) | Messaging redesign job |
 | Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | needed (ReviewPage) | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | needed (ReviewPage) | Tool-pages job |
-| Dependency Review | `Pages/DependencyReview.razor` | Run review | engine | needed (ReviewPage) | ReviewPage job (the model page) |
+| Dependency Review | `Pages/DependencyReview.razor` | Run review | engine | yes (ReviewPage) | done (ReviewPage job, the model page; review-inventory.md) |
 | API Quality Review › Review real calls | `Pages/ApiQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |
 | API Quality Review › Contract Testing tab | `Pages/ApiQualityReview.razor` | Run contract tests | own list (sign-ins, base path) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
 | API Quality Review › Kjør som (Kode 6/7) | `Pages/ApiQualityReview.razor` | Kjør som | own list (held cases, sign-in) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |

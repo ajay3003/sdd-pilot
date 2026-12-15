@@ -690,6 +690,8 @@
                 «Can be added» og er ingen begrensning. Det samme gjelder under «Other evidence». Se <a href="/user-guide#klarhet">Klarhet</a>.
             </Step>
             <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.
+                Siden har samme oppsett som de andre gjennomgangene (<a href="/user-guide#reviews">Reviews: one layout</a>): først sammendraget med funn etter alvorlighet og «Checked X of Y» repositorier, og det som ikke ble sjekket;
+                så funnene som kort. «What was reviewed» viser kildene og hvem som bruker pakkene til hvem; klikk en kilde for å se bare funnene dens. «How updates flow», «Mapping», «Rule check» og de andre delene er faner under funnene.
                 Renovate-kjøringer og åpne Renovate-PR-er leses gjennom den felles tilkoblingen i System Settings › Azure DevOps › Connection; uten den står det «Not configured» med knappen «Open Azure DevOps settings».</Step>
             <Step Title="Sjekk bygg og leveransekjede" Where="«Build &amp; supply chain»" WhereHref="/dependency-review?section=supply-chain" Result="Øverst en linje som sier «Nothing to look at» eller «N things to look at», og under den fire kort for hver kilde.">
                 <strong>Versions inside this source</strong>: samme pakke med ulike versjoner i én kilde, for eksempel «M2LB.Common: 6.6.0 in 16 projects · 6.3.0 in PersonService (2) · 6.2.0 in MeldingsutvekslerReceiver (2)».

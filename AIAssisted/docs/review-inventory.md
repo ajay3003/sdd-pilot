@@ -1,0 +1,61 @@
+# Review inventory (2026-12-15)
+
+Every review page of BirkNext.Web and the kit template it renders through: **ReviewPage** (`AIAssisted/frontend/BirkNext.Ui/Components/ReviewPage.razor`,
+rule 0 of `AIAssisted/docs/ui-rules.md`). ReviewPage composes ReadinessPage, so a review on it also satisfies G6c.
+
+ReviewPage fixes the layout: the generic title + evidence badges (what was detected; a type that cannot be read is a limit badge) + the ONE
+ReadinessPill; one purpose line (at most 15 words) + the guide link; «What was reviewed» (the kit Diagram from the analysed code; a click on a node
+filters the findings; folded when there are no relations); the scope (shared pickers, QA upper case, never production) and the folded advanced
+settings; the ONE ReadinessCard → the action; the result summary (the engine's state, kit MetricGroup by severity, «Checked X of Y», «not checked:
+why») built from the same findings as the cards; the findings as kit cards by severity, then area (title + severity badge + environment badges + one
+fix; the evidence in «Where this comes from»; duplicates across environments merged; an empty group is one muted line); the review's own extras as
+tabs; the earlier runs (+ «Compare» where the review has a compare view) in a fold-out.
+
+The shared model is `AIAssisted/shared/ReviewFindings.cs`: `ReviewFinding` (id, title, severity, area, environments, evidence, fix), `ReviewCoverage`,
+`ReviewFindings.Merge` and `ReviewFindings.Summarize` (through the shared ReadinessEngine). Each review's adapter stays in BirkNext.Web
+(Dependency Review: `Services/DependencyReviewFindings.cs`).
+
+The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests.cs` read the table below:
+- **G-RV1:** a row marked `migrated` renders `<ReviewPage>` exactly once; every routable review page (a file name with Review, Analysis, Auditor,
+  Drift, Alignment or Suggestions) is listed here, so a new review page cannot skip the template; the number of `next` rows may only shrink
+  (`ReviewPageTests.NotMigratedCeiling`).
+- **G-RV2:** a review summary is never green while its coverage is partial (a unit test on the template and one per migrated page).
+- **G6c** (`UiRulesGuardTests`) accepts ReviewPage as the readiness template.
+
+| Review | Source | Status | Migrated by |
+|---|---|---|---|
+| Dependency Review | `Pages/DependencyReview.razor` | migrated | ReviewPage job (the model page) |
+| Gateway Review | `Pages/GatewayReview.razor` | next | Gateway redesign job (its brief says ReviewPage) |
+| Infrastructure Review | `Pages/InfrastructureReview.razor` | next | Infrastructure redesign job (its brief says ReviewPage) |
+| Messaging Review | `Pages/MessagingReview.razor` | next | Messaging redesign job (its brief says ReviewPage) |
+| Resilience Review | `Pages/ResilienceReview.razor` | next | Tool-pages job |
+| Pipeline Review | `Pages/PipelineReview.razor` | next | Tool-pages job |
+| API Quality Review (AQR) | `Pages/ApiQualityReview.razor` | next | Tool-pages job |
+| Integration Quality Review (IQR) | `Pages/IntegrationQualityReview.razor` | next | Tool-pages job |
+| Frontend Quality Review (FQR) | `Pages/FrontendQualityReview.razor` | next | Tool-pages job |
+| Performance Test Review (PTR) | `Pages/PerformanceTestReview.razor` | next | Tool-pages job |
+| Code Risk Review | `Pages/AiGeneratedCodeReview.razor` | next | ReviewPage migration — remaining pages |
+| Relationship Review | `Pages/CorrelationReview.razor` | next | ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it) |
+| Implementation Evidence Review | `Pages/ImplementationReview.razor` | next | ReviewPage migration — remaining pages |
+| Document Quality Review | `Pages/QualityReview.razor` | next | ReviewPage migration — remaining pages |
+| Test Coverage Review | `Pages/TestCoverageReview.razor` | next | ReviewPage migration — remaining pages |
+| Azure Environment Analysis | `Pages/AzureEnvironmentAnalysis.razor` | next | ReviewPage migration — remaining pages |
+| Developer test review (Utviklertestgjennomgang) | `Pages/ManualTestingDeveloperReview.razor` | next | ReviewPage migration — remaining pages (Norwegian: Language="nb") |
+| Change Review | `Pages/ChangeReview.razor` | next | ReviewPage migration — remaining pages (decisions per change; no run action) |
+| Contract Testing (AQR tab) | `Pages/ContractTesting.razor` | next | ReviewPage migration — remaining pages (an extra tab of AQR's ReviewPage) |
+| Task Alignment Review | `Pages/TaskToSpecAlignment.razor` | next | ReviewPage migration — remaining pages |
+| Parquet Quality Review | `Pages/ParquetViewer.razor` | next | ReviewPage migration — remaining pages |
+| AI Change Review | `Pages/AIChangeAuditor.razor` | next | ReviewPage migration — remaining pages |
+| Documentation Drift | `Pages/SpecDrift.razor` | next | ReviewPage migration — remaining pages (it also hosts the retired Compare reviews' changes) |
+| Traceability Suggestions | `Pages/TraceabilitySuggestions.razor` | next | ReviewPage migration — remaining pages |
+| Delta Review detail (Compare reviews) | `Pages/CompareReviewDetail.razor` | other: ExplorerPage — a read-only detail of one stored comparison, nothing is reviewed or run here; the Compare reviews list was retired (redirects to Documentation Drift) | ExplorerPage migration — remaining explorers |
+| Impact Analysis | `Pages/ImpactAnalysis.razor` | other: ExplorerPage — browses what changed between two chosen snapshots; no findings, no run (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
+| Source Analysis | `Pages/SourceAnalysis.razor` | other: ExplorerPage — imports and browses the analysed source (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
+| Source Analysis › Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | other: ExplorerPage — browses the messaging found in the source (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
+| Test plan suggestions | `Pages/TestPlanSuggestions.razor` | other: ReadinessPage — generates suggestions from prerequisites; it lists suggestions, not findings | ReadinessPage migration — remaining pages |
+
+The `next` rows came from NavigationCatalog, `readiness-page-inventory.md` («needed (ReviewPage)» and «other: ReviewPage job») and the job brief.
+Migrating one: write the review's adapter (its result → `ReviewFinding` + `ReviewCoverage`, its relations → diagram nodes and edges), render the page
+through `<ReviewPage>` (the readiness report, the action, the extras as tabs, the history), delete the page's own title row, readiness, summary,
+KPI tiles and findings list, add a G-RV2 page test (no findings + partial coverage is not green), mark the row `migrated` and lower
+`NotMigratedCeiling` and the baselines.
