@@ -16,18 +16,13 @@
    dimension (Analysis, Storage, Immutability, Retention, Project) and never collapsed into one "Failed". A Source Analysis snapshot's analysis
    status is the outcome over the areas the package contains (registry rule); its stages are those areas. Filters and the open snapshot live in
    the URL, so returning from Source Analysis or reloading restores them. Selecting a snapshot never changes it or any pointer. *@
-<div class="sb" data-testid="snapshot-browser">
-    <header class="sb-head">
-        <div class="sb-head-text">
-            <h1>Snapshots</h1>
-            <p class="sb-lead">Manage source revisions, analysis evidence, comparisons and historical results.</p>
-            <p class="sb-muted">Every snapshot is immutable: it keeps its original evidence and interpretation context. Viewing one never changes it or which snapshot is current.</p>
-        </div>
-        <div class="sb-head-actions">
-            <a class="btn-secondary" href="sources" data-testid="sb-source-management">Source Management</a>
-            <a class="btn-primary" href="project-import?import=1" data-testid="sb-import">Import source</a>
-        </div>
-    </header>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title, one purpose line with «How it
+   works», the import and Source Management links beside the title, and the ONE pill and card (registry read, snapshots registered, failed areas,
+   and for the open snapshot whether it can be approved) from the shared engine. *@
+<ReadinessPage Title="Snapshots" TestIdPrefix="sb" Class="sb" data-testid="snapshot-browser"
+               Purpose="Manage source revisions, analysis evidence, comparisons and historical results."
+               GuideHref="@BirkNext.Web.Services.UserGuideContent.Href("versioning")" TitleContent="HeadActions"
+               Report="@(_loading is null ? Readiness : null)">
 
     @if (_kpis is { } kpis)
     {
@@ -130,9 +125,43 @@
     <p class="sb-muted sb-legend" data-testid="sb-pointer-legend"><strong>Latest</strong> = newest stored · <strong>Latest completed</strong> = newest whose analysis completed
         (never a partial or failed one) · <strong>Current</strong> and <strong>Approved</strong> = chosen by a person. Latest is never assumed to be approved.</p>
 
-</div>
+</ReadinessPage>
 
 @code {
+    private RenderFragment HeadActions => __builder =>
+    {
+        <span class="sb-head-actions">
+            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Href="sources" Title="Opens Source Management" data-testid="sb-source-management">Source Management</Button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Upload" Href="project-import?import=1" Title="Imports a new source in Prosjektkilder" data-testid="sb-import">Import source</Button>
+        </span>
+    };
+
+    /// <summary>The registry read (Blocker), snapshots registered (Blocker → Import source), source snapshots with a failed area (Limit), and for
+    /// the open snapshot whether its analysis completed (Blocker for «Approve as current»).</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            var facts = new List<BirkNext.Readiness.ReadinessFact>();
+            if (_error is { } error) facts.Add(BirkNext.Readiness.ReadinessFact.Blocker("Registry", "Snapshot registry read", "could not be read") with { Tip = error });
+            else if (_kpis is { } kpis)
+            {
+                var total = kpis.FirstOrDefault(k => k.Key == "total").Count;
+                facts.Add(total > 0 ? BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Sources, "Snapshots registered", $"{total}")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Sources, "Snapshots registered", "none yet", new("Import source", "project-import?import=1")));
+            }
+            var attention = Attention;
+            if (attention.Count > 0)
+                facts.Add(BirkNext.Readiness.ReadinessFact.Limit(BirkNext.Readiness.ReadinessAreas.Sources, "Analysis areas complete", $"{attention.Count} source snapshots with a failed area")
+                    with { Tip = "Import the source again to create a new snapshot; a snapshot is never re-analyzed in place.", Codes = attention.Take(5).ToList() });
+            if (_selected?.Snapshot is { } open)
+                facts.Add(open.Status == SnapshotProcessingStatus.Completed
+                    ? BirkNext.Readiness.ReadinessFact.Ok("Open snapshot", "Analysis completed", open.Label)
+                    : BirkNext.Readiness.ReadinessFact.Blocker("Open snapshot", "Analysis completed", $"{open.Label} is {StatusLabel(open.Status).ToLowerInvariant()}")
+                        with { Tip = "Only a snapshot whose analysis completed can be approved as current." });
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
+    }
     private static readonly (string, string)[] Stages = [("list", "Loading snapshot metadata")];
     private const int Take = 25;
     private ReviewAssessment? _loading;

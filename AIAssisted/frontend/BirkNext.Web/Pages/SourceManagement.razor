@@ -20,37 +20,13 @@
    several allowed), the applications it is associated with (Target Environment → Project Evidence), its snapshots and analysis.
    Summary tiles (they filter the list), a toolbar, a scannable list and an inspector with the actions. Nothing here deletes a snapshot or a
    frozen report. *@
-<div class="sm" data-testid="source-management">
-    <header class="sm-head">
-        <div class="sm-head-text">
-            <h1>Source Management</h1>
-            <p class="sm-lead">Manage imported sources, their versions, capabilities and application associations.</p>
-    @if (HasImports || !_loaded)
-    {
-    <details class="sm-origins" data-testid="sm-origin-help">
-        <summary>ZIP or Git — how sources are updated</summary>
-        <dl>
-            <dt><span class="sm-chip sm-chip-zip">ZIP</span></dt>
-            <dd>An archive you uploaded. It never changes by itself; upload a newer ZIP to add a revision. Earlier revisions and their snapshots are kept.</dd>
-            <dt><span class="sm-chip sm-chip-git">Git</span></dt>
-            <dd>A linked Git repository and branch (or pinned commit). <em>Check for updates</em> only compares the remote commit with the imported one; a new revision is imported only when you choose <em>Import revision</em>, through the normal import review.</dd>
-        </dl>
-    </details>
-    }
-        </div>
-        <div class="sm-head-actions" role="group" aria-label="Source actions">
-            @if (_links.Count > 0)
-            {
-                <BusyButton Class="btn-secondary" Text="@($"Check all linked repositories ({_links.Count})")" BusyText="Checking linked repositories…" Busy="_checkingAll"
-                            Disabled="_busy" OnClick="CheckAllAsync" TestId="sm-check-all" title="Read-only: compares each branch's remote commit with the last imported one. Nothing is imported." />
-            }
-            @if (HasImports)
-            {
-                <a class="btn-secondary" href="snapshots" data-testid="sm-registry">Snapshot Registry</a>
-                <a class="btn-primary" href="project-import?import=1" data-testid="sm-import">Import source</a>
-            }
-        </div>
-    </header>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title with the source actions, one
+   purpose line with «How it works», the ZIP/Git help folded below it, and the ONE pill and card (sources read, imported, linked repositories,
+   open review decisions, analysis) from the shared engine. *@
+<ReadinessPage Title="Source Management" TestIdPrefix="sm" Class="sm" data-testid="source-management"
+               Purpose="Manage imported sources, their versions, capabilities and application associations."
+               GuideHref="@BirkNext.Web.Services.UserGuideContent.Href("versioning")" TitleContent="HeadActions" Notices="OriginHelp"
+               Report="@(_loaded ? Readiness : null)">
 
 
     @if (_error is not null) { <LoadError Title="Something could not be completed" Message="@_error" TestId="sm-error" /> }
@@ -191,9 +167,64 @@
             }
         </div>
     }
-</div>
+</ReadinessPage>
 
 @code {
+    private RenderFragment OriginHelp => __builder =>
+    {
+    @if (HasImports || !_loaded)
+    {
+    <details class="sm-origins" data-testid="sm-origin-help">
+        <summary>ZIP or Git — how sources are updated</summary>
+        <dl>
+            <dt><span class="sm-chip sm-chip-zip">ZIP</span></dt>
+            <dd>An archive you uploaded. It never changes by itself; upload a newer ZIP to add a revision. Earlier revisions and their snapshots are kept.</dd>
+            <dt><span class="sm-chip sm-chip-git">Git</span></dt>
+            <dd>A linked Git repository and branch (or pinned commit). <em>Check for updates</em> only compares the remote commit with the imported one; a new revision is imported only when you choose <em>Import revision</em>, through the normal import review.</dd>
+        </dl>
+    </details>
+    }
+    };
+
+    private RenderFragment HeadActions => __builder =>
+    {
+        <div class="sm-head-actions" role="group" aria-label="Source actions">
+            @if (_links.Count > 0)
+            {
+                <BusyButton Class="btn-secondary" Text="@($"Check all linked repositories ({_links.Count})")" BusyText="Checking linked repositories…" Busy="_checkingAll"
+                            Disabled="_busy" OnClick="CheckAllAsync" TestId="sm-check-all" title="Read-only: compares each branch's remote commit with the last imported one. Nothing is imported." />
+            }
+            @if (HasImports)
+            {
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Href="snapshots" Title="Opens the Snapshot Registry" data-testid="sm-registry">Snapshot Registry</Button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Upload" Href="project-import?import=1" Title="Imports a new source in Prosjektkilder" data-testid="sm-import">Import source</Button>
+            }
+        </div>
+    };
+
+    /// <summary>The sources read, at least one imported (Blocker → Import source), linked repositories readable, open review decisions, and
+    /// sources whose analysis failed or is partial (Limits: consumers read less).</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            var facts = new List<BirkNext.Readiness.ReadinessFact>();
+            var sources = BirkNext.Readiness.ReadinessAreas.Sources;
+            if (_error is { } error) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(sources, "Last action", "could not be completed") with { Tip = error });
+            facts.Add(HasImports ? BirkNext.Readiness.ReadinessFact.Ok(sources, "Sources imported", $"{_facts.Count}")
+                : BirkNext.Readiness.ReadinessFact.Blocker(sources, "Sources imported", "none yet", new("Import source", "project-import?import=1")));
+            if (_linksError is { } linksError) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(sources, "Linked repositories read", "could not be read") with { Tip = linksError });
+            if (HasImports)
+            {
+                var summary = SourceManagementPresentation.Summary(_facts);
+                facts.Add(summary.NeedsReview > 0 ? BirkNext.Readiness.ReadinessFact.Limit(sources, "Roles and applications decided", $"{summary.NeedsReview} open")
+                    : BirkNext.Readiness.ReadinessFact.Ok(sources, "Roles and applications decided"));
+                if (summary.Failed > 0) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(sources, "Analysis", $"{summary.Failed} failed") with { Tip = "No present area could be read. Import the source again." });
+                if (summary.Partial > 0) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(sources, "Analysis complete", $"{summary.Partial} partly analyzed") with { Tip = "Some areas are partial or not supported." });
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
+    }
     private sealed record Row(string Key, string Name, string Origin, SddProjectImportRecord? Record, GitSourceLink? Link);
 
     private static readonly PackageEvidenceRole[] RoleChoices = [.. Enum.GetValues<PackageEvidenceRole>().Where(r => r != PackageEvidenceRole.NotClassified)];

@@ -127,7 +127,7 @@ public sealed class ProjectImportBackTests : BunitContext
     public void TheResult_OffersBackToImportProject_InTheHeaderAndBesideImportAnother_AsSecondaryActions()
     {
         var cut = ImportFirst();
-        var header = cut.Find(".page-header-actions [data-testid=pi-back]");
+        var header = cut.Find(".pi-header-actions [data-testid=pi-back]");
         header.TagName.Should().Be("BUTTON");
         header.GetAttribute("type").Should().Be("button");
         header.TextContent.Trim().Should().Be("Tilbake til Prosjektkilder");

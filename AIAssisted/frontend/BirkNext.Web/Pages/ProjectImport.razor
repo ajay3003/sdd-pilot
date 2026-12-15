@@ -24,30 +24,13 @@
 @* Project Import: one archive, uploaded once. Its documents become artifacts in the Shared Artifact Repository and its source becomes a
    Source Analysis snapshot. The two stay separate evidence domains; they share only the import identity and the archive fingerprint. *@
 <PageTitle>Prosjektkilder</PageTitle>
-<div class="pi-page">
-    <PageHeader Title="Prosjektkilder" Description="Importer kildekode, prosjektdokumenter eller mer dokumentasjon. Last opp én ZIP med kildekode, støttede prosjektdokumenter eller begge deler.">
-        @* The primary import action is always here, before and after the first import (never only at the end of the page). It opens the one
-           existing upload flow below; nothing is imported until a file is chosen and its preview confirmed. *@
-        @* 2026-12-09: the project's folder first — one pop-up imports the project, its components and its infrastructure in one go. *@
-        @if (_phase != Phase.Preview)
-        {
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.FolderFile" data-testid="pi-header-folder" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="() => _folderImport = true">Importer fra mappe</Button>
-        }
-        @if (!ZipFormOpen && _phase != Phase.Preview)
-        {
-            <Button Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="ImportZipFromHeader">Importer ZIP</Button>
-        }
-        @if (GitSources is not null && !GitFormOpen && _phase != Phase.Preview)
-        {
-            <Button Icon="IconName.Upload" id="pi-header-git" data-testid="pi-header-git" aria-controls="pi-git" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="OpenGit">Importer fra Git</Button>
-        }
-        @if (_phase is Phase.Result or Phase.Preview)
-        {
-            @* Same place as Back in the review pages' post-run headers. Secondary: the next steps below stay the primary actions. From a preview it
-               leaves without importing (the staged archive is released). *@
-            <Button data-testid="pi-back" OnClick="BackFromHeader">@(_phase == Phase.Preview ? "Avbryt import" : "Tilbake til Prosjektkilder")</Button>
-        }
-    </PageHeader>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title with the import actions, one
+   purpose line with «Slik gjør du», and while a source is chosen and read the ONE pill and card (source chosen, then each answer the import waits
+   for; an archive imported before is a limit with «Importer likevel») from the shared engine. The result has no card (nothing left to prepare). *@
+<ReadinessPage Title="Prosjektkilder" Language="nb" TestIdPrefix="pi" Class="pi-page" data-testid="pi-page"
+               Purpose="Importer kildekode, prosjektdokumenter eller mer dokumentasjon fra en ZIP, en mappe eller Git."
+               GuideHref="@UserGuideContent.Href("mt-import")" TitleContent="HeaderActions"
+               Report="@ImportReadiness()" CardGuideHref="/user-guide#klarhet">
     @if (_folderImport)
     {
         <BirkNext.Web.Components.ProjectImport.ProjectSourcesImportDialog Setup="_setup" OnClose="CloseFolderImportAsync" />
@@ -836,9 +819,59 @@
             </div>
         </section>
     }
-</div>
+</ReadinessPage>
 
 @code {
+    private RenderFragment HeaderActions => __builder =>
+    {
+        <span class="pi-header-actions">
+        @* The primary import action is always here, before and after the first import (never only at the end of the page). It opens the one
+           existing upload flow below; nothing is imported until a file is chosen and its preview confirmed. *@
+        @* 2026-12-09: the project's folder first — one pop-up imports the project, its components and its infrastructure in one go. *@
+        @if (_phase != Phase.Preview)
+        {
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.FolderFile" data-testid="pi-header-folder" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="() => _folderImport = true">Importer fra mappe</Button>
+        }
+        @if (!ZipFormOpen && _phase != Phase.Preview)
+        {
+            <Button Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="ImportZipFromHeader">Importer ZIP</Button>
+        }
+        @if (GitSources is not null && !GitFormOpen && _phase != Phase.Preview)
+        {
+            <Button Icon="IconName.Upload" id="pi-header-git" data-testid="pi-header-git" aria-controls="pi-git" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "En import pågår" : null)" OnClick="OpenGit">Importer fra Git</Button>
+        }
+        @if (_phase is Phase.Result or Phase.Preview)
+        {
+            @* Same place as Back in the review pages' post-run headers. Secondary: the next steps below stay the primary actions. From a preview it
+               leaves without importing (the staged archive is released). *@
+            <Button data-testid="pi-back" OnClick="BackFromHeader">@(_phase == Phase.Preview ? "Avbryt import" : "Tilbake til Prosjektkilder")</Button>
+        }
+        </span>
+    };
+
+    /// <summary>The import's prerequisites as engine facts: a source chosen (Blocker), then in the preview each step's answer (a step not answered
+    /// is a Blocker; an archive imported before is a Limit: «Importer likevel» decides). Null while importing and on the result.</summary>
+    private BirkNext.Ui.ReadinessReport? ImportReadiness()
+    {
+        const string area = "Import";
+        if (_phase == Phase.Choose)
+            return BirkNext.Ui.ReadinessReport.Evaluate([BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Sources, "Kilde valgt", "velg en ZIP, en mappe eller Git")])
+                .WithNorwegianLines("Klar: importer", null);
+        if (_phase != Phase.Preview || _preview is not { } preview || _discovery is not { } discovery) return null;
+        var appChoiceBlocking = _appChoiceRequired && preview.Source.Detected && SourceAnalysisAvailable;
+        var duplicateOpen = _duplicate is not null && !_importAgain;
+        var steps = PreviewSteps(preview, discovery, duplicateOpen, appChoiceBlocking || NewProjectNameProblem(preview) is not null,
+            ProjectImportPresentation.HasImportableContent(preview, discovery), TargetProject());
+        var facts = new List<BirkNext.Readiness.ReadinessFact> { BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Sources, "Kilde valgt", preview.Archive.FileName) };
+        foreach (var step in steps.Where(x => x.Id != "5"))
+            facts.Add(step.Id == "1" && duplicateOpen
+                ? BirkNext.Readiness.ReadinessFact.Limit(area, "Importert før", "velg hva du vil gjøre i steg 1") with { Tip = step.Explanation }
+                : step.State is GuidedStepState.Done or GuidedStepState.NotApplicable
+                    ? BirkNext.Readiness.ReadinessFact.Ok(area, step.Title, step.StatusLabel)
+                    : BirkNext.Readiness.ReadinessFact.Blocker(area, step.Title, "svar i steget") with { Tip = step.Explanation });
+        var limits = facts.Count(f => f.Kind == BirkNext.Readiness.ReadinessFactKind.Limit);
+        return BirkNext.Ui.ReadinessReport.Evaluate(facts).WithNorwegianLines("Klar: importer", limits == 1 ? "1 punkt å se på" : $"{limits} punkter å se på");
+    }
     // The import session (stage, archive, preview, progress, result, failure) lives in ProjectImportSession, not in this page: leaving the page
     // never stops or forgets an import, and returning shows it again. These are views onto it so the markup reads as before.
     private int _classified { get => Session.Classified; set => Session.Classified = value; }
