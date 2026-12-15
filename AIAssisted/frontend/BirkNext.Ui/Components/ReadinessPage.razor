@@ -10,7 +10,8 @@
    The template owns the ReadinessAnchor, so a pill click always reaches the card. The pill and the card read the same report, so the page's status
    is never greener than its details, and the card is never repeated per tab (ShowCard says on which tab it stands). *@
 <div class="@UiClass.Join("ui-readiness-page", Class)" data-ui-readiness-page @attributes="AdditionalAttributes">
-    <PageTitleRow Title="@Title">
+    @Navigation
+    <PageTitleRow Title="@Title" HeadingTestId="@TitleTestId">
         <TitleContent>
             @if (Evidence is { Count: > 0 } evidence)
             {
@@ -42,6 +43,8 @@
             }
         </div>
     }
+
+    @Notices
 
     @if (TabItems is { Count: > 0 } tabs)
     {
@@ -87,6 +90,12 @@
     /// <summary>The products detected in the analysed code (e.g. «YARP», «Terraform»), shown as evidence tags beside the title.</summary>
     [Parameter] public IReadOnlyList<string>? Evidence { get; set; }
     [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>2026-12-15 (remaining pages): a workspace's stage navigation above the title (Manual and Technical Testing), as DashboardPage.</summary>
+    [Parameter] public RenderFragment? Navigation { get; set; }
+    /// <summary>The h1's test id (a page that keeps its old title test id, e.g. «twh-title»).</summary>
+    [Parameter] public string? TitleTestId { get; set; }
+    /// <summary>Notices that concern the whole page (another environment bound, a version conflict), below the purpose line.</summary>
+    [Parameter] public RenderFragment? Notices { get; set; }
     /// <summary>What the page is for a tester, in one line of at most <see cref="PurposeMaxWords"/> words.</summary>
     [Parameter] public string? Purpose { get; set; }
     /// <summary>The user guide part for this page or tab («/user-guide#…»).</summary>

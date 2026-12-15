@@ -53,6 +53,19 @@ public sealed class ReadinessPageTests : BunitContext
             more?.Invoke(p);
         });
 
+    // 2026-12-15 (ReadinessPage migration — remaining pages, part A): a workspace page keeps its stage navigation above the title, its old title
+    // test id, and page notices between the purpose and the tabs.
+    [Fact]
+    public void Navigation_sits_above_the_title_notices_after_the_purpose_and_the_title_keeps_its_test_id()
+    {
+        var cut = Render<ReadinessPage>(p => p.Add(x => x.Title, "Testplaner").Add(x => x.TestIdPrefix, "rp").Add(x => x.Report, NotReady())
+            .Add(x => x.TitleTestId, "twh-title").Add(x => x.Navigation, Text("nav", "Stages")).Add(x => x.Notices, Text("notice", "Read only")));
+        cut.Find("[data-testid=twh-title]").TextContent.Should().Contain("Testplaner");
+        var order = cut.FindAll("[data-testid=nav], [data-ui-page-title-row], [data-testid=notice], [data-ui-readiness]")
+            .Select(e => e.GetAttribute("data-testid") ?? (e.HasAttribute("data-ui-page-title-row") ? "title" : "card")).ToList();
+        order.Should().Equal("nav", "title", "notice", "rp-readiness-card");
+    }
+
     [Fact]
     public void One_pill_and_one_card_from_the_same_report_and_the_slots_in_the_fixed_order()
     {
