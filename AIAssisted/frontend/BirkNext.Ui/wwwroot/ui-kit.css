@@ -508,6 +508,12 @@
 .ui-readiness-fix { font-weight: 600; }
 .ui-readiness-latest { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; margin: 0; color: var(--ui-color-neutral-text-subtle); font-size: 0.875rem; }
 .ui-readiness-latest-label { font-weight: 600; }
+/* ReadinessPage (2026-12-15): the template of every page whose action needs prerequisites (ui-rules.md rule 0). */
+.ui-readiness-page { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.ui-readiness-page-purpose { display: flex; align-items: baseline; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-readiness-page-lead { margin: 0; max-width: 64rem; color: var(--ui-color-neutral-text-subtle); }
+.ui-readiness-page-evidence { display: inline-flex; gap: var(--ui-space-1); flex-wrap: wrap; }
+.ui-readiness-page > .ui-readiness { margin: 0; }
 .ui-page-title-row { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
 .ui-page-title-row > h1 { margin-bottom: 0; }
 .ui-page-title-status { margin-left: auto; display: inline-flex; align-items: center; gap: var(--ui-space-2); }

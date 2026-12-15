@@ -130,6 +130,12 @@ public sealed record ReadinessReport
 }
 
 /// <summary>
+/// 2026-12-15: what a <see cref="ReadinessPage"/> hands its Action slot. <see cref="DisabledReason"/> is the report's first blocker (so the button
+/// says the same as the card), else the page's own reason; null when the action can start.
+/// </summary>
+public sealed record ReadinessActionContext(string? DisabledReason, bool CanRun, ReadinessReport? Report);
+
+/// <summary>
 /// Links a page's <see cref="ReadinessPill"/> to its <see cref="ReadinessCard"/>: a pill click scrolls to the card, opens its list and focuses
 /// it. When the card is not on screen yet (another tab), the reveal waits until the card renders.
 /// </summary>

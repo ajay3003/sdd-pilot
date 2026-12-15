@@ -1,6 +1,8 @@
 @* The button of the kit (Designsystemet hierarchy): Primary (one per view), Secondary, Tertiary; Danger colour for destructive actions.
    Always type="button" unless told otherwise; an icon-only button needs AriaLabel (WCAG 4.1.2). Busy keeps the width, shows a spinner,
-   disables the button and says so to screen readers. With Href it renders a link that looks like a button. *@
+   disables the button and says so to screen readers. With Href it renders a link that looks like a button.
+   2026-12-15 (ui-rules.md rule 10): a disabled button says why — DisabledReason (or Title) is its tooltip; in DEBUG a disabled button without
+   one, or an icon-only button without AriaLabel/Title, is reported through UiLint (the UiRulesGuardTests source scan G5 is the hard guard). *@
 @if (Href is { Length: > 0 } && !Disabled)
 {
     <a class="@Classes" href="@Href" target="@Target" rel="@(Target == "_blank" ? "noopener noreferrer" : null)" aria-label="@AriaLabel" title="@Title"
@@ -8,7 +10,7 @@
 }
 else
 {
-    <button type="@Type" class="@Classes" disabled="@(Disabled || Busy)" aria-busy="@(Busy ? "true" : null)" aria-label="@AriaLabel" title="@Title"
+    <button type="@Type" class="@Classes" disabled="@(Disabled || Busy)" aria-busy="@(Busy ? "true" : null)" aria-label="@AriaLabel" title="@ShownTitle"
             aria-pressed="@(Pressed is { } p ? (p ? "true" : "false") : null)" data-variant="@Variant" @onclick="ClickAsync" @ref="_element" @attributes="AdditionalAttributes">@Content</button>
 }
 
@@ -24,6 +26,8 @@ else
     [Parameter] public string? AriaLabel { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    /// <summary>Why the button is disabled; its tooltip while <see cref="Disabled"/> (rule 10).</summary>
+    [Parameter] public string? DisabledReason { get; set; }
     [Parameter] public bool Busy { get; set; }
     /// <summary>A toggle button: aria-pressed.</summary>
     [Parameter] public bool? Pressed { get; set; }
@@ -42,6 +46,18 @@ else
     {
         try { await _element.FocusAsync(preventScroll); }
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+
+    private string? ShownTitle => Disabled && DisabledReason is { Length: > 0 } reason ? reason : Title;
+
+    protected override void OnParametersSet()
+    {
+#if DEBUG
+        if (Disabled && !Busy && DisabledReason is not { Length: > 0 } && Title is not { Length: > 0 })
+            UiLint.Warn("disabled-without-reason", "A disabled Button has no DisabledReason or Title (ui-rules.md rule 10).");
+        if (IconOnly && AriaLabel is not { Length: > 0 } && Title is not { Length: > 0 })
+            UiLint.Warn("icon-only-without-name", "An icon-only Button has no AriaLabel or Title (ui-rules.md rule 10).");
+#endif
     }
 
     private bool IconOnly => ChildContent is null && (Icon is not null || IconAfter is not null);

@@ -236,6 +236,19 @@
         </div>
     </Card>
 
+    <Card Title="ReadinessPage" Icon="IconName.CheckmarkCircle" Description="The page template for every page or tab whose main action needs prerequisites: title with evidence tags and the one pill, one purpose line with the guide link, tabs, then Setup, the one card, Action (disabled with the card's first blocker), Results, Details, Diagram." data-ui-component="ReadinessPage">
+        <ReadinessPage Title="Example review" Evidence="@(["YARP"])" Purpose="Checks the routes before a release." GuideHref="#klarhet" Report="@_galleryNotReady" TestIdPrefix="gallery-rp"
+                       TabItems="@([new Tabs.TabItem("run", "Run"), new Tabs.TabItem("history", "History")])" SelectedTab="run" OnCheckAgain="() => { }">
+            <Setup><p>Scope: all routes.</p></Setup>
+            <Action Context="action">
+                <ActionBar Label="Run" DisabledReason="@action.DisabledReason">
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(action.DisabledReason is not null)" DisabledReason="@action.DisabledReason">Run review</Button>
+                </ActionBar>
+            </Action>
+            <Results><p>Latest run 13.12 14:02 · 3 findings.</p></Results>
+        </ReadinessPage>
+    </Card>
+
     <Card Title="PageTitleRow" Icon="IconName.FileText" Description="A page's title row: the h1, what sits beside it, and a Status slot at the right (the tool pages' ReadinessPill). The app's PageHeader uses it." data-ui-component="PageTitleRow">
         <PageTitleRow Title="Example tool">
             <Status><ReadinessPill Report="@_galleryNotReady" TestId="gallery-title-pill" /></Status>

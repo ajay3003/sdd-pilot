@@ -1,0 +1,176 @@
+@* 2026-12-15 (user: «We should have the same template for such pages where readiness is checked»): the kit page template for every page or tab
+   whose main action (Run, Generate, Push, Approve, Import, Export, Check, Transfer) needs prerequisites. Rules: AIAssisted/docs/ui-rules.md (rule 0).
+   Fixed layout, so a page cannot break the rules:
+     1. title row: the generic title, the detected products as evidence tags, the ONE ReadinessPill (Status slot);
+     2. purpose: one line (at most 15 words, a DEBUG check) and the «Slik gjør du / How it works» guide link;
+     3. tabs (optional, kit Tabs);
+     4. per tab, in this order: Setup → the ONE ReadinessCard (same report as the pill) → Action (its context carries the report's first blocker
+        as the disabled reason) → Results → Details → Diagram → the tab's other content;
+     5. Empty (the first-run state) replaces the slots.
+   The template owns the ReadinessAnchor, so a pill click always reaches the card. The pill and the card read the same report, so the page's status
+   is never greener than its details, and the card is never repeated per tab (ShowCard says on which tab it stands). *@
+<div class="@UiClass.Join("ui-readiness-page", Class)" data-ui-readiness-page @attributes="AdditionalAttributes">
+    <PageTitleRow Title="@Title">
+        <TitleContent>
+            @if (Evidence is { Count: > 0 } evidence)
+            {
+                <span class="ui-readiness-page-evidence" data-testid="@Part("evidence")">
+                    @foreach (var product in evidence)
+                    {
+                        <Tag Text="@product" Variant="TagVariant.Outline" Title="@EvidenceTip" data-ui-evidence="@product" />
+                    }
+                </span>
+            }
+            @TitleContent
+        </TitleContent>
+        <Status>
+            @if (Report is { } pillReport && ShowPill)
+            {
+                <ReadinessPill Report="@pillReport" Anchor="_anchor" Language="@Language" OnClick="OnPillClick" TestId="@(Part("readiness-pill") ?? "readiness-pill")" />
+            }
+        </Status>
+    </PageTitleRow>
+
+    @if (Purpose is { Length: > 0 } || GuideHref is { Length: > 0 })
+    {
+        <div class="ui-readiness-page-purpose" data-testid="@Part("guide")">
+            @if (Purpose is { Length: > 0 } purpose) { <p class="ui-readiness-page-lead" data-testid="@Part("lead")">@purpose</p> }
+            @if (GuideHref is { Length: > 0 } guide)
+            {
+                <GuideLink Href="@guide" Title="@(GuideTitle ?? T("How this page works, step by step (user guide)"))" Text="@(GuideText ?? T("How it works"))"
+                           data-testid="@Part("guide-link")" data-anchor="@AnchorOf(guide)" />
+            }
+        </div>
+    }
+
+    @if (TabItems is { Count: > 0 } tabs)
+    {
+        <Tabs Items="@tabs" Selected="@SelectedTab" SelectedChanged="SelectedTabChanged" Label="@(TabsLabel ?? Title)" TestIdPrefix="@Part("tab-")" data-testid="@Part("views")" />
+    }
+
+    @if (Loading)
+    {
+        <Spinner Label="@(LoadingText ?? T("Loading …"))" data-testid="@Part("loading")" />
+    }
+    else if (Error is { Length: > 0 } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" data-testid="@Part("error")">@error</Alert>
+    }
+    else if (Empty is not null)
+    {
+        <div class="ui-readiness-page-empty" data-ui-slot="empty">@Empty</div>
+    }
+    else
+    {
+        @if (Setup is not null) { <div class="ui-readiness-page-slot" data-ui-slot="setup">@Setup</div> }
+        @if (Report is { } cardReport && ShowCard)
+        {
+            <ReadinessCard Report="@cardReport" Anchor="_anchor" Language="@Language" TestId="@(Part("readiness-card") ?? "readiness-card")" OnCheckAgain="OnCheckAgain" OnFix="OnFix"
+                           GuideHref="@CardGuideHref" Latest="@Latest" LatestHref="@LatestHref" LatestLinkText="@LatestLinkText">@CardContent</ReadinessCard>
+        }
+        @if (Action is not null) { <div class="ui-readiness-page-slot" data-ui-slot="action">@Action(ActionContext)</div> }
+        @if (Results is not null) { <div class="ui-readiness-page-slot" data-ui-slot="results">@Results</div> }
+        @if (Details is not null) { <div class="ui-readiness-page-slot" data-ui-slot="details">@Details</div> }
+        @if (Diagram is not null) { <div class="ui-readiness-page-slot" data-ui-slot="diagram">@Diagram</div> }
+        @ChildContent
+    }
+</div>
+
+@code {
+    /// <summary>The purpose line's word limit (rule 3, the text budget).</summary>
+    public const int PurposeMaxWords = 15;
+
+    private readonly ReadinessAnchor _anchor = new();
+
+    /// <summary>The generic title (rule 5: no project or product names; those are <see cref="Evidence"/>).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>The products detected in the analysed code (e.g. «YARP», «Terraform»), shown as evidence tags beside the title.</summary>
+    [Parameter] public IReadOnlyList<string>? Evidence { get; set; }
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>What the page is for a tester, in one line of at most <see cref="PurposeMaxWords"/> words.</summary>
+    [Parameter] public string? Purpose { get; set; }
+    /// <summary>The user guide part for this page or tab («/user-guide#…»).</summary>
+    [Parameter] public string? GuideHref { get; set; }
+    [Parameter] public string? GuideTitle { get; set; }
+    [Parameter] public string? GuideText { get; set; }
+
+    /// <summary>The page's readiness from the shared engine. Null: nothing to show yet (loading, hidden, or a page state without an action).</summary>
+    [Parameter] public ReadinessReport? Report { get; set; }
+    /// <summary>The pill in the title row (default on whenever there is a report).</summary>
+    [Parameter] public bool ShowPill { get; set; } = true;
+    /// <summary>The card on this tab: on exactly one tab (the one with the action); the pill on the other tabs leads there.</summary>
+    [Parameter] public bool ShowCard { get; set; } = true;
+    /// <summary>Runs before the pill reveals the card, e.g. switch to the tab that holds it.</summary>
+    [Parameter] public EventCallback OnPillClick { get; set; }
+    [Parameter] public EventCallback OnCheckAgain { get; set; }
+    [Parameter] public EventCallback<ReadinessNeed> OnFix { get; set; }
+    [Parameter] public string? CardGuideHref { get; set; } = "/user-guide#klarhet";
+    /// <summary>Extra lines inside the card (e.g. an error of the re-check).</summary>
+    [Parameter] public RenderFragment? CardContent { get; set; }
+    [Parameter] public string? Latest { get; set; }
+    [Parameter] public string? LatestHref { get; set; }
+    [Parameter] public string? LatestLinkText { get; set; }
+
+    [Parameter] public IReadOnlyList<Tabs.TabItem>? TabItems { get; set; }
+    [Parameter] public string? SelectedTab { get; set; }
+    [Parameter] public EventCallback<string> SelectedTabChanged { get; set; }
+    [Parameter] public string? TabsLabel { get; set; }
+
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? LoadingText { get; set; }
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>Choices and inputs (advanced parts folded). Above the card and the action.</summary>
+    [Parameter] public RenderFragment? Setup { get; set; }
+    /// <summary>The main action. Its context carries <see cref="ReadinessActionContext.DisabledReason"/>: the report's first blocker (or the page's
+    /// own <see cref="ActionDisabledReason"/>), so the button says the same as the card.</summary>
+    [Parameter] public RenderFragment<ReadinessActionContext>? Action { get; set; }
+    /// <summary>What only the action knows (e.g. «Waiting for git …»); said after the report's blocker.</summary>
+    [Parameter] public string? ActionDisabledReason { get; set; }
+    /// <summary>The latest result or summary, from the same data as the details.</summary>
+    [Parameter] public RenderFragment? Results { get; set; }
+    /// <summary>Findings and history, folded when long.</summary>
+    [Parameter] public RenderFragment? Details { get; set; }
+    /// <summary>The kit diagram built from the analysed code, where relations exist.</summary>
+    [Parameter] public RenderFragment? Diagram { get; set; }
+    /// <summary>The first-run state (a kit EmptyState with one line and the action); replaces the slots.</summary>
+    [Parameter] public RenderFragment? Empty { get; set; }
+    /// <summary>A tab's content that is not part of the readiness flow (lists, editors); after the slots.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>«en» (tool pages, default) or «nb» (Manual and Technical Testing, Headless E2E).</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    /// <summary>Prefix of the test ids: «he» gives he-readiness-pill, he-readiness-card, he-lead, he-guide-link, he-views, he-tab-….</summary>
+    [Parameter] public string? TestIdPrefix { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private ReadinessActionContext ActionContext => new(Report?.RunDisabledReason ?? ActionDisabledReason, Report?.CanRun ?? true, Report);
+
+    protected override void OnParametersSet()
+    {
+#if DEBUG
+        // Rule 3 (text budget), checked where the page is built: a longer purpose is a developer error, not a tester's problem.
+        if (Words(Purpose) > PurposeMaxWords)
+            throw new InvalidOperationException($"ReadinessPage «{Title}»: the purpose has {Words(Purpose)} words; at most {PurposeMaxWords} (AIAssisted/docs/ui-rules.md rule 3). Move the rest to the user guide.");
+#endif
+    }
+
+    /// <summary>Words as the text budget counts them.</summary>
+    public static int Words(string? text) => string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    private string? Part(string part) => TestIdPrefix is { Length: > 0 } prefix ? $"{prefix}-{part}" : null;
+
+    private static string? AnchorOf(string href) => href.IndexOf('#') is var at and >= 0 ? href[(at + 1)..] : null;
+
+    private string EvidenceTip => T("Detected in the analysed code");
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "How it works" => "Slik gjør du",
+        "How this page works, step by step (user guide)" => "Slik bruker du siden, steg for steg (brukerveiledningen)",
+        "Loading …" => "Laster …",
+        "Detected in the analysed code" => "Funnet i den analyserte koden",
+        _ => en,
+    };
+}
