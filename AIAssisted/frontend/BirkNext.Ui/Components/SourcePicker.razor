@@ -1,0 +1,71 @@
+@* SourcePicker (kit, 2026-12-15, Messaging Review redesign; ui-rules.md rule 11): the one control a review page uses to choose WHICH analysed source
+   it reads (a «(filter)» picker; the project and the test environment stay in the header ContextBar). A compact chip «Source: Tiltak 2 – Sikkert
+   digitalt … · 15.12 07:54 ▾» over a menu of the sources (newest first). The full name, when it was analysed and what was found in it (e.g. the
+   framework) are the tooltip, never visible text, so a long archive name never widens the page. An option that cannot be chosen stays visible and
+   says why. Generic: the caller passes the options and handles the choice. Test ids: TestId on the wrapper, TestId-trigger on the button,
+   TestId-option per option (data-key). *@
+<span class="@UiClass.Join("ui-source-picker", Chosen is null ? "is-attention" : null, Class)" data-testid="@TestId" data-source="@Chosen?.Key" @attributes="AdditionalAttributes">
+    <MenuButton Items="@Items" OnSelect="SelectAsync" Text="@TriggerText" Icon="IconName.FileImport" ShowChevron="true" Variant="ButtonVariant.Secondary"
+                Title="@TriggerTitle" AriaLabel="@($"{Label}: {(Chosen is { } c ? c.Name : NoneText)}")" MenuLabel="@Label" Disabled="@Disabled" AlignStart="true"
+                TriggerTestId="@(TestId is null ? null : TestId + "-trigger")" />
+</span>
+
+@code {
+    /// <summary>One source: a stable key, its full name, when it was analysed, what was found in it (the tooltip) and whether it can be chosen.</summary>
+    public sealed record Option(string Key, string Name, DateTimeOffset? AnalyzedAt = null, string? Found = null, bool Disabled = false, string? DisabledReason = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Option> Options { get; set; } = [];
+    /// <summary>The chosen source's key; null = none chosen (attention colour).</summary>
+    [Parameter] public string? Value { get; set; }
+    /// <summary>Called with the chosen key (never for the current one or a disabled one).</summary>
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>The picker's name for screen readers and the menu («Analysed source (filter)»).</summary>
+    [Parameter] public string Label { get; set; } = "Analysed source (filter)";
+    /// <summary>The short visible word before the source («Source»).</summary>
+    [Parameter] public string Prefix { get; set; } = "Source";
+    /// <summary>What the source is used for, added to the tooltip («The review reads this source»).</summary>
+    [Parameter] public string? Tooltip { get; set; }
+    [Parameter] public string NoneText { get; set; } = "none chosen";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? DisabledReason { get; set; }
+    /// <summary>The most characters of the name shown on the chip; the rest is in the tooltip.</summary>
+    [Parameter] public int MaxNameLength { get; set; } = 32;
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Option? Chosen => Value is null ? null : Options.FirstOrDefault(o => o.Key == Value);
+
+    /// <summary>The name as shown on the chip: without the archive extension, shortened with «…».</summary>
+    public static string ShortName(string name, int max = 32)
+    {
+        var n = name.Trim();
+        foreach (var ext in new[] { ".zip", ".tar.gz", ".tgz", ".tar" })
+            if (n.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) { n = n[..^ext.Length]; break; }
+        return n.Length <= max ? n : n[..Math.Max(1, max - 1)].TrimEnd() + "…";
+    }
+
+    /// <summary>«Tiltak 2 – Sikkert digitalt … · 15.12 07:54».</summary>
+    public static string Chip(Option option, int max = 32) =>
+        option.AnalyzedAt is { } at ? $"{ShortName(option.Name, max)} · {at.ToLocalTime():dd.MM HH:mm}" : ShortName(option.Name, max);
+
+    /// <summary>The tooltip: the full name, when it was analysed and what was found.</summary>
+    public static string Tip(Option option) =>
+        string.Join(" · ", new[] { option.Name, option.AnalyzedAt is { } at ? $"analysed {at.ToLocalTime():dd.MM.yyyy HH:mm}" : null, option.Found }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private string TriggerText => $"{Prefix}: {(Chosen is { } c ? Chip(c, MaxNameLength) : NoneText)}";
+
+    private string TriggerTitle => Disabled && DisabledReason is { Length: > 0 } why ? why
+        : Chosen is { } c ? (Tooltip is { Length: > 0 } t ? $"{Tip(c)}. {t}" : Tip(c))
+        : "No source is chosen. Choose one here.";
+
+    private IReadOnlyList<MenuButton.MenuItem> Items =>
+        [.. Options.OrderByDescending(o => o.AnalyzedAt ?? DateTimeOffset.MinValue).Select(o => new MenuButton.MenuItem(o.Key, Chip(o, MaxNameLength + 16), Checked: o.Key == Value,
+            Disabled: o.Disabled, DisabledReason: o.DisabledReason, TestId: TestId is null ? null : TestId + "-option", Tip: Tip(o)))];
+
+    private async Task SelectAsync(string key)
+    {
+        if (key == Value || Options.FirstOrDefault(o => o.Key == key) is not { Disabled: false }) return;
+        await ValueChanged.InvokeAsync(key);
+    }
+}

@@ -422,6 +422,14 @@
         </div>
     </Card>
 
+    @* 2026-12-15 (Messaging Review redesign): SourcePicker, the «Analysed source (filter)» chip of the review pages. *@
+    <Card Title="SourcePicker" Icon="IconName.FileImport" Description="Chooses which analysed source a review reads: a compact chip; the full name, time and what was found are the tooltip." data-ui-component="SourcePicker">
+        <div class="ui-gallery-row">
+            <SourcePicker Options="_gallerySources" Value="@_gallerySource" ValueChanged="v => _gallerySource = v" TestId="ui-gallery-source" />
+            <SourcePicker Options="_gallerySources" TestId="ui-gallery-source-none" />
+        </div>
+    </Card>
+
     <Card Title="CodeChip" Icon="IconName.Code" Description="A variable, setting or path in monospace with a small copy button." data-ui-component="CodeChip">
         <p>Legg <CodeChip Text="E2E_TEST_PASSWORD" Title="Hemmelig verdi i variabelgruppen" TestId="ui-gallery-code-chip" /> inn som hemmelig verdi.</p>
     </Card>
@@ -676,6 +684,13 @@
     private string _search = "";
     private string? _galleryProject = "m2lb";
     private string? _galleryEnvironment = "qa";
+    private string? _gallerySource = "s2";
+    private static readonly IReadOnlyList<SourcePicker.Option> _gallerySources =
+    [
+        new("s1", "Shop.zip", new DateTimeOffset(2026, 12, 14, 7, 54, 0, TimeSpan.Zero), "Wolverine + Azure Service Bus"),
+        new("s2", "Tiltak 2 - Sikkert digitalt økosystem.zip", new DateTimeOffset(2026, 12, 15, 7, 54, 0, TimeSpan.Zero), "Wolverine + Azure Service Bus"),
+        new("s3", "Old import.zip", new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero), Disabled: true, DisabledReason: "Analyse this source again first"),
+    ];
     private static readonly IReadOnlyList<ContextBar.ProjectOption> _galleryProjects = [new("m2lb", "M2LB", "3 importerte pakker"), new("skole", "Skolenærvær", "1 importert pakke")];
     private static readonly IReadOnlyList<EnvironmentPicker.Option> _galleryEnvironments =
     [

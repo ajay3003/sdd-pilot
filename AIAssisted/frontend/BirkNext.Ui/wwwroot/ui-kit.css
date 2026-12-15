@@ -840,3 +840,8 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-number-field { display: inline-flex; align-items: center; gap: var(--ui-space-2); max-width: 100%; }
 .ui-number-field .ui-number-input { flex: 0 1 8rem; min-width: 0; }
 .ui-number-unit { color: var(--ui-color-neutral-text-subtle, inherit); white-space: nowrap; }
+/* ── SourcePicker (2026-12-15, Messaging Review): the «Analysed source (filter)» chip; a long name is cut, the tooltip has it all ── */
+.ui-source-picker { display: inline-flex; min-width: 0; max-width: 100%; }
+.ui-source-picker .ui-menu-trigger { max-width: min(28rem, 100%); }
+.ui-source-picker .ui-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-source-picker.is-attention .ui-menu-trigger { border-color: var(--ui-color-warning-border-default); background: var(--ui-color-warning-surface-tinted); color: var(--ui-color-warning-text-default); }
