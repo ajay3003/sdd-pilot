@@ -73,8 +73,8 @@ public sealed class FrontendQualityRunProgressTests : BunitContext
     public void Before_a_run_the_header_holds_Run_review_and_Export_and_the_setup_says_Before_you_run()
     {
         var page = Page();
-        page.Find("[data-testid=fqr-info]").Should().NotBeNull();
-        page.Find("[data-testid=fqr-header-run]").HasAttribute("disabled").Should().BeFalse();
+        page.Find("[data-testid=fqr-guide-link]").Should().NotBeNull();
+        page.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeFalse();
         page.Find("[data-testid=fqr-export-unavailable]").GetAttribute("title").Should().Contain("once a review has completed");
         page.Find("#fqr-before-heading").TextContent.Should().Contain("Before you run");
         page.Find("[data-testid=fqr-decide]").GetAttribute("aria-labelledby").Should().Be("fqr-before-heading");

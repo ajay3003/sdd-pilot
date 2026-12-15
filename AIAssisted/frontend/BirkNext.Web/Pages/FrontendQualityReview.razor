@@ -5,6 +5,7 @@
 @using BirkNext.Web.Services
 @using BirkNext.Web.Components
 @using BirkNext.LocalHttpsProxy
+@using BirkNext.Reviews
 @inject IFrontendQualityReviewOrchestrator Orchestrator
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject IAuthenticatedBrowserSessionService AuthenticatedSessions
@@ -19,53 +20,24 @@
 <PageTitle>Frontend Quality Review</PageTitle>
 
 <div class="fqr-page">
-
-    @* 2026-12-11 (overhaul, API Quality Review as the model): the header names the page, explains it in one info tip and always holds Run and Export. *@
-    @{ var toolReadiness = ToolReadinessNow(); }
-    <PageHeader Title="Frontend Quality Review"
-                Description="Review a deployed frontend for performance, security, accessibility, standards compliance, Blazor/WASM quality, and QA readiness.">
-        <TitleContent>
-            <PageInfoTip Label="About Frontend Quality Review" TestId="fqr-info" PanelTestId="fqr-info-panel" GuideTopic="frontend-testplans">
-                Frontend Quality Review runs automated engines (accessibility, security headers, performance, standards, Blazor/WASM) against the active
-                Target Environment's frontend and reads the browser evidence the Browser Companion recorded. Nothing is changed on the site. Each problem is
-                listed once as a logical issue; a required engine that cannot run is never shown as passed, and automated scans do not establish WCAG
-                conformance. Automated testplans shows what the latest run means for the project's automated frontend cases.
-            </PageInfoTip>
-        </TitleContent>
-        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadinessAsync" TestId="fqr-readiness-pill" /></Status>
-        <ChildContent>
-        @if (_report is not null)
-        {
-            @* One primary action after a run: Run again. Back is secondary; every export format sits in one menu. *@
-            <Button data-testid="fqr-back" OnClick="BackToReview">Back to Frontend Quality Review</Button>
-            <ExportMenu Options="ExportOptions" TestId="fqr-export" />
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="fqr-result-rerun" data-testid="fqr-run-again" OnClick="RunReview" Busy="_running"
-                    Title="Runs the review again with the current settings; this result stays in History.">Run again</Button>
-        }
-        else if (PageView == "review")
-        {
-            <Button Disabled="true" Icon="IconName.Download" data-testid="fqr-export-unavailable" Title="Export is available once a review has completed.">Export</Button>
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-header-run"
-                    Title="@(_running ? "The review is running; the Run bar below shows how far it has come." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@(_running ? "Analysing …" : "Run review")</Button>
-        }
-        </ChildContent>
-    </PageHeader>
-
-    @* 2026-12-11 (user: «Frontend Quality Review … Add automated testplan tab»): Review | Automated testplans, as in API Quality Review and
-       Performance Test Review. The review itself is unchanged under «Review». *@
-    <Tabs Items="PageViews" Selected="@PageView" Label="Frontend Quality Review views" Class="aqr-page-views" data-testid="fqr-page-views" />
-    @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
-    {
-        @* 2026-12-11 (user: «see nothing happens after analysing in automated ones»): the panel judges every case from the latest run of the
-           active Target Environment, and can start the review; the run is the page's, so it carries on in either view. *@
-        <BirkNext.Web.Components.FrontendQualityTestPlansPanel LatestRun="LatestRunForCases" EnvironmentId="@_context?.ActiveProfile.Id" EnvironmentName="@_context?.ActiveProfile.Name"
-            Running="_running" RunProgress="@(_running ? RunProgressText : null)" RunDisabledReason="@(RunDisabled ? RunDisabledReason ?? "The review cannot start yet." : null)" OnRunReview="RunReview" />
+    @{
+        var toolReadiness = ToolReadinessNow();
+        var templateFindings = FrontendQualityReviewFindings.Findings(_report);
+        var templateCoverage = FrontendQualityReviewFindings.Coverage(_report);
+        var templateDiagram = FrontendQualityReviewFindings.DiagramFor(_report);
     }
-    else
-    {
-    <div class="fqr-review-view" data-testid="fqr-review-view">
-
-    @if (_report is null)
+    <ReviewPage Title="Frontend Quality Review"
+                Purpose="Review frontend evidence for accessibility, security, performance, standards, and readiness."
+                GuideHref="/user-guide#frontend-testplans" Report="@toolReadiness" ActionReport="@toolReadiness"
+                OnCheckAgain="RecheckReadinessAsync" TestIdPrefix="fqr"
+                Evidence="@FrontendQualityReviewFindings.Evidence(_report)"
+                Findings="@(_report is null ? null : templateFindings)" Coverage="@templateCoverage"
+                DiagramNodes="@templateDiagram.Nodes" DiagramEdges="@templateDiagram.Edges" DiagramTitle="Frontend review evidence"
+                Latest="@ToolReadinessPresentation.FrontendQualityReviewLatest(HistoryRuns.FirstOrDefault())"
+                HistoryCount="@HistoryRuns.Count" History="@HistoryContent()"
+                ExtraTabs="PageViews" SelectedExtra="@PageView" SelectedExtraChanged="SelectPageView" ExtrasLabel="Frontend review views">
+        <Scope>
+    @if (_report is null && PageView == "review")
     {
         var landing = BuildLanding();
         var setupSteps = SetupSteps(landing, toolReadiness);
@@ -356,66 +328,56 @@
                     </StepActions>
                 </GuidedStepList>
 
-                @* 2026-12-13: the kit readiness card — the summary of step 3 and the latest saved run — directly above the Run bar (same on every
-                   Verktøy page). When Run is disabled, its reason is this card's line. *@
-                <ReadinessCard Report="@toolReadiness" Anchor="_readinessAnchor" TestId="fqr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
-                               Latest="@ToolReadinessPresentation.FrontendQualityReviewLatest(HistoryRuns.FirstOrDefault())" />
-                @* The Run bar: what Run will do in one line, the button, why it is disabled, the progress — sticky while the setup is scrolled. *@
+            </section>
+
+        </div>
+    }
+        </Scope>
+        <Action Context="action">
+            @if (PageView == "review")
+            {
                 <div class="fqr-run-bar" role="region" aria-label="Run the review" data-testid="fqr-run-bar">
-                    <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(landing, toolReadiness)</p>
-                    <div class="fqr-run-row">
-                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-run"
-                                Title="@(_running ? "The review is running; the progress is shown next to this button." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@RunButtonText</Button>
-                        @if (_running)
-                        {
-                            @* 2026-12-11 (user: «Needs spinner on Analysing»): the stage and the time, next to the button. *@
-                            <div class="fqr-run-progress" role="status" aria-live="polite" data-testid="fqr-run-progress"><Spinner Size="UiSize.Sm" Label="@RunProgressText" data-testid="fqr-step-running" /></div>
-                        }
-                        else if (_engineStatusPending)
-                        {
-                            <p class="fqr-run-reason" role="status" aria-live="polite" data-testid="fqr-engine-status-pending">@EngineStatusPendingText</p>
-                        }
-                        else if (RunDisabled && RunDisabledReason is { } disabledReason)
-                        {
-                            <p class="fqr-run-reason" role="status" data-testid="fqr-run-disabled-reason">@disabledReason</p>
-                        }
-                    </div>
+                    <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(BuildLanding(), toolReadiness)</p>
+                    @if (_report is not null)
+                    {
+                        <Button data-testid="fqr-back" OnClick="BackToReview">Back to Frontend Quality Review</Button>
+                        <ExportMenu Options="ExportOptions" TestId="fqr-export" />
+                    }
+                    else
+                    {
+                        <Button Disabled="true" DisabledReason="Export is available once a review has completed." Icon="IconName.Download" data-testid="fqr-export-unavailable">Export</Button>
+                    }
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview"
+                            Disabled="@(RunDisabled || action.DisabledReason is not null)" DisabledReason="@(RunDisabledReason ?? action.DisabledReason)"
+                            Busy="_running" data-testid="@(_report is null ? "fqr-run" : "fqr-run-again")" Title="@(_running ? "The review is running." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@(_running ? "Analysing …" : _report is null ? "Run review" : "Run again")</Button>
+                    @if (RunDisabled && RunDisabledReason is { } disabledReason) { <p class="fqr-run-reason" role="status" data-testid="fqr-run-disabled-reason">@disabledReason</p> }
+                    @if (_running)
+                    {
+                        <div class="fqr-run-progress" role="status" aria-live="polite" data-testid="fqr-run-progress"><Spinner Size="UiSize.Sm" Label="@RunProgressText" data-testid="fqr-step-running" /></div>
+                    }
                     @if (_runError is { } runError)
                     {
-                        <div class="wsr-banner wsr-banner-error" role="alert" data-testid="fqr-run-error">
-                            <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
-                            <strong>Review stopped</strong> — @runError No result was recorded for this run.
-                            <Button Class="fqr-banner-dismiss" OnClick="() => _runError = null" aria-label="Dismiss">Dismiss</Button>
-                        </div>
+                        <Alert Severity="AlertSeverity.Danger" data-testid="fqr-run-error">@runError</Alert>
                     }
                     @if (_runNotStartedReason is { } notStarted)
                     {
-                        <div class="wsr-banner wsr-banner-error fqr-run-not-started" role="alert" data-testid="fqr-run-not-started">
-                            <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
-                            <strong>Review not started</strong> — @notStarted
-                            <a href="@TargetEnvironmentsHref" class="wsr-banner-action">Open Target Environments</a>
-                            <Button Class="fqr-banner-dismiss" OnClick="() => _runNotStartedReason = null" aria-label="Dismiss">Dismiss</Button>
-                        </div>
+                        <Alert Severity="AlertSeverity.Danger" data-testid="fqr-run-not-started">@notStarted</Alert>
                     }
                 </div>
-            </section>
-
-            @if (HistoryRuns.Count > 0 && HistoryRuns[0] is { } newestStored)
-            {
-                @* After Run: stored runs stay reachable without starting a new review; opening one shows it exactly as it completed, labelled historical. *@
-                <section class="fqr-prerun-history" aria-labelledby="fqr-prerun-history-heading" data-testid="fqr-prerun-history">
-                    <h2 id="fqr-prerun-history-heading" class="fqr-prerun-history-heading">Previous runs (@HistoryRuns.Count)</h2>
-                    <p class="fqr-muted">Stored in this browser for this Target Environment.</p>
-                    <Details Summary="Why?" Quiet="true" SummaryTitle="What a stored run is and is not" data-testid="fqr-prerun-history-why">
-                        <p class="fqr-muted">A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
-                    </Details>
-                    <Button Class="fa-btn-sm" data-testid="fqr-prerun-history-open" OnClick="() => OpenHistoryRun(newestStored)">
-                        Open the newest stored run (@newestStored.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC · @FrontendQualityReviewHistory.DispositionLabel(newestStored.Disposition))
-                    </Button>
-                </section>
             }
-        </div>
+        </Action>
+        <Extras>
+
+    @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
+    {
+        @* 2026-12-11 (user: «see nothing happens after analysing in automated ones»): the panel judges every case from the latest run of the
+           active Target Environment, and can start the review; the run is the page's, so it carries on in either view. *@
+        <BirkNext.Web.Components.FrontendQualityTestPlansPanel LatestRun="LatestRunForCases" EnvironmentId="@_context?.ActiveProfile.Id" EnvironmentName="@_context?.ActiveProfile.Name"
+            Running="_running" RunProgress="@(_running ? RunProgressText : null)" RunDisabledReason="@(RunDisabled ? RunDisabledReason ?? "The review cannot start yet." : null)" OnRunReview="RunReview" />
     }
+    else
+    {
+    <div class="fqr-review-view" data-testid="fqr-review-view">
 
     @if (_secError is not null)
     {
@@ -1104,6 +1066,8 @@
 
     </div>
     }
+        </Extras>
+    </ReviewPage>
 </div>
 
 @code {
@@ -2030,6 +1994,8 @@
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     /// <summary>2026-12-11: the page view — «review» (default) or «testplans» (Automated testplans).</summary>
     private string PageView => ViewParam == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId ? ViewParam : "review";
+    private void SelectPageView(string key) => Navigation.NavigateTo(key == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId
+        ? $"/frontend-quality-review?view={key}" : "/frontend-quality-review");
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
         [new("review", "Review", IconName.MagnifyingGlass, Href: "/frontend-quality-review"),
          new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/frontend-quality-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}")];
@@ -2125,6 +2091,24 @@
 
     private IReadOnlyList<FrontendQualityReviewHistoryEntry> HistoryRuns =>
         _context is null || _history is null ? [] : _history.For(_context.ActiveProfile.Id);
+
+    private RenderFragment HistoryContent() => __builder =>
+    {
+        @if (HistoryRuns.Count == 0)
+        {
+            <p data-testid="fqr-template-history-empty">No earlier runs are stored for this Target Environment.</p>
+        }
+        else
+        {
+            @foreach (var run in HistoryRuns)
+            {
+                <Card Compact="true" HeadingLevel="3" Title="@(run.CompletedAt.ToString("yyyy-MM-dd HH:mm"))" data-testid="fqr-template-history-run">
+                    <BadgeRow><Tag Text="@FrontendQualityReviewHistory.DispositionLabel(run.Disposition)" Color="UiColor.Info" /></BadgeRow>
+                    <Button Size="UiSize.Sm" OnClick="() => OpenHistoryRun(run)" data-testid="fqr-template-history-open">Open run</Button>
+                </Card>
+            }
+        }
+    };
 
     /// <summary>Opens a run stored on the server for the selected project (Technical Testing links here); the browser history is not needed.</summary>
     private async Task OpenStoredRunAsync(Guid id)

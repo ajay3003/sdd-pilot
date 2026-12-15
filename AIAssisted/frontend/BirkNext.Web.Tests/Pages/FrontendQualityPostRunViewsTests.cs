@@ -465,11 +465,11 @@ public sealed class FrontendQualityPostRunViewsTests : BunitContext
         var page = Render<FrontendQualityReview>();
 
         page.FindAll("[data-testid=fqr-result-summary]").Should().BeEmpty("nothing ran in this session");
-        var entry = page.Find("[data-testid=fqr-prerun-history]");
-        entry.TextContent.Should().Contain("Previous runs (1)").And.Contain("not current readiness");
-        page.Find("[data-testid=fqr-prerun-history-open]").TextContent.Should().Contain("2026-10-21 09:59 UTC").And.Contain("Blocked");
+        var entry = page.Find("[data-testid=fqr-history]");
+        entry.TextContent.Should().Contain("Earlier runs (1)");
+        page.Find("[data-testid=fqr-template-history-run]").TextContent.Should().Contain("2026-10-21 09:59").And.Contain("Blocked");
 
-        page.Find("[data-testid=fqr-prerun-history-open]").Click();
+        page.Find("[data-testid=fqr-template-history-open]").Click();
         page.Find("[data-testid=fqr-history-opened]").TextContent.Should().Contain("Historical — not current readiness");
         page.Find("[data-testid=fqr-release-label]").TextContent.Trim().Should().Be("Blocked");
         page.Find("[data-testid=fqr-tab-history]").Click();
@@ -511,8 +511,8 @@ public sealed class FrontendQualityPostRunViewsTests : BunitContext
     {
         var page = Result(Report(policyBlocksCsp: true));
 
-        page.Find("[data-testid=fqr-info]").Should().NotBeNull("the header explains the page in one info tip, as in API Quality Review");
-        page.Find("[data-testid=fqr-run-again]").GetAttribute("title").Should().Contain("History");
+        page.Find("[data-testid=fqr-guide-link]").Should().NotBeNull("the shared ReviewPage links to the user guide");
+        page.Find("[data-testid=fqr-history]").Should().NotBeNull("the shared ReviewPage owns earlier runs");
 
         var tabs = page.Find("[data-testid=fqr-result-tabs]");
         tabs.ClassList.Should().Contain("ui-tabs");

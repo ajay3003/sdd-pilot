@@ -3,6 +3,7 @@ using BirkNext.LocalHttpsProxy;
 using BirkNext.Web.Models;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
+using BirkNext.Ui;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -99,6 +100,19 @@ public sealed class FrontendQualityReviewLandingUITests : BunitContext
     private static IElement Capability(IRenderedComponent<FrontendQualityReview> page, FrontendQualityEngineId id) =>
         page.Find($"[data-testid=fqr-capability][data-engine-id='{id}']");
 
+    [Fact]
+    public void The_default_view_uses_the_shared_review_template_and_a_short_purpose()
+    {
+        Register(HttpOnlyContext());
+        var page = Render<FrontendQualityReview>();
+        page.WaitForAssertion(() => page.FindAll("[data-ui-review-page]").Should().ContainSingle());
+        ReadinessPage.Words(page.Find("[data-testid=fqr-lead]").TextContent).Should().BeLessThanOrEqualTo(15);
+        page.FindAll("[data-ui-readiness-pill]").Should().ContainSingle();
+        page.FindAll("[data-testid=fqr-readiness-card]").Should().ContainSingle();
+        RunButton(page).HasAttribute("disabled").Should().BeFalse("a finding does not prevent the tester from checking the fix");
+        RunButton(page).HasAttribute("data-disabled-reason").Should().BeFalse();
+    }
+
     // 1. Ready target renders a concise "Ready to review" state.
     [Fact]
     public void ReadyTarget_RendersConciseReadyToReview()
@@ -123,10 +137,10 @@ public sealed class FrontendQualityReviewLandingUITests : BunitContext
         page.FindAll("[data-testid=fqr-target-review-status]").Should().BeEmpty();
         page.FindAll("[data-testid=fqr-readiness]").Should().ContainSingle();
         RunButton(page).HasAttribute("disabled").Should().BeFalse();
-        RunButton(page).TextContent.Trim().Should().Be("Run Frontend Quality Review");
+        RunButton(page).TextContent.Trim().Should().Be("Run review");
         page.FindAll("[data-testid=fqr-run-disabled-reason]").Should().BeEmpty();
         page.Find("h1").TextContent.Should().Be("Frontend Quality Review");
-        page.Find(".page-lead").TextContent.Should().StartWith("Review a deployed frontend");
+        page.Find(".ui-readiness-page-lead").TextContent.Should().StartWith("Review frontend evidence");
         // Old dense presentation is gone from the first screen.
         page.Markup.Should().NotContain("Audit Target").And.NotContain("Checks Include").And.NotContain("OWASP");
     }

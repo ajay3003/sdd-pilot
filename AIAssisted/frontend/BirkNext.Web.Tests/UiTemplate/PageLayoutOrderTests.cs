@@ -58,7 +58,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/ContractTesting.razor", ["data-testid=\"ct-env\"", "data-testid=\"ct-run-options\"", "data-testid=\"ct-base-path\"", "id=\"ct-base-help\""] },
         // Tool readiness (2026-12-13): on every Verktøy page the kit ReadinessCard sits directly above Run (docs/testing/tool-readiness-audit-2026-12-13.md).
         { "Pages/ApiQualityReview.razor", ["@* 2026-12-13: the kit readiness card, directly above the run decision", "data-testid=\"aqr-run-row\""] },
-        { "Pages/FrontendQualityReview.razor", ["TestId=\"fqr-readiness-card\"", "data-testid=\"fqr-run-bar\""] },
+        { "Pages/FrontendQualityReview.razor", ["<ReviewPage Title=\"Frontend Quality Review\"", "<Scope>", "</GuidedStepList>", "</Scope>", "<Action Context=\"action\">", "<Extras>"] },
         { "Pages/IntegrationQualityReview.razor", ["<ReviewPage Title=\"Integration Quality Review\"", "    <Scope>", "    <Action Context=\"action\">", "    <Extras>", "<History>", "</ReviewPage>"] },
         { "Pages/PerformanceTestReview.razor", ["@SetupCard()", "@ReadinessSummaryCard()\n        <div class=\"ptc-next", "data-testid=\"pt-next-step\""] },
         { "Pages/PipelineReview.razor", ["@ReadinessSummaryCard()\n        <section class=\"prv-evidence\"", "data-testid=\"pr-scope\""] },
@@ -97,7 +97,6 @@ public sealed class PageLayoutOrderTests
     [Theory]
     [InlineData("Pages/ApiQualityReview.razor")]
     [InlineData("Pages/IntegrationQualityReview.razor")]
-    [InlineData("Pages/FrontendQualityReview.razor")]
     [InlineData("Pages/PerformanceTestReview.razor")]
     [InlineData("Pages/PipelineReview.razor")]
     [InlineData("Pages/ResilienceReview.razor")]
