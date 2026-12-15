@@ -3,7 +3,7 @@
 Run: `birknext-pw-run-20261214-1739`
 Branch snapshot: `ado/feature/openspec-isolated-route` at `fb123e004714421af2d4da7e5668caf724d72900`
 Database: `birknext_wf_20261214_173953` (isolated)
-Status: full suite completed; 65 TRX files: 84 passed, 11 failed across 6 classes, 2 skipped, and 2 NotExecuted. All four were the optional frontend-quality and performance journeys, whose feature flags were not supplied. The remaining suite results and all failure artifacts are in the run output directory. Fixes and affected-class reruns are pending.
+Status: full suite completed; 65 TRX files: 84 passed, 11 failed across 6 classes, 2 skipped, and 2 NotExecuted. All four were the optional frontend-quality and performance journeys, whose feature flags were not supplied. The remaining suite results and all failure artifacts are in the run output directory. All 11 failures have focused passing reruns; see Final resolution and verification below.
 
 ## 1. AutomatedTestplanToolWorkflowTests
 
