@@ -17,15 +17,18 @@ This lists what is still open as of `f3de5713`, grouped by who has to act. It fo
 | `75b5ed65` | The 9 remaining explorers |
 | `f3de5713` | Gateway Review on ReviewPage, plus the shared firewall check (G-WAF) |
 
-## 1. Jobs in the queue (two at a time)
+## 1. Jobs
+
+> **Queue cleared on the user's request (15 Dec):** only rows 1–2, which were already running, continue. Rows 3–6 are removed from the queue and won't start unless they are asked for again. Their briefs and the journey list are kept.
+
 | # | Job | Status | What it covers |
 |---|---|---|---|
 | 1 | Messaging Review | running | ReviewPage; «Analysed source (filter)»; new checks **publish before commit** (SCIM `ScimUserService`) and **topic with no consumer** (`entra.brukere`) |
 | 2 | Infrastructure Review | running | ReviewPage; renders the shared firewall findings; new check **alert defined but not deployed** (MU receiver `docs/alerts/*.kql`); the privacy receipt flow; TT02 wording; the missing-testplan bug |
-| 3 | The remaining tool pages | queued | Resilience (+ «ready check doesn't test dependencies», where a deliberate documented exclusion is a limit), Pipeline (+ «QA deploy is manual only»), AQR, IQR (+ «open external dependency in the spec» + Skolenærvær test cases), FQR, PTR, all on ReviewPage |
-| 4 | Remaining pages, part B | queued | See the list below |
-| 5 | Final step | last | Remove the skip on G6d: the list of pages not on a template must be empty |
-| 6 | Journey run | last | One targeted Playwright run (section 3) |
+| 3 | The remaining tool pages | removed from queue | Resilience (+ «ready check doesn't test dependencies», where a deliberate documented exclusion is a limit), Pipeline (+ «QA deploy is manual only»), AQR, IQR (+ «open external dependency in the spec» + Skolenærvær test cases), FQR, PTR, all on ReviewPage |
+| 4 | Remaining pages, part B | removed from queue | See the list below |
+| 5 | Final step | removed from queue | Remove the skip on G6d: the list of pages not on a template must be empty |
+| 6 | Journey run | removed from queue | One targeted Playwright run (section 3) |
 
 **Part B pages:**
 - **Reviews:** Code Risk, Relationship (it also has a duplicate heading), Implementation Evidence, Document Quality, Test Coverage, Task Alignment, Parquet Quality, AI Change, Azure Environment Analysis, Developer test review, Change Review, Documentation Drift, Traceability Suggestions.
