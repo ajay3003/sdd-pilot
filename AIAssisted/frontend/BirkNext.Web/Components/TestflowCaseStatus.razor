@@ -23,7 +23,7 @@
         @foreach (var use in view.UsedIn)
         {
             <span class="msb-small" data-testid="mtp-testflow-used">Brukt i testflyt:
-                <Button Variant="ButtonVariant.Link" Href="@($"/{HeadlessE2ePresentation.FlowsRoute}#testflyt-{use.FlowId.Replace(':', '-')}")"
+                <Button Variant="ButtonVariant.Link" Href="@HeadlessE2ePresentation.FlowHref(use.FlowId)"
                         Title="Åpner testflyten i Headless E2E › Testflyter. Endrer du testtilfellet, blir testflyten «Utdatert» til den er oppdatert">@use.FlowName, steg @use.Step</Button></span>
         }
     </div>

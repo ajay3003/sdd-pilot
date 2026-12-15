@@ -25,6 +25,9 @@ public static class HeadlessE2ePresentation
     public const string ResultsView = "results";
     public const string SetupView = "setup";
 
+    /// <summary>2026-12-15: one testflyt on its own (Testflyter › detail), the deep link the list, Teknisk testing and the guide use.</summary>
+    public static string FlowHref(string flowId) => $"/{FlowsRoute}?flow={Uri.EscapeDataString(flowId)}";
+
     public static string ViewOf(string relativePath)
     {
         var path = relativePath.Split('?', '#')[0].Trim('/').ToLowerInvariant();
@@ -188,6 +191,57 @@ public static class HeadlessE2ePresentation
         if (missing > 0) return $"{missing} av {list.Count} forutsetninger mangler";
         if (open > 0) return $"{list.Count - open} av {list.Count} forutsetninger bekreftet · {open} ikke bekreftet ennå";
         return $"Alle {list.Count} forutsetninger er bekreftet";
+    }
+
+    // ── 2026-12-15 (layout): Oversikt groups the prerequisites, shows what is open first and folds what is in order ──
+
+    /// <summary>The groups on Oversikt, in this order.</summary>
+    public static readonly IReadOnlyList<string> PrerequisiteGroups = ["Denne maskinen", "Azure DevOps", "QA og testkonto", "Integrasjonsflyter"];
+
+    /// <summary>Which group a prerequisite belongs to (by its key from the backend).</summary>
+    public static string PrerequisiteGroup(string key) => key switch
+    {
+        "git" => "Denne maskinen",
+        "repository" or "secret" or "pipeline" => "Azure DevOps",
+        _ when key.StartsWith("integration-", StringComparison.Ordinal) => "Integrasjonsflyter",
+        _ => "QA og testkonto",
+    };
+
+    /// <summary>In order = BirkNext saw it itself (green). The user's word and «not confirmed yet» are still open.</summary>
+    public static bool InOrder(HeadlessE2ePrerequisiteState state) => state is HeadlessE2ePrerequisiteState.Verified or HeadlessE2ePrerequisiteState.Found;
+
+    /// <summary>Missing first, then not confirmed, then the user's word, then what is in order.</summary>
+    public static int Urgency(HeadlessE2ePrerequisiteState state) => state switch
+    {
+        HeadlessE2ePrerequisiteState.Missing => 0,
+        HeadlessE2ePrerequisiteState.NotConfirmed => 1,
+        HeadlessE2ePrerequisiteState.UserConfirmed => 2,
+        _ => 3,
+    };
+
+    /// <summary>The prerequisites per group (groups in their fixed order, empty groups left out), most urgent first within each group.</summary>
+    public static IReadOnlyList<(string Group, IReadOnlyList<HeadlessE2ePrerequisite> Items)> Grouped(IEnumerable<HeadlessE2ePrerequisite> list) =>
+        [.. list.GroupBy(p => PrerequisiteGroup(p.Key))
+            .OrderBy(g => GroupOrder(g.Key))
+            .Select(g => (g.Key, (IReadOnlyList<HeadlessE2ePrerequisite>)[.. g.OrderBy(p => Urgency(p.State))]))];
+
+    private static int GroupOrder(string group)
+    {
+        for (var i = 0; i < PrerequisiteGroups.Count; i++) if (PrerequisiteGroups[i] == group) return i;
+        return int.MaxValue;
+    }
+
+    /// <summary>«4 testflyter: 1 godkjent, 3 utkast» from the same flows the Testflyter tab lists.</summary>
+    public static string FlowsSummary(IReadOnlyList<HeadlessE2eSourceGroup> groups)
+    {
+        var flows = groups.SelectMany(g => g.Flows).ToList();
+        if (flows.Count == 0) return "Ingen testflyter ennå";
+        var parts = new List<string>();
+        void Add(HeadlessE2eFlowState state, string word) { var n = flows.Count(f => f.State == state); if (n > 0) parts.Add($"{n} {word}"); }
+        Add(HeadlessE2eFlowState.Godkjent, "godkjent");
+        Add(HeadlessE2eFlowState.Utkast, "utkast");
+        Add(HeadlessE2eFlowState.Utdatert, "utdatert");
+        return $"{Plural(flows.Count, "testflyt", "testflyter")}: {string.Join(", ", parts)}";
     }
 
     public static CheckState Overall(IReadOnlyList<HeadlessE2ePrerequisite> list) =>

@@ -1,11 +1,23 @@
-/* 2026-12-14: Headless E2E › Flyter (phase 2). Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone. */
+/* 2026-12-14: Headless E2E › Flyter (phase 2). Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone.
+   2026-12-15 (layout): list → detail; text at the kit's sizes, a readable line length for explanations. */
 .hlf { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
 .hlf h2 { margin: 0; font-size: 1.15rem; }
-.hlf-h3 { margin: var(--ui-space-2, .5rem) 0 0; font-size: 1rem; }
-.hlf-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.hlf-h3 { margin: var(--ui-space-3, .75rem) 0 0; font-size: 1rem; }
+.hlf-text { margin: 0; max-width: 60rem; overflow-wrap: anywhere; }
+.hlf-muted { margin: 0; max-width: 60rem; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
 .hlf-label { margin: var(--ui-space-2, .5rem) 0 0; font-weight: 600; }
+.hlf-label-inline { font-weight: 600; }
 .hlf-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; overflow-wrap: anywhere; }
 .hlf-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.hlf-row-end { align-items: flex-end; }
+::deep .hlf-grow { flex: 1 1 16rem; }
+.hlf-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2, .5rem); }
+.hlf-back { display: flex; }
+.hlf-facts { display: grid; gap: var(--ui-space-2, .5rem); margin-bottom: var(--ui-space-2, .5rem); }
+.hlf-form { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.hlf-approve { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.hlf-evidence { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+::deep .hlf-detail .ui-card-body { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
 .hlf-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; }
 .hlf-calls, .hlf-checks { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
 .hlf-edit { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
