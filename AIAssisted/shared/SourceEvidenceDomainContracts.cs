@@ -723,6 +723,24 @@ public sealed record CrossDomainEvidence : SourceDomainResult
     public List<SourceObservabilityLayer> ObservabilityLayers { get; init; } = [];
 }
 
+/// <summary>
+/// 2026-12-15 (I-ALERT «Alert defined in the repo but not deployed»): the alert and monitoring definitions an app repository describes — KQL
+/// queries, alert-rule JSON and workbook JSON under an alerts or monitoring folder. Names and identities only (the service folder, container app
+/// names, log categories and role names the queries filter on); never a query body. Production files are never read.
+/// </summary>
+public sealed record AlertDefinitionFacts
+{
+    public int ReaderVersion { get; init; } = 1;
+    public List<AlertDefinitionFile> Definitions { get; init; } = [];
+}
+
+/// <summary>One alert definition file. <see cref="Service"/>: the top folder it belongs to («OrderWorker»); <see cref="Kind"/>: «Query», «Alert rules» or
+/// «Workbook»; <see cref="Identities"/>: the names a deployed alert rule would carry (service, container app, log category, role name).</summary>
+public sealed record AlertDefinitionFile(string Service, string Kind, string Name, string File, int Line)
+{
+    public List<string> Identities { get; init; } = [];
+}
+
 /// <summary>All reusable source-evidence domains of ONE immutable source snapshot (null on snapshots analyzed before they existed).</summary>
 public sealed record SourceEvidenceDomainsSnapshot
 {
@@ -741,6 +759,9 @@ public sealed record SourceEvidenceDomainsSnapshot
     public CrossDomainEvidence CrossDomain { get; init; } = new() { Domain = SourceEvidenceDomain.CrossDomain };
     /// <summary>Configuration values the artifacts declare under generic semantic keys (null on snapshots analyzed before it existed).</summary>
     public SourceConfigurationValuesEvidence? ConfigurationValues { get; init; }
+    /// <summary>2026-12-15 (I-ALERT): alert and monitoring definitions an app repository describes (KQL queries, alert-rule and workbook JSON).
+    /// Null on snapshots analysed before they were read (a limit, never «none described»).</summary>
+    public AlertDefinitionFacts? AlertDefinitions { get; init; }
 
     [JsonIgnore] public IEnumerable<SourceDomainResult> Domains => [Infrastructure, Configuration, CiCd, Contracts, CrossDomain];
 }

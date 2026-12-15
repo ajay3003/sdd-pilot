@@ -110,6 +110,8 @@ public static class SourceEvidenceAnalyzer
             Contracts = context.Contracts ?? context.Envelope(new ContractEvidence(), SourceEvidenceDomain.Contracts, 0),
             CrossDomain = context.CrossDomain ?? context.Envelope(new CrossDomainEvidence(), SourceEvidenceDomain.CrossDomain, 0),
             ConfigurationValues = SourceConfigurationValueCollector.Collect(context, SourceConfigurationValueProducers),
+            // 2026-12-15 (I-ALERT): the alert definitions the repository describes (names and identities only).
+            AlertDefinitions = AlertDefinitionReader.Read(files),
         };
     }
 

@@ -247,6 +247,7 @@
     <Compile Include="../../shared/TestflowCases.cs" Link="Models/TestflowCases.cs" />
     <Compile Include="../../shared/InfrastructureReviewRules.cs" Link="Models/InfrastructureReviewRules.cs" />
     <Compile Include="../../shared/PublicRouteFirewallRules.cs" Link="Models/PublicRouteFirewallRules.cs" />
+    <Compile Include="../../shared/AlertDeploymentRules.cs" Link="Models/AlertDeploymentRules.cs" />
     <Compile Include="../../shared/IntegrationReviewChecks.cs" Link="Models/IntegrationReviewChecks.cs" />
     <Compile Include="../../shared/ContractTestDataContracts.cs" Link="Models/ContractTestDataContracts.cs" />
     <Compile Include="../../shared/PerformanceLocalExecutionContracts.cs" Link="Models/PerformanceLocalExecutionContracts.cs" />

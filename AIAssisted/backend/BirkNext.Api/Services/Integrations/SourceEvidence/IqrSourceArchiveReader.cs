@@ -88,13 +88,13 @@ public static class IqrSourceArchiveReader
 
     /// <summary>Files the evidence domains read beyond C#/project/JSON/YAML: IaC (including .terraform.lock.hcl), schemas/contracts,
     /// properties/env files, pipeline scripts and Python/shell/PowerShell scripts (read statically by the infrastructure script provider,
-    /// which claims only infrastructure automation; never executed).</summary>
+    /// which claims only infrastructure automation; never executed). 2026-12-15: KQL queries (*.kql), for the alert definitions (I-ALERT).</summary>
     public static bool IsEvidenceFile(string path)
     {
         var file = Path.GetFileName(path);
         var extension = Path.GetExtension(path).ToLowerInvariant();
         return extension is ".tf" or ".tfvars" or ".bicep" or ".bicepparam" or ".graphql" or ".graphqls" or ".gql" or ".proto" or ".xsd" or ".bpmn" or ".properties"
-                or ".py" or ".sh" or ".bash" or ".ps1"
+                or ".py" or ".sh" or ".bash" or ".ps1" or ".kql"
             || file.Equals(".terraform.lock.hcl", StringComparison.OrdinalIgnoreCase)
             || file.Equals("Jenkinsfile", StringComparison.OrdinalIgnoreCase) || file.Equals(".env", StringComparison.OrdinalIgnoreCase)
             || file.StartsWith(".env.", StringComparison.OrdinalIgnoreCase);
