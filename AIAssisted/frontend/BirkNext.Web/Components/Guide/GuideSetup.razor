@@ -244,6 +244,9 @@
         <div class="ug-compare-col"><p class="ug-compare-label">Child</p><p>The business identity inside the payload, for example mapped to <span class="ug-path">Klient → Identifikator → Fodselsnummer</span>.</p></div>
     </div>
 
+    <h3 id="test-data-headless" class="ug-subtitle">Test children for Headless E2E</h3>
+    <p data-testid="guide-test-data-headless">Headless E2E (shown only when Feature Visibility shows it) keeps its test children here, not on a page of its own. Open <a href="/test-data?asset=qa-testbarn#td-headless-role">qa-testbarn</a>: its <strong>Headless E2E</strong> card holds the confirmation <em>The test account sees test child B022-0059 in QA</em> — your word, shown as «Bekreftet av bruker» until a run proves it. Under <a href="/test-data?section=messages#td-headless-integration">Messages</a>, <strong>Headless E2E integration flows</strong> chooses the synthetic child for the nightly integration flow, marks it <em>Used by integration flows</em> and takes its <em>barnRegistreringId in M2LB QA</em>; the reporter is the Test Data › Altinn default and is only shown. An ordinary QA child such as B022-0059 is never accepted there. Headless E2E › Oversikt links to both cards.</p>
+
     <h3 id="test-data-role-context" class="ug-subtitle">Semantic role, Applies to and Consumers</h3>
     <ul class="ug-list">
         <li><strong>Semantic role</strong> — what the value represents (Reporter, Child, Person ID, Message ID, Report XML …). <code>skolenaervaer-reporter-default</code> is a Reporter and <code>skolenaervaer-child-default</code> a Child; roles of protected defaults are declared by their source and cannot be edited.</li>
