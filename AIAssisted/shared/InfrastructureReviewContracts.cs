@@ -79,6 +79,9 @@ public sealed record InfraFinding
     public IReadOnlyList<InfraEvidence> Evidence { get; init; } = [];
     /// <summary>2026-12-15: the resource the finding is about (its «What was reviewed» node); null = an environment, a variable or a file.</summary>
     public string? ResourceId { get; init; }
+    /// <summary>2026-12-15: the Target Environment (its name) an address finding compares with; null for every other finding. The diagram and the
+    /// environment cards read «address matches/differs» from it, never from the subject text.</summary>
+    public string? Target { get; init; }
 
     public bool In(string environment) => Environments.Contains(environment, StringComparer.OrdinalIgnoreCase);
 }

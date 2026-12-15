@@ -80,16 +80,16 @@ public static class InfrastructureReviewPresentation
                         new("Open Target Environments", TargetEnvironmentsHref)));
                 var attention = review.Count(InfraOutcome.Attention);
                 if (attention > 0)
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} worth a look", "see the findings"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} worth a look"));
                 var limits = review.Count(InfraOutcome.Limit);
                 if (limits > 0)
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{Plural(limits, "fact")} not stated or not comparable", "a limit, not a pass: see the findings"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{Plural(limits, "fact")} not stated", "a limit, never a pass"));
                 if (review.ProductionHidden > 0 || review.HiddenEnvironments > 0)
                     facts.Add(ReadinessFact.Info(ReadinessAreas.Scope, "Production and unknown environments are not shown", "they are removed before the checks run"));
                 break;
         }
         var ready = review is { State: InfraReviewStates.Reviewed } r
-            ? $"Ready: {Plural(r.Environments.Count, "environment")} read from {r.ArchiveName}; every check is backed by the code." : "Ready.";
+            ? $"Ready: {Plural(r.Environments.Count, "environment")} from {r.ArchiveName}." : "Ready.";
         return ReadinessReport.Evaluate(facts, new(Ready: ready), checkedAt);
     }
 

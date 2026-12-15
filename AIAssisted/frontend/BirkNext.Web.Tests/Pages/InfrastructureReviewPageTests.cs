@@ -50,8 +50,8 @@ public sealed class InfrastructureReviewPageTests : BunitContext
         ],
         Findings =
         [
-            F(InfraCheck.Addresses, "address:shop-qa:frontend", InfraOutcome.Ok, "Matches", "Shop QA frontend address", "https://shop-qa.example.test", "https://shop-qa.example.test"),
-            F(InfraCheck.Addresses, "address:shop-qa:api", InfraOutcome.Attention, "Differs", "Shop QA API address", "https://wrong-api.example.test", "https://app-shop-api-qa.azurewebsites.net"),
+            F(InfraCheck.Addresses, "address:shop-qa:frontend", InfraOutcome.Ok, "Matches", "Shop QA frontend address", "https://shop-qa.example.test", "https://shop-qa.example.test") with { Target = "Shop QA" },
+            F(InfraCheck.Addresses, "address:shop-qa:api", InfraOutcome.Attention, "Differs", "Shop QA API address", "https://wrong-api.example.test", "https://app-shop-api-qa.azurewebsites.net") with { Target = "Shop QA" },
             F(InfraCheck.Health, "health:api", InfraOutcome.Limit, InfrastructureReviewNames.NotStated, "app-shop-api-qa: no health probe"),
             F(InfraCheck.Secrets, "secret:qa:db_password", InfraOutcome.Attention, "Plain value", "db_password is written as a plain value"),
             F(InfraCheck.Transport, "transport:https:api", InfraOutcome.Attention, "HTTP allowed", "app-shop-api: plain HTTP is accepted") with { ResourceId = "api" },
@@ -208,7 +208,7 @@ public sealed class InfrastructureReviewPageTests : BunitContext
     public void The_default_view_stays_within_its_text_budget()
     {
         // 2026-12-15 (user: «Too much text»): the visible words of the default view may not grow back. Tooltips and folded parts count too, as
-        // bUnit renders them. The budget was set without a measured run (batch job): lower it to the measured count plus a margin.
+        // bUnit renders them. The budget is the measured count (475 words, 2026-12-15) plus a small margin.
         var cut = Page();
         var words = cut.Find("[data-testid=ir-page]").TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         words.Should().BeLessThanOrEqualTo(TextBudget, "long explanations live in the user guide behind «Slik gjør du»");
@@ -216,7 +216,7 @@ public sealed class InfrastructureReviewPageTests : BunitContext
             .Should().BeEmpty("no explanatory paragraphs");
     }
 
-    private const int TextBudget = 650;
+    private const int TextBudget = 500;
 
     [Fact]
     public void Only_QA_and_test_Target_Environments_are_sent_never_production()

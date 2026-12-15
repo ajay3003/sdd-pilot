@@ -136,7 +136,7 @@ public static class InfrastructureReviewFindings
     /// <summary>The address state of a Target Environment against the environment's declared addresses: «matches», «differs» or «not compared».</summary>
     public static string AddressState(InfraReviewResult review, InfraEnvironmentView env, string target)
     {
-        var rows = review.Findings.Where(f => f.Check == InfraCheck.Addresses && f.In(env.Label) && f.Subject.StartsWith($"{target} · ", StringComparison.Ordinal)).ToList();
+        var rows = review.Findings.Where(f => f.Check == InfraCheck.Addresses && f.In(env.Label) && string.Equals(f.Target, target, StringComparison.Ordinal)).ToList();
         return rows.Any(f => f.Outcome == InfraOutcome.Attention) ? "differs" : rows.Any(f => f.Outcome == InfraOutcome.Ok) ? "matches" : "not compared";
     }
 

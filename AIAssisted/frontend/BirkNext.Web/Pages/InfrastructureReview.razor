@@ -41,6 +41,16 @@
             SelectedExtra="@View" SelectedExtraChanged="SelectView" ExtrasLabel="Infrastructure Review views"
             data-testid="ir-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
     <Scope>
+        @if (Features.InfrastructureReview && _review is { State: not InfraReviewStates.Reviewed } state)
+        {
+            @* Not reviewed (no infrastructure code, analysed too early): the one readiness card stays (Not ready with the reason); this says where to go. *@
+            <EmptyState Icon="IconName.Cloud" Compact="true" Title="@EmptyTitle(state.State)" Message="@state.StateReason" data-testid="ir-state" data-state="@state.State">
+                <Actions>
+                    <Button Href="/project-import" Variant="ButtonVariant.Primary" Title="Import the project that holds the infrastructure code">Open Prosjektkilder</Button>
+                    <Button Href="@I.SourceInfrastructureHref" Title="See what Source Analysis read, or analyse the source again">Open Source Analysis</Button>
+                </Actions>
+            </EmptyState>
+        }
         @if (Features.InfrastructureReview && _sources.Snapshots.Count > 0)
         {
             <SourcePicker Options="@SourceOptions" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="ir-snapshot"
@@ -141,7 +151,8 @@
         _ => "No imported source yet",
     };
 
-    /// <summary>The first-run states (ReviewPage's Empty slot): hidden in Feature Visibility, or no reviewed infrastructure code.</summary>
+    /// <summary>ReviewPage's Empty slot: only when hidden in Feature Visibility. A source without reviewed infrastructure code keeps the page (its
+    /// readiness card says Not ready and why; the Scope slot shows where to go).</summary>
     private RenderFragment? EmptyContent(InfraReviewResult? review)
     {
         if (!Features.InfrastructureReview)
@@ -150,16 +161,6 @@
                 <EmptyState Icon="IconName.EyeSlash" Title="Infrastructure Review is turned off" data-testid="ir-hidden"
                             Message="An administrator has hidden Infrastructure Review in System Settings › Feature Visibility.">
                     <Actions><Button Href="@I.FeatureVisibilityHref" Icon="IconName.Cog" Title="Switch Infrastructure Review on again in System Settings › Feature Visibility" data-testid="ir-hidden-settings">Open Feature Visibility</Button></Actions>
-                </EmptyState>
-            };
-        if (review is null && _review is { } state)
-            return __builder =>
-            {
-                <EmptyState Icon="IconName.Cloud" Title="@EmptyTitle(state.State)" Message="@state.StateReason" data-testid="ir-state" data-state="@state.State">
-                    <Actions>
-                        <Button Href="/project-import" Variant="ButtonVariant.Primary" Title="Import the project that holds the infrastructure code">Open Prosjektkilder</Button>
-                        <Button Href="@I.SourceInfrastructureHref" Title="See what Source Analysis read, or analyse the source again">Open Source Analysis</Button>
-                    </Actions>
                 </EmptyState>
             };
         return null;
@@ -211,10 +212,10 @@
                             <Tooltip Text="@InfrastructureReviewNames.Tooltip(check)" Focusable="true"><Icon Name="IconName.Information" /></Tooltip>
                         </Header>
                         <ChildContent>
-                            <span class="irv-badges">
+                            <BadgeRow>
                                 @if (counts.Cards > 0) { <Tag Variant="TagVariant.Outline" Title="Findings of this area: see the findings above">@I.Plural(counts.Cards, "finding")</Tag> }
                                 @if (counts.Stated > 0) { <Tag Variant="TagVariant.Outline" Color="UiColor.Success" Title="What the code states, as a test environment needs it">@($"{counts.Stated} stated")</Tag> }
-                            </span>
+                            </BadgeRow>
                             @if (counts.Stated > 0)
                             {
                                 <Details Quiet="true" Summary="Stated facts" data-testid="ir-check-stated">
@@ -271,7 +272,7 @@
                             <Tag Color="@(e.Kind == "QA" ? UiColor.Info : UiColor.Neutral)" Title="The kind of environment">@(e.Kind == "QA" ? "QA" : e.Kind)</Tag>
                         </Header>
                         <ChildContent>
-                            <span class="irv-badges">
+                            <BadgeRow>
                                 <Tag Variant="TagVariant.Outline" Title="Resources declared for this environment (shared ones included)">@I.Plural(e.Resources, "resource")</Tag>
                                 <Tag Variant="TagVariant.Outline" Title="Host names and URLs the code declares for this environment">@I.Plural(e.Addresses, "address", "addresses")</Tag>
                                 @if (e.Targets.Count == 0)
@@ -287,7 +288,7 @@
                                              Title="@($"Target Environment {t}: address {state}")" data-testid="ir-env-targets">@($"{t}: address {state}")</Tag>
                                     }
                                 }
-                            </span>
+                            </BadgeRow>
                             <Details Quiet="true" Summary="How BirkNext knows" data-testid="ir-env-basis">
                                 <FactRow Label="Declared by" Value="@e.Basis" Tooltip="A variable file, a folder or a workspace name." />
                                 <span class="irv-refs">@foreach (var f in e.Files.Take(8)) { <SourceRef File="@f" /> }</span>
@@ -333,11 +334,11 @@
                                 @if (plan.Archived) { <Tag Color="UiColor.Neutral" Title="@ApiTestPlansPresentation.ArchivedTip">Archived</Tag> }
                             </Header>
                             <ChildContent>
-                                <span class="irv-badges">
+                                <BadgeRow>
                                     <Tag Variant="TagVariant.Outline" Title="Cases in this testplan">@I.Plural(plan.Cases.Count, "case")</Tag>
                                     <Tag Variant="TagVariant.Outline" Color="@(passed == plan.Cases.Count && passed > 0 ? UiColor.Success : UiColor.Neutral)" Title="Cases with a passed result in the current round">@($"{passed} passed")</Tag>
                                     <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@I.PlanHref(plan)" Title="Open the testplan in Planlegg og klargjør to run it in QA" data-testid="ir-plan-open">Open the testplan</Button>
-                                </span>
+                                </BadgeRow>
                                 <Details Quiet="true" Summary="Cases" data-testid="ir-plan-cases">
                                     <CheckList Label="@plan.PlanName">
                                         @foreach (var c in plan.Cases)

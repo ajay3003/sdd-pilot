@@ -149,6 +149,7 @@ public sealed class InfrastructureReviewRulesTests
 
         var qaApi = One(InfraCheck.Addresses, f => f.Id.EndsWith(":shop-qa:api"));
         qaApi.State.Should().Be("Differs");
+        qaApi.Target.Should().NotBeNullOrEmpty("the diagram and the environment cards read the Target Environment from the finding, never from its text");
         qaApi.Outcome.Should().Be(InfraOutcome.Attention);
         qaApi.Configured.Should().Be("https://wrong-api.example.test/");
         qaApi.Declared.Should().Contain("https://app-shop-api-qa.azurewebsites.net", "an API-named app is preferred for the API base URL");

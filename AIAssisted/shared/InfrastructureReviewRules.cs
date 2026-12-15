@@ -307,7 +307,7 @@ public static class InfrastructureReviewRules
                     var subject = $"{t.Name} · {label}";
                     InfraFinding F(InfraOutcome o, string state, string title, string why, string todo) => new()
                     {
-                        Id = $"addresses:{Key(env.Label)}:{t.Id}:{field}", Check = InfraCheck.Addresses, Environments = [env.Text], Subject = subject, Outcome = o, State = state,
+                        Id = $"addresses:{Key(env.Label)}:{t.Id}:{field}", Check = InfraCheck.Addresses, Environments = [env.Text], Subject = subject, Target = t.Name, Outcome = o, State = state,
                         Title = title, Explanation = why, WhatToDo = todo, Configured = string.IsNullOrWhiteSpace(configured) ? null : configured, Declared = declared, Evidence = evidence,
                     };
                     if (pool.Count == 0)
