@@ -65,7 +65,7 @@
                 @if (Kpis is not null && !Loading) { @Kpis }
                 else
                 {
-                    <MetricGroup Label="@(KpiLabel ?? T("Key figures"))" Class="ui-dashboard-tiles" data-testid="@Part("kpis")">
+                    <MetricGroup Label="@(KpiLabel ?? T("Key figures"))" Class="ui-dashboard-tiles" data-testid="@Part(Loading && Tiles is not { Count: > 0 } ? "kpis-loading" : "kpis")">
                         @if (Loading && (Tiles is not { Count: > 0 }))
                         {
                             @for (var i = 0; i < SkeletonTiles; i++)
@@ -263,16 +263,16 @@
                 <ul class="ui-dashboard-attention-list">
                     @foreach (var item in items.Take(AttentionMax))
                     {
-                        <li class="ui-dashboard-attention-item" data-testid="@Part("attention-item")" data-key="@item.Key">
-                            <span class="ui-dashboard-attention-title">@item.Title</span>
+                        <li class="ui-dashboard-attention-item" data-testid="@(item.TestId ?? Part("attention-item"))" data-key="@item.Key">
+                            <span class="ui-dashboard-attention-title" data-testid="@item.TitleTestId">@item.Title</span>
                             <Tag Text="@item.Badge" Color="@item.BadgeTone" Title="@item.BadgeHelp" />
                             @if (item.ActionHref is { Length: > 0 } href)
                             {
-                                <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="@Part("attention-action")">@item.ActionText</Button>
+                                <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="@(item.ActionTestId ?? Part("attention-action"))">@item.ActionText</Button>
                             }
                             else if (OnAttention.HasDelegate)
                             {
-                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => OnAttention.InvokeAsync(item)" data-testid="@Part("attention-action")">@item.ActionText</Button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => OnAttention.InvokeAsync(item)" data-testid="@(item.ActionTestId ?? Part("attention-action"))">@item.ActionText</Button>
                             }
                         </li>
                     }

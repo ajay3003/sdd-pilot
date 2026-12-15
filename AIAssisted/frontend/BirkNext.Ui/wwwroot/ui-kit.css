@@ -770,6 +770,8 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-dashboard-grid > * { min-width: 0; margin: 0; }
 .ui-dashboard-section-wide { grid-column: 1 / -1; }
 .ui-dashboard-section .ui-card-header { align-items: center; }
+.ui-dashboard-section { scroll-margin-top: 4.5rem; }
+.ui-dashboard-section[tabindex="-1"]:focus { outline: none; }
 .ui-dashboard-section-count { margin-inline-start: var(--ui-space-1); }
 
 /* ── BarChart (2026-12-15; moved from the app's DashboardBarChart): SVG bars with labels and values outside the plot ── */

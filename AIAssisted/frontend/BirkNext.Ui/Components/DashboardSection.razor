@@ -28,7 +28,7 @@
 </Card>
 
 @code {
-    private bool _open;
+    private bool _open, _openSet;
 
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public IconName? Icon { get; set; }
@@ -44,6 +44,8 @@
     /// <summary>Long content starts folded behind <see cref="FoldSummary"/>.</summary>
     [Parameter] public bool Folded { get; set; }
     [Parameter] public string? FoldSummary { get; set; }
+    /// <summary>A folded section that starts open (a stored «open» choice); the tester's toggle is kept after that.</summary>
+    [Parameter] public bool StartOpen { get; set; }
     /// <summary>Spans the whole row of the dashboard grid.</summary>
     [Parameter] public bool Wide { get; set; }
     [Parameter] public RenderFragment? HeaderContent { get; set; }
@@ -54,6 +56,11 @@
     [Parameter] public string? Id { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!_openSet) { _open = StartOpen; _openSet = true; }
+    }
 
     private string T(string en) => Language != "nb" ? en : en switch
     {

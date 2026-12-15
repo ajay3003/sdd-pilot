@@ -40,12 +40,13 @@ public sealed class DashboardPageTests : BunitContext
     private static IReadOnlyList<DashboardAttention> Attention(int n) =>
         [.. Enumerable.Range(1, n).Select(i => new DashboardAttention($"a{i}", $"Item {i}", "Failed", UiColor.Danger, "Open", $"/item/{i}"))];
 
-    private IRenderedComponent<DashboardPage> Page(Action<ComponentParameterCollectionBuilder<DashboardPage>>? more = null) =>
+    private IRenderedComponent<DashboardPage> Page(Action<ComponentParameterCollectionBuilder<DashboardPage>>? more = null,
+        IReadOnlyList<DashboardTile>? tiles = null, IReadOnlyList<DashboardAttention>? attention = null) =>
         Render<DashboardPage>(p =>
         {
             p.Add(x => x.Title, "Example overview").Add(x => x.TestIdPrefix, "db").Add(x => x.Purpose, "What is tested and what to do next.")
-             .Add(x => x.GuideHref, "/user-guide#dashboards").Add(x => x.Scope, ["Whole project"]).Add(x => x.Tiles, Tiles)
-             .Add(x => x.Status, Text("status", "bar")).Add(x => x.Attention, Attention(2)).Add(x => x.Sections, Text("sections", "cards"))
+             .Add(x => x.GuideHref, "/user-guide#dashboards").Add(x => x.Scope, ["Whole project"]).Add(x => x.Tiles, tiles ?? Tiles)
+             .Add(x => x.Status, Text("status", "bar")).Add(x => x.Attention, attention ?? Attention(2)).Add(x => x.Sections, Text("sections", "cards"))
              .Add(x => x.Filters, Text("filters", "module")).Add(x => x.ChildContent, Text("more", "editor"));
             more?.Invoke(p);
         });
@@ -82,7 +83,7 @@ public sealed class DashboardPageTests : BunitContext
     [Fact]
     public void While_loading_the_tiles_keep_their_size_and_nothing_else_shows()
     {
-        var cut = Page(p => p.Add(x => x.Loading, true).Add(x => x.Tiles, (IReadOnlyList<DashboardTile>?)null).Add(x => x.SkeletonTiles, 3));
+        var cut = Page(p => p.Add(x => x.Loading, true).Add(x => x.SkeletonTiles, 3), tiles: []);
         cut.FindAll("[data-testid=db-tile-loading]").Should().HaveCount(3);
         cut.FindAll(".ui-skeleton").Should().HaveCount(3);
         cut.FindAll("[data-testid=status], [data-testid=db-attention], [data-testid=sections]").Should().BeEmpty();
@@ -92,7 +93,7 @@ public sealed class DashboardPageTests : BunitContext
     [Fact]
     public void A_tile_without_a_number_yet_shows_a_skeleton_never_a_zero()
     {
-        var cut = Page(p => p.Add(x => x.Tiles, [new DashboardTile("x", "Unknown", null)]));
+        var cut = Page(tiles: [new DashboardTile("x", "Unknown", null)]);
         var tile = cut.Find("[data-testid=db-tile-x]");
         tile.QuerySelector(".ui-skeleton").Should().NotBeNull();
         tile.TextContent.Should().NotContain("0");
@@ -101,7 +102,7 @@ public sealed class DashboardPageTests : BunitContext
     [Fact]
     public void Needs_attention_shows_at_most_five_items_with_one_action_each_and_Show_all()
     {
-        var cut = Page(p => p.Add(x => x.Attention, Attention(7)).Add(x => x.AttentionAllHref, "/all"));
+        var cut = Page(p => p.Add(x => x.AttentionAllHref, "/all"), attention: Attention(7));
         var items = cut.FindAll("[data-testid=db-attention-item]");
         items.Should().HaveCount(DashboardPage.AttentionMax);
         foreach (var item in items) item.QuerySelectorAll("[data-testid=db-attention-action]").Should().ContainSingle();

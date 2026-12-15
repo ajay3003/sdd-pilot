@@ -27,6 +27,11 @@ public sealed record DashboardAttention(string Key, string Title, string Badge, 
 {
     /// <summary>What the badge means (tooltip).</summary>
     public string? BadgeHelp { get; init; }
+
+    /// <summary>The item's own test ids (kept when a page moves onto the template); default «&lt;prefix&gt;-attention-item» and «-attention-action».</summary>
+    public string? TestId { get; init; }
+    public string? TitleTestId { get; init; }
+    public string? ActionTestId { get; init; }
 }
 
 /// <summary>One bar of the kit <see cref="BarChart"/>: a category, its value, a kit tone and a one-line explanation (the row's tooltip).</summary>
