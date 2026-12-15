@@ -22,37 +22,37 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
 - **G-RV2:** a review summary is never green while its coverage is partial (a unit test on the template and one per migrated page).
 - **G6c** (`UiRulesGuardTests`) accepts ReviewPage as the readiness template.
 
-| Review | Source | Status | Migrated by |
-|---|---|---|---|
-| Dependency Review | `Pages/DependencyReview.razor` | migrated | ReviewPage job (the model page) |
-| Gateway Review | `Pages/GatewayReview.razor` | migrated | Gateway redesign job (adapter `Services/GatewayReviewFindings.cs`; the shared G-WAF firewall check `shared/PublicRouteFirewallRules.cs`) |
-| Infrastructure Review | `Pages/InfrastructureReview.razor` | migrated | Infrastructure redesign job (adapter `Services/InfrastructureReviewFindings.cs`; the shared G-WAF check and I-ALERT `shared/AlertDeploymentRules.cs`) |
-| Messaging Review | `Pages/MessagingReview.razor` | migrated | Messaging redesign job (adapter `Services/MessagingReviewFindings.cs`; kit SourcePicker; checks M-PBC, M-NOC) |
-| Resilience Review | `Pages/ResilienceReview.razor` | migrated | Tool-pages job |
-| Pipeline Review | `Pages/PipelineReview.razor` | migrated | Tool-pages job |
-| API Quality Review (AQR) | `Pages/ApiQualityReview.razor` | migrated | Tool-pages job |
-| Integration Quality Review (IQR) | `Pages/IntegrationQualityReview.razor` | migrated | IQR tool-pages job (I-OPENDEP; editable Skolenærvær manual cases) |
-| Frontend Quality Review (FQR) | `Pages/FrontendQualityReview.razor` | migrated | Tool-pages job |
-| Performance Test Review (PTR) | `Pages/PerformanceTestReview.razor` | next | Tool-pages job |
-| Code Risk Review | `Pages/AiGeneratedCodeReview.razor` | next | ReviewPage migration — remaining pages |
-| Relationship Review | `Pages/CorrelationReview.razor` | next | ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it) |
-| Implementation Evidence Review | `Pages/ImplementationReview.razor` | next | ReviewPage migration — remaining pages |
-| Document Quality Review | `Pages/QualityReview.razor` | next | ReviewPage migration — remaining pages |
-| Test Coverage Review | `Pages/TestCoverageReview.razor` | next | ReviewPage migration — remaining pages |
-| Azure Environment Analysis | `Pages/AzureEnvironmentAnalysis.razor` | next | ReviewPage migration — remaining pages |
-| Developer test review (Utviklertestgjennomgang) | `Pages/ManualTestingDeveloperReview.razor` | next | ReviewPage migration — remaining pages (Norwegian: Language="nb") |
-| Change Review | `Pages/ChangeReview.razor` | next | ReviewPage migration — remaining pages (decisions per change; no run action) |
-| Contract Testing (AQR tab) | `Pages/ContractTesting.razor` | next | ReviewPage migration — remaining pages (an extra tab of AQR's ReviewPage) |
-| Task Alignment Review | `Pages/TaskToSpecAlignment.razor` | next | ReviewPage migration — remaining pages |
-| Parquet Quality Review | `Pages/ParquetViewer.razor` | next | ReviewPage migration — remaining pages |
-| AI Change Review | `Pages/AIChangeAuditor.razor` | next | ReviewPage migration — remaining pages |
-| Documentation Drift | `Pages/SpecDrift.razor` | next | ReviewPage migration — remaining pages (it also hosts the retired Compare reviews' changes) |
-| Traceability Suggestions | `Pages/TraceabilitySuggestions.razor` | next | ReviewPage migration — remaining pages |
-| Delta Review detail (Compare reviews) | `Pages/CompareReviewDetail.razor` | other: ExplorerPage — a read-only detail of one stored comparison, nothing is reviewed or run here; the Compare reviews list was retired (redirects to Documentation Drift) | ExplorerPage migration — remaining explorers |
-| Impact Analysis | `Pages/ImpactAnalysis.razor` | other: ExplorerPage — browses what changed between two chosen snapshots; no findings, no run (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
-| Source Analysis | `Pages/SourceAnalysis.razor` | other: ExplorerPage — imports and browses the analysed source (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
-| Source Analysis › Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | other: ExplorerPage — browses the messaging found in the source (explorer-inventory.md) | ExplorerPage migration — remaining explorers |
-| Test plan suggestions | `Pages/TestPlanSuggestions.razor` | other: ReadinessPage — generates suggestions from prerequisites; it lists suggestions, not findings | ReadinessPage migration — remaining pages |
+  Review   Source   Status   Migrated by  
+ --- --- --- --- 
+  Dependency Review   `Pages/DependencyReview.razor`   migrated   ReviewPage job (the model page)  
+  Gateway Review   `Pages/GatewayReview.razor`   migrated   Gateway redesign job (adapter `Services/GatewayReviewFindings.cs`; the shared G-WAF firewall check `shared/PublicRouteFirewallRules.cs`)  
+  Infrastructure Review   `Pages/InfrastructureReview.razor`   migrated   Infrastructure redesign job (adapter `Services/InfrastructureReviewFindings.cs`; the shared G-WAF check and I-ALERT `shared/AlertDeploymentRules.cs`)  
+  Messaging Review   `Pages/MessagingReview.razor`   migrated   Messaging redesign job (adapter `Services/MessagingReviewFindings.cs`; kit SourcePicker; checks M-PBC, M-NOC)  
+  Resilience Review   `Pages/ResilienceReview.razor`   migrated   Tool-pages job  
+  Pipeline Review   `Pages/PipelineReview.razor`   migrated   Tool-pages job  
+  API Quality Review (AQR)   `Pages/ApiQualityReview.razor`   migrated   Tool-pages job  
+  Integration Quality Review (IQR)   `Pages/IntegrationQualityReview.razor`   migrated   IQR tool-pages job (I-OPENDEP; editable Skolenærvær manual cases)  
+  Frontend Quality Review (FQR)   `Pages/FrontendQualityReview.razor`   migrated   Tool-pages job  
+  Performance Test Review (PTR)   `Pages/PerformanceTestReview.razor`   next   Tool-pages job  
+  Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   next   ReviewPage migration — remaining pages  
+  Relationship Review   `Pages/CorrelationReview.razor`   next   ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it)  
+  Implementation Evidence Review   `Pages/ImplementationReview.razor`   next   ReviewPage migration — remaining pages  
+  Document Quality Review   `Pages/QualityReview.razor`   next   ReviewPage migration — remaining pages  
+  Test Coverage Review   `Pages/TestCoverageReview.razor`   next   ReviewPage migration — remaining pages  
+  Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   next   ReviewPage migration — remaining pages  
+  Developer test review (Utviklertestgjennomgang)   `Pages/ManualTestingDeveloperReview.razor`   next   ReviewPage migration — remaining pages (Norwegian: Language="nb")  
+  Change Review   `Pages/ChangeReview.razor`   next   ReviewPage migration — remaining pages (decisions per change; no run action)  
+  Contract Testing (AQR tab)   `Pages/ContractTesting.razor`   next   ReviewPage migration — remaining pages (an extra tab of AQR's ReviewPage)  
+  Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   next   ReviewPage migration — remaining pages  
+  Parquet Quality Review   `Pages/ParquetViewer.razor`   next   ReviewPage migration — remaining pages  
+  AI Change Review   `Pages/AIChangeAuditor.razor`   next   ReviewPage migration — remaining pages  
+  Documentation Drift   `Pages/SpecDrift.razor`   next   ReviewPage migration — remaining pages (it also hosts the retired Compare reviews' changes)  
+  Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   next   ReviewPage migration — remaining pages  
+  Delta Review detail (Compare reviews)   `Pages/CompareReviewDetail.razor`   other: ExplorerPage — a read-only detail of one stored comparison, nothing is reviewed or run here; the Compare reviews list was retired (redirects to Documentation Drift)   ExplorerPage migration — remaining explorers  
+  Impact Analysis   `Pages/ImpactAnalysis.razor`   other: ExplorerPage — browses what changed between two chosen snapshots; no findings, no run (explorer-inventory.md)   ExplorerPage migration — remaining explorers  
+  Source Analysis   `Pages/SourceAnalysis.razor`   other: ExplorerPage — imports and browses the analysed source (explorer-inventory.md)   ExplorerPage migration — remaining explorers  
+  Source Analysis › Application messaging   `Pages/SourceAnalysisApplicationMessaging.razor`   other: ExplorerPage — browses the messaging found in the source (explorer-inventory.md)   ExplorerPage migration — remaining explorers  
+  Test plan suggestions   `Pages/TestPlanSuggestions.razor`   other: ReadinessPage — generates suggestions from prerequisites; it lists suggestions, not findings   ReadinessPage migration — remaining pages  
 
 The `next` rows came from NavigationCatalog, `readiness-page-inventory.md` («needed (ReviewPage)» and «other: ReviewPage job») and the job brief.
 Migrating one: write the review's adapter (its result → `ReviewFinding` + `ReviewCoverage`, its relations → diagram nodes and edges), render the page

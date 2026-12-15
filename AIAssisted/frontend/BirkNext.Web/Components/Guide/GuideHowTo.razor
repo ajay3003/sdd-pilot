@@ -575,8 +575,8 @@
 
     <Card id="tt-ptr" Title="9 · Test ytelse (Performance Test Review)" HeadingLevel="3" Icon="IconName.LineGraph" Color="UiColor.Danger" Class="ug-howto-card">
         <StepList Color="UiColor.Danger" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Se om verktøyet er klart" Where="Performance Test Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
-                Kortet rett over Kjør-knappen sjekker for hver lasttest: om definisjonen er komplett, mål-URL, motoren (k6) og innloggingen, og siste kjøring. Listen viser det samme for hver lasttest. «Check readiness» og «Check network» kontakter målet og er fortsatt knapper. Sjekken bare leser. «Check again» sjekker på nytt.
+            <Step Title="Se om verktøyet er klart" Where="Performance Test Review → merket og kortet" Result="«Ready», «Ready with limits», «Not ready» eller «Checking…».">
+                Det felles kortet rett over handlingen sjekker definisjon, mål-URL, motoren (k6), innlogging og siste kjøring. Funn fra en kjøring vises i samme oversikt: High/Critical gir «Not ready», men «Run test» er fortsatt aktiv slik at du kan kontrollere en retting. «Earlier runs» åpner lagrede kjøringer. «Check readiness» og «Check network» kontakter målet og er egne knapper; «Check again» leser status på nytt.
             </Step>
             <Step Title="Lag en lasttest" Where="Verktøy → Performance Test Review → «Load tests»" WhereHref="/performance-test-review">«New REST load test» eller «New GraphQL load test», eller start fra «Real calls»: velg kall og lag en lasttest av dem.</Step>
             <Step Title="Kjør den">k6 sender lasten til det aktive Target Environment og sjekker svartid, gjennomstrømning og feil mot grensene dine.</Step>

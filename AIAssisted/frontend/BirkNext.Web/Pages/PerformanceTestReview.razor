@@ -4,6 +4,8 @@
 @using BirkNext.PerformanceTests
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Models
+@using BirkNext.Reviews
+@using BirkNext.Readiness
 @using P = BirkNext.Web.Services.PerformanceTestPresentation
 @using D = BirkNext.Web.Services.PerformanceTestReviewDashboard
 @using BirkNext.Web.Shared.Components.Common
@@ -23,7 +25,18 @@
    a metric without a threshold is measured, not passed; a missing provider is a tool limitation, never a performance failure. The backend owns
    every safety rule (production refused, relative paths only, read-only methods, query-only GraphQL, load limits). *@
 <div class="sd-workspace pt-page ptc" data-testid="pt-page" aria-busy="@(_loaded ? "false" : "true")">
-    <BirkNext.Web.Components.ProjectContextStrip />
+    @{ var reviewRun = ReviewRun; var reviewDiagram = PerformanceTestReviewFindings.DiagramFor(reviewRun); }
+    <ReviewPage Title="Performance Test Review" Purpose="Configure, run, and compare controlled load tests against the selected test environment."
+                GuideHref="/user-guide#performance-test-review" Report="@ReviewReadinessNow(reviewRun)" ActionReport="@ActionReadinessNow()"
+                OnPillClick="ShowSetupForReadiness" OnCheckAgain="RecheckReadinessAsync" TestIdPrefix="pt"
+                Evidence="@PerformanceTestReviewFindings.Evidence(_overview?.Provider?.DisplayName)"
+                Findings="@(reviewRun is null ? null : PerformanceTestReviewFindings.Findings(reviewRun))"
+                Coverage="@PerformanceTestReviewFindings.Coverage(reviewRun)" ResultIdentity="@PerformanceTestReviewFindings.Identity(reviewRun)"
+                DiagramNodes="@reviewDiagram.Nodes" DiagramEdges="@reviewDiagram.Edges" DiagramTitle="Load test evidence"
+                Latest="@ToolReadinessPresentation.PerformanceLatest(_runs.FirstOrDefault(r => !r.IsActive))"
+                HistoryCount="@VisibleRuns.Count">
+    <Scope>
+    <Tabs Items="PageViews" Selected="@PageView" Label="Performance test views" Class="aqr-page-views" data-testid="pt-page-views" />
     @if (_readiness?.Items.FirstOrDefault(i => i.Key == "ca-trust" && i.Status == "Blocked") is { } tlsBlocked)
     {
         @* Runtime execution only: designing, editing and reviewing the test stay available. *@
@@ -33,42 +46,6 @@
             @if (D.ActionHref(PerformanceReadinessActions.OpenLocalExecutionSetup, _draft.Id.ToString()) is { } tlsHref) { <a href="@tlsHref" data-testid="pt-runtime-blocked-details">View TLS details</a> }
         </p>
     }
-    <header class="ptc-header">
-        <div class="ptc-header-text">
-            <PageTitleRow Title="Performance Test Review" HeadingClass="pt-title"><Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="pt-readiness-pill" /></Status></PageTitleRow>
-            <p class="ptc-lead" data-testid="pt-intro">Measure how configured HTTP/API targets behave under controlled load and verify latency, throughput and errors against explicit expectations. <a class="ug-learn-more" href="/user-guide#performance-test-review" data-testid="pt-learn-more">Learn more</a></p>
-        </div>
-        @if (_loaded && _profile is not null && _overview is not null && !ShowHome && PageView == "tests")
-        {
-            <div class="ptc-header-side">
-                <p class="ptc-header-name" data-testid="pt-header-name" title="The load test you are editing"><strong>@_draft.Name</strong> <Tag Size="UiSize.Sm" Color="@(_isNew ? UiColor.Warning : _dirty ? UiColor.Warning : UiColor.Info)" Title="@(_isNew ? "Not saved yet: save it to check readiness and run it" : _dirty ? "Changed since the saved version" : "The saved version readiness and runs use")" data-testid="pt-header-version">@(_isNew ? "Draft" : _dirty ? $"v{_draft.Version} · unsaved changes" : $"Saved v{_draft.Version}")</Tag></p>
-                <span class="ptc-status-line"><span class="ptc-status-label" aria-hidden="true">Test readiness</span> <span data-testid="pt-status">@Pill(PageState, "Test readiness")</span></span>
-                <div class="ptc-actions" data-testid="pt-definition-bar">
-                    <div class="ptc-def-save">
-                        <Button Variant="@(_dirty && !_isNew ? ButtonVariant.Primary : ButtonVariant.Secondary)" OnClick="SaveAsync" Disabled="@((!_dirty && !_isNew) || _saving || _isNew && !DraftValid)" aria-describedby="pt-save-hint" data-testid="pt-save"
-                                Title="@(_isNew && !DraftValid ? $"Cannot save yet: {string.Join(", ", D.DraftIssues(_draft))}" : !_dirty && !_isNew ? "Nothing to save: no changes since the saved version" : "Saves the load test as a new version; earlier runs keep the version they ran with")">@(_saving ? "Saving…" : _saveFailed ? "Retry save" : _isNew ? "Save definition" : "Save changes as new version")</Button>
-                        <span class="ptc-save-hint" id="pt-save-hint" data-testid="pt-save-hint">@(_saving ? "Saving the definition…" : _isNew ? DraftValid ? "Check readiness asks to save the draft as v1 first." : $"Required before readiness: {string.Join(", ", D.DraftIssues(_draft))}." : _dirty ? $"Unsaved changes to v{_draft.Version} — saving creates v{_draft.Version + 1}; earlier runs keep theirs." : $"Saved as v{_draft.Version}.")</span>
-                    </div>
-                    @* 2026-12-10 (user: «report as in AQR»): the selected finished k6 run as an HTML report, like API Quality Review's export. *@
-                    @if (_selectedRun is { IsActive: false, Metrics: not null })
-                    {
-                        <ExportMenu Options="RunExportOptions" TestId="pt-export" />
-                    }
-                    @{ var headerNext = NextStepNow; }
-                    @if (headerNext.Action is { } headerAction && headerAction is not ("run" or "history") && ActiveRun is null)
-                    {
-                        @ActionControl(headerAction, NextItem, true, "pt-primary-action")
-                    }
-                    <Button Variant="@(CanRun || ActiveRun is not null ? ButtonVariant.Primary : ButtonVariant.Secondary)" Icon="IconName.Play" OnClick="RunTestAsync" Disabled="@(!RunEnabled)" data-testid="pt-run-open" aria-describedby="pt-run-reason"
-                            Title="@(ActiveRun is not null ? "Shows the run in progress" : RunEnabled ? "Opens the run: you confirm before any load is sent" : $"Cannot run yet: {RunReason}")">@(ActiveRun is not null ? "View run" : "Run test")</Button>
-                </div>
-                @if (!CanRun && ActiveRun is null) { <p class="ptc-run-reason" id="pt-run-reason" data-testid="pt-run-reason">@RunReason</p> }
-            </div>
-        }
-    </header>
-
-    @* 2026-12-11 (user: «create same type of Automated testplan tab as you did in AQR»): Load tests | Automated testplans, as in API Quality Review. *@
-    <Tabs Items="PageViews" Selected="@PageView" Label="Performance Test Review views" Class="aqr-page-views" data-testid="pt-page-views" />
     @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
     {
         @CaseRunsView()
@@ -262,6 +239,43 @@
         </ReviewDisclosure>
         </section>
     }
+    </Scope>
+    <Action Context="action">
+        @if (_loaded && _profile is not null && _overview is not null && !ShowHome && PageView == "tests")
+        {
+            <div class="ptc-actions" data-testid="pt-definition-bar">
+                <p class="ptc-header-name" data-testid="pt-header-name" title="The load test you are editing"><strong>@_draft.Name</strong> <Tag Size="UiSize.Sm" Color="@(_isNew ? UiColor.Warning : _dirty ? UiColor.Warning : UiColor.Info)" Title="@(_isNew ? "Not saved yet: save it to check readiness and run it" : _dirty ? "Changed since the saved version" : "The saved version readiness and runs use")" data-testid="pt-header-version">@(_isNew ? "Draft" : _dirty ? $"v{_draft.Version} · unsaved changes" : $"Saved v{_draft.Version}")</Tag></p>
+                <div class="ptc-def-save">
+                    <Button Variant="@(_dirty && !_isNew ? ButtonVariant.Primary : ButtonVariant.Secondary)" OnClick="SaveAsync" Disabled="@((!_dirty && !_isNew) || _saving || _isNew && !DraftValid)" aria-describedby="pt-save-hint" data-testid="pt-save"
+                            Title="@(_isNew && !DraftValid ? $"Cannot save yet: {string.Join(", ", D.DraftIssues(_draft))}" : !_dirty && !_isNew ? "Nothing to save: no changes since the saved version" : "Saves the load test as a new version; earlier runs keep the version they ran with")">@(_saving ? "Saving…" : _saveFailed ? "Retry save" : _isNew ? "Save definition" : "Save changes as new version")</Button>
+                    <span class="ptc-save-hint" id="pt-save-hint" data-testid="pt-save-hint">@(_saving ? "Saving the definition…" : _isNew ? DraftValid ? "Check readiness asks to save the draft as v1 first." : $"Required before readiness: {string.Join(", ", D.DraftIssues(_draft))}." : _dirty ? $"Unsaved changes to v{_draft.Version} — saving creates v{_draft.Version + 1}; earlier runs keep theirs." : $"Saved as v{_draft.Version}.")</span>
+                </div>
+                @{ var next = NextStepNow; }
+                @if (next.Action is { } stepAction)
+                {
+                    <div class="ptc-next ptc-accent-@next.Tone.ToString().ToLowerInvariant()" data-testid="pt-next-step" data-tone="@next.Tone">
+                        <span class="ptc-next-label">Suggested action</span>
+                        <p>@next.Text</p>
+                        @if (stepAction == "run")
+                        {
+                            <Button Variant="ButtonVariant.Primary" OnClick="RunTestAsync" Disabled="@(!RunEnabled)" data-testid="pt-next-action" data-action="run">@next.ActionLabel</Button>
+                        }
+                        else { @ActionControl(stepAction, NextItem, stepAction != "history", "pt-next-action") }
+                    </div>
+                }
+                @if (_selectedRun is { IsActive: false, Metrics: not null }) { <ExportMenu Options="RunExportOptions" TestId="pt-export" /> }
+                <Button Variant="@(CanRun || ActiveRun is not null ? ButtonVariant.Primary : ButtonVariant.Secondary)" Icon="IconName.Play" OnClick="RunTestAsync"
+                        Disabled="@(!RunEnabled || action.DisabledReason is not null)" DisabledReason="@(action.DisabledReason ?? (RunEnabled ? null : RunReason))"
+                        data-testid="pt-run-open" aria-describedby="pt-run-reason"
+                        Title="@(ActiveRun is not null ? "Shows the run in progress" : RunEnabled ? "Opens the run: you confirm before any load is sent" : $"Cannot run yet: {RunReason}")">@(ActiveRun is not null ? "View run" : "Run test")</Button>
+            </div>
+            @if (!CanRun && ActiveRun is null) { <p class="ptc-run-reason" id="pt-run-reason" data-testid="pt-run-reason">@RunReason</p> }
+        }
+    </Action>
+    <History>
+        @HistoryContent()
+    </History>
+    </ReviewPage>
 </div>
 
 @code {
@@ -461,7 +475,6 @@
                 <Button Variant="ButtonVariant.Link" OnClick="ContinueDraft" data-testid="pt-home-continue">Continue editing</Button>
             </Alert>
         }
-        @ReadinessSummaryCard()
         @if (definitions.Count == 0)
         {
             @* No saved definition (2026-11-22): nothing is created until the tester asks for it. *@
@@ -799,6 +812,37 @@
          new(RealCallsView, "Real calls", IconName.ArrowRightLeft, Href: $"/performance-test-review?view={RealCallsView}", Tip: "Calls saved while using the application; turn them into load tests"),
          new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/performance-test-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}", Tip: "Performance cases from the testplans: prepare and run them, results go back to the case")];
     private IReadOnlyList<ExportMenu.Option> RunExportOptions => [new("html", "HTML report of the selected run", ExportRunHtmlAsync), new("json", "JSON of the selected run (metrics only)", ExportRunJsonAsync)];
+    private PerformanceTestRun? ReviewRun => _selectedRun is { IsActive: false } selected ? selected : _runs.FirstOrDefault(r => !r.IsActive);
+    private IReadOnlyList<PerformanceTestRun> VisibleRuns => _runs.Where(r => !r.IsActive && !BirkNext.Reviews.ReviewFindings.IsProduction(r.EnvironmentType)).ToList();
+    private ReadinessReport ActionReadinessNow() => ReadinessReport.From([], "The action starts the next required step.", null);
+
+    private ReadinessReport ReviewReadinessNow(PerformanceTestRun? run)
+    {
+        var report = ToolReadinessNow();
+        var coverage = PerformanceTestReviewFindings.Coverage(run);
+        if (report.State != ToolReadinessState.Ready || coverage is not { Partial: true }) return report;
+        var reason = coverage.NotChecked.FirstOrDefault()?.Why ?? "Some performance evidence was not assessed.";
+        var facts = report.Evaluation.Facts.Append(ReadinessFact.Limit(ReadinessAreas.Evidence, "Performance result is partly checked", reason));
+        return ReadinessReport.Evaluate(facts, checkedAt: report.CheckedAt);
+    }
+
+    private RenderFragment HistoryContent() => __builder =>
+    {
+        if (VisibleRuns.Count == 0)
+        {
+            <p data-testid="pt-template-history-empty">No earlier runs are stored for this test environment.</p>
+        }
+        else
+        {
+            @foreach (var run in VisibleRuns)
+            {
+                <Card Compact="true" HeadingLevel="3" Title="@run.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")" data-testid="pt-template-history-run">
+                    <BadgeRow><Tag Text="@run.Verdict.ToString()" Color="@(run.Verdict == PerformanceQualityVerdict.Pass ? UiColor.Success : run.Verdict == PerformanceQualityVerdict.Fail ? UiColor.Danger : UiColor.Warning)" /></BadgeRow>
+                    <Button Size="UiSize.Sm" OnClick="() => OpenHistory(run)" data-testid="pt-template-history-open">Open run</Button>
+                </Card>
+            }
+        }
+    };
     private async Task ExportRunJsonAsync()
     {
         if (_selectedRun is not { } run) return;
@@ -1025,7 +1069,6 @@
     }
 
     // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _readinessCheckedAt;
 
     /// <summary>Read-only: the stored definition, the engine status, the sign-in the steps need and the stored readiness (GET; it reuses
@@ -1047,13 +1090,6 @@
             signIn.Count > 0, signIn.Count > 0 ? $"Sign-in is missing for {signIn.Count} step{(signIn.Count == 1 ? "" : "s")}: {string.Join(", ", signIn.Select(r => r.Step).Distinct())}" : null,
             _readiness, _isNew ? null : _draft.Id), checkedAt);
     }
-
-    private RenderFragment ReadinessSummaryCard() => __builder =>
-    {
-        var onHome = ShowHome || PageView != "tests";
-        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="pt-readiness-card" OnCheckAgain="RecheckReadinessAsync"
-                       Latest="@(onHome ? null : ToolReadinessPresentation.PerformanceLatest(_runs.FirstOrDefault()))" />
-    };
 
     /// <summary>«Check again»: the same reads as on open (definition state, stored readiness, runs). Never «Check readiness» or «Check
     /// network», which contact the target.</summary>
@@ -1436,26 +1472,11 @@
         var thresholds = D.Thresholds(_draft.Thresholds);
         var resources = D.Resources(_draft.ResourceObservation);
         var baseline = ActiveBaseline;
-        var next = D.Next(PageState, _isNew, _dirty, _readiness, _runs, baseline);
         return @<section class="pt-section" aria-labelledby="pt-overview-h" data-testid="pt-overview">
         <h2 id="pt-overview-h" class="visually-hidden">Overview</h2>
         @SetupCard()
         @* 2026-12-13: the kit readiness card of this load test (definition, target URL, engine, sign-in; read-only) with its last run, directly
-           above the next step and Run (same on every Verktøy page). «Check readiness» and «Check network» contact the target: buttons only. *@
-        @ReadinessSummaryCard()
-        <div class="ptc-next ptc-accent-@next.Tone.ToString().ToLowerInvariant()" data-testid="pt-next-step" data-tone="@next.Tone">
-            <span class="ptc-next-label">Next step</span>
-            <p>@next.Text</p>
-            @if (next.Action is { } action)
-            {
-                @if (action == "run")
-                {
-                    <Button Variant="ButtonVariant.Primary" OnClick="RunTestAsync" Disabled="@(!RunEnabled)" data-testid="pt-next-action" data-action="run">@next.ActionLabel</Button>
-                }
-                else { @ActionControl(action, NextItem, action != "history", "pt-next-action") }
-            }
-        </div>
-
+           above the suggested action and Run (same on every tool page). «Check readiness» and «Check network» contact the target: buttons only. *@
         <div class="ptc-overview">
             <article class="ptc-tile ptc-accent-info" data-testid="pt-overview-scenario">
                 <h3 class="ptc-tile-title">Scenario</h3>
@@ -2178,11 +2199,11 @@
         {
             var blocking = _readiness.Items.Where(i => i.Blocking).ToList();
             var actionable = D.ActionableBlockers(_readiness);
-            <p data-testid="pt-readiness-summary"><strong>@(_readiness.Ready ? "Ready to run." : $"Blocked · {blocking.Count} required prerequisite{(blocking.Count == 1 ? "" : "s")}:")</strong> @(_readiness.Ready ? $"Estimated {P.Duration(_readiness.EstimatedDurationSeconds)}, at most ~{_readiness.EstimatedMaxRequests:N0} requests. Running still asks for confirmation." : blocking.Count == 1 ? $"{blocking[0].Label}: {blocking[0].Detail}" : string.Join(", ", blocking.Select(i => i.Label)))</p>
+            <p data-testid="pt-readiness-summary"><strong>@(_readiness.Ready ? "Ready to run." : $"Blocked · {blocking.Count} required condition{(blocking.Count == 1 ? "" : "s")}:")</strong> @(_readiness.Ready ? $"Estimated {P.Duration(_readiness.EstimatedDurationSeconds)}, at most ~{_readiness.EstimatedMaxRequests:N0} requests. Running still asks for confirmation." : blocking.Count == 1 ? $"{blocking[0].Label}: {blocking[0].Detail}" : string.Join(", ", blocking.Select(i => i.Label)))</p>
             @if (blocking.Count > 0)
             {
                 <section class="ptc-blocker-callout" aria-labelledby="pt-blocker-h" data-testid="pt-blocker-callout" data-count="@blocking.Count">
-                    <h3 id="pt-blocker-h">@(blocking.Count == 1 ? "Target execution blocked" : $"Target execution blocked — {blocking.Count} prerequisites")</h3>
+                    <h3 id="pt-blocker-h">@(blocking.Count == 1 ? "Target execution blocked" : $"Target execution blocked — {blocking.Count} conditions")</h3>
                     @if (blocking.Count == 1)
                     {
                         var only = blocking[0];

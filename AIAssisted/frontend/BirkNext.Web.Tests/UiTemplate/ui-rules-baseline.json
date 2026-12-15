@@ -334,8 +334,7 @@
   },
   "g5-icon-only-without-name": {},
   "g6-repeated-readiness": {
-    "Pages/PerformanceTestReview.razor": 2
-  },
+ },
   "g6-success-summary": {},
   "g6b-own-prerequisites": {
     "Components/Admin/SettingsOverview.razor": 1,
@@ -374,8 +373,7 @@
     "Pages/IntegrationSuitesPage.razor": 1,
     "Pages/IntegrationTopologyPage.razor": 1,
     "Pages/ParquetViewer.razor": 1,
-    "Pages/PerformanceTestReview.razor": 1,
-    "Pages/QualityReview.razor": 1,
+   "Pages/QualityReview.razor": 1,
     "Pages/SchemaStudio.razor": 1,
     "Pages/TaskToSpecAlignment.razor": 1,
     "Pages/TestCoverageReview.razor": 1

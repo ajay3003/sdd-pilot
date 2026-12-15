@@ -158,7 +158,18 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         CreatedAt = DateTimeOffset.UtcNow, StartedAt = DateTimeOffset.UtcNow, ProviderId = PerformanceProviderIds.K6, ProviderVersion = "0.52.0", TargetOrigin = Definition.TargetOrigin,
         Metrics = state == PerformanceRunState.Completed ? new PerformanceMetrics { RequestCount = 1500, SuccessfulRequests = 1497, FailedRequests = 3, ErrorRatePercent = 0.2, RequestsPerSecond = 25.5,
             Latency = new PerformanceLatency { P50Ms = 180, P90Ms = 350, P95Ms = 610, P99Ms = 700, MeanMs = 210, MaxMs = 900 } } : null,
-        ThresholdResults = thresholds ?? [], Quality = quality,
+        ThresholdResults = thresholds ?? (verdict == PerformanceQualityVerdict.Pass
+            ? Definition.Thresholds.Select(threshold => new PerformanceThresholdResult
+            {
+                ThresholdId = threshold.Id,
+                Metric = threshold.Metric,
+                Operator = threshold.Operator,
+                Expected = threshold.Value,
+                Measured = threshold.Value,
+                Severity = threshold.Severity,
+                Outcome = CheckOutcome.Pass,
+            }).ToList()
+            : []), Quality = quality,
     };
 
     private static bool Compare(Guid current, Guid? reference, string? baseline)
@@ -411,11 +422,48 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         Register();
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-hero-readiness]").TextContent.Should().Be("Ready"));
-        cut.Find("[data-testid=pt-intro]").TextContent.Should().Contain("controlled load");
+        cut.Find("[data-testid=pt-lead]").TextContent.Should().Contain("controlled load tests");
         cut.Find("[data-testid=pt-hero-target]").TextContent.Should().Be("https://paymenthub-qa.example.test");
         cut.Find("[data-testid=pt-hero-provider]").TextContent.Should().Be("k6 0.52.0");
         cut.Find("[data-testid=pt-overview-latest]").TextContent.Should().Be("No run yet");
         cut.Markup.Should().NotContain("0 %").And.NotContain("0%");
+        cut.Find("[data-testid=pt-run-open]").HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public void ReviewPage_UsesOneReadinessAndHistoryAndKeepsRunEnabledForAHighFinding()
+    {
+        Register();
+        _api.Runs =
+        [
+            Run(PerformanceRunState.Completed, PerformanceQualityVerdict.Fail,
+                [new PerformanceThresholdResult { ThresholdId = Definition.Thresholds[0].Id, Metric = PerformanceMetric.LatencyP95Ms,
+                    Operator = ThresholdOperator.LessThan, Expected = 500, Measured = 610, Severity = ThresholdSeverity.Required,
+                    Outcome = CheckOutcome.Fail, Explanation = "The required p95 threshold was exceeded." }]) with { EnvironmentType = "QA" },
+        ];
+
+        var cut = Page();
+        var lead = cut.Find("[data-testid=pt-lead]").TextContent;
+        lead.Split(' ', StringSplitOptions.RemoveEmptyEntries).Should().HaveCountLessThanOrEqualTo(15);
+        cut.FindAll("[data-testid=pt-readiness-pill]").Should().ContainSingle();
+        cut.FindAll("[data-testid=pt-readiness-card]").Should().ContainSingle();
+        cut.Find("[data-testid=pt-summary-state]").TextContent.Should().Contain("Not ready");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=pt-run-open]").HasAttribute("disabled").Should().BeFalse();
+        cut.FindAll("[data-testid=pt-history]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void ReviewPage_PartialCoverageWithoutFindingsIsReadyWithLimits()
+    {
+        Register();
+        _api.Runs = [Run(PerformanceRunState.Completed, PerformanceQualityVerdict.NotAssessed) with { EnvironmentType = "QA" }];
+
+        var cut = Page();
+
+        cut.Find("[data-testid=pt-summary-state]").TextContent.Should().Contain("Ready with limits");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("ReadyWithLimits");
+        cut.Find("[data-testid=pt-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits");
         cut.Find("[data-testid=pt-run-open]").HasAttribute("disabled").Should().BeFalse();
     }
 
@@ -436,9 +484,9 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         // The single blocker's explanation is stated once, in the blocker panel; the list item names it and points there.
         cut.Find("[data-testid=pt-readiness-item][data-key=provider]").TextContent.Should().Contain("Provider unavailable").And.Contain("See the blocker above");
         cut.Find("[data-testid=pt-blocker-detail]").TextContent.Should().Contain("not installed");
-        // Blocked is danger everywhere (shared vocabulary); a missing provider is Blocked — never Failed — and its text says it is a tool limitation.
-        cut.FindAll("[data-semantic=Blocked]").Should().NotBeEmpty();
-        cut.FindAll("[data-semantic=Failed]").Should().BeEmpty("a missing provider is not a failure");
+        // The shared report marks this as Not ready, with the card explaining that the cause is a tool limitation.
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-color").Should().Be("Danger");
     }
 
     [Fact]
@@ -643,14 +691,14 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         Register(definitions: []);
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-no-definition]").TextContent.Should().Contain("No performance test yet").And.Contain("does not need an imported project"));
-        cut.FindAll("[data-testid=pt-status], [data-testid=pt-definition-bar]").Should().BeEmpty("no draft status or actions before a definition exists");
+        cut.FindAll("[data-testid=pt-definition-bar]").Should().BeEmpty("no draft actions before a definition exists");
         cut.Markup.Should().NotContain("Baseline check", "nothing is created until the tester asks for it");
         // 2026-12-09: the two choices say what they are.
         cut.Find("[data-testid=pt-empty-new]").TextContent.Trim().Should().Be("New REST load test");
         cut.Find("[data-testid=pt-empty-kinds]").TextContent.Should().Contain("HTTP calls to API paths").And.Contain("query operations sent to one GraphQL endpoint");
         cut.Find("[data-testid=pt-empty-new]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-no-definition]").Should().BeEmpty());
-        cut.Find("[data-testid=pt-status]");
+        cut.Find("[data-testid=pt-readiness-pill]");
     }
 
     [Fact]
@@ -659,7 +707,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         Register(definitions: []);
         var cut = Page();
         StartNewDefinition(cut);
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Draft · incomplete", "a new definition has no placeholder step"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready", "an unsaved definition cannot run"));
         AddManualStep(cut);
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-hero-readiness]").TextContent.Should().Be("Draft"));
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().Be("Check readiness asks to save the draft as v1, then evaluates that version.");
@@ -697,7 +745,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-blocker-headline]").TextContent.Should().Be("Container reachability has not been checked"));
         cut.Find("[data-testid=pt-blocker-detail]").TextContent.Should().Contain("Host reachability does not prove container reachability");
         var summary = cut.Find("[data-testid=pt-readiness-summary]").TextContent;
-        summary.Should().StartWith("Blocked · 1 required prerequisite:").And.Contain("Container network: The load generator must");
+        summary.Should().StartWith("Blocked · 1 required condition:").And.Contain("Container network: The load generator must");
         summary.Split("Blocked").Length.Should().Be(2, "the blocked state is stated once, followed by what blocks");
         _api.Calls.Should().NotContain("network-check", "the check sends a request, so it runs only on explicit action");
         var action = cut.Find("[data-testid=pt-blocker-action]");
@@ -746,7 +794,16 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
     // ── Control center: status, cards, next step, timeline, grouped readiness ────────────────────────────────────────
 
     private static string Status(IRenderedComponent<PerformanceTestReview> cut, string testId) =>
-        cut.Find($"[data-testid={testId}] .sd-pill").GetAttribute("data-status")!;
+        testId == "pt-status"
+            ? cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state") switch
+            {
+                "Ready" => "Ready",
+                "ReadyWithLimits" => "Ready with limits",
+                "NotReady" => "Not ready",
+                "Checking" => "Checking",
+                var state => state ?? "",
+            }
+            : cut.Find($"[data-testid={testId}] .sd-pill").GetAttribute("data-status")!;
 
     [Fact]
     public void ControlCenter_Ready_ShowsTargetEnvironmentReadinessEngine_AndRunAsTheNextStep()
@@ -759,7 +816,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         var cut = Page();
         cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Ready"));
 
-        cut.Find("[data-testid=pt-status] .visually-hidden").TextContent.Should().Be("Test readiness status: ");
+        ToolReadinessAssert.PillAndCardAgree(cut, "pt-readiness-pill", "pt-readiness-card");
         cut.Find("[data-testid=pt-card-target]").ClassList.Should().Contain("ptc-accent-info");
         Status(cut, "pt-env-safety").Should().Be("Allowed");
         cut.Find("[data-testid=pt-card-environment]").TextContent.Should().Contain("Non-production");
@@ -779,12 +836,12 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         var cut = Page();
         StartNewDefinition(cut);
         AddManualStep(cut);
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Draft"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
 
-        cut.Find("[data-testid=pt-status] .sd-pill").ClassList.Should().Contain("sd-pill-muted").And.NotContain("sd-pill-attention", "a draft is a neutral editor state (shared vocabulary), never a failure");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "an unsaved definition cannot run");
         Status(cut, "pt-definition-state").Should().Be("Draft · will be saved automatically before readiness check");
-        cut.Find("[data-testid=pt-primary-action]").TextContent.Should().Be("Check readiness");
-        cut.Find("[data-testid=pt-primary-action]").GetAttribute("data-variant").Should().Be("Primary");
+        cut.Find("[data-testid=pt-next-action]").TextContent.Should().Be("Check readiness");
+        cut.Find("[data-testid=pt-next-action]").GetAttribute("data-variant").Should().Be("Primary");
         cut.Find("[data-testid=pt-run-open]").GetAttribute("data-variant").Should().Be("Secondary");
         cut.Find("[data-testid=pt-run-open]").GetAttribute("aria-describedby").Should().Be("pt-run-reason");
         cut.Find("#pt-run-reason").TextContent.Should().Be("Run test saves the draft as v1, checks readiness and then asks for confirmation.");
@@ -799,8 +856,8 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         var cut = Page();
         StartNewDefinition(cut);
         AddManualStep(cut);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-primary-action]"));
-        cut.Find("[data-testid=pt-primary-action]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-next-action]"));
+        cut.Find("[data-testid=pt-next-action]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-save-first]").TextContent.Should().Contain("Save this draft as v1 first?"));
         _api.Calls.Should().BeEmpty("nothing is saved without the explicit save");
         cut.Find("[data-testid=pt-save-and-check]").Click();
@@ -857,7 +914,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Ready"));
         Tab(cut, "workload");
         cut.Find("[data-testid=pt-vus]").Change("7");
-        cut.Find("[data-testid=pt-primary-action]").TextContent.Should().Be("Save changes as new version");
+        cut.Find("[data-testid=pt-next-action]").TextContent.Should().Be("Save changes as new version");
         Tab(cut, "readiness");
         cut.Find("[data-testid=pt-readiness-unsaved]").TextContent.Should().Contain("You changed v2");
         _api.Calls.Should().BeEmpty("nothing is versioned silently by opening Readiness");
@@ -923,12 +980,12 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
     {
         Register(readiness: new PerformanceTestReadiness { Ready = false, Blockers = ["x"], Items = [NetworkBlocker(), new("baseline", "Baseline", PerformanceReadinessState.Optional, "none", false) { Category = "Optional" }] });
         var cut = Page();
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Blocked — container network"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().StartWith("Container reachability has not been checked.");
         var next = cut.Find("[data-testid=pt-next-action]");
         next.TextContent.Should().Be("Check container network");
         next.GetAttribute("data-variant").Should().Be("Primary");
-        cut.Find("[data-testid=pt-primary-action]").GetAttribute("data-action").Should().Be(PerformanceReadinessActions.CheckNetwork, "the header offers the same operation");
+        cut.Find("[data-testid=pt-next-action]").GetAttribute("data-action").Should().Be(PerformanceReadinessActions.CheckNetwork, "the template action offers the same operation");
         cut.Find("[data-testid=pt-next-action-disclosure]").TextContent.Should().Contain("It is not a load test");
         Tab(cut, "readiness");
         cut.Find("[data-testid=pt-blocker-count]").TextContent.Should().Be("Resolve 1 required item before running.");
@@ -948,7 +1005,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
             Items = [CaMissing(), new("network", "Container network", PerformanceReadinessState.Optional, "TLS trust", false) { Category = "Reachability", Action = PerformanceReadinessActions.CheckNetwork, Status = "TlsTrustFailure" }],
         });
         var cut = Page();
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Blocked — container TLS trust"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().Contain("1 required prerequisite must be resolved").And.Contain("Local execution prerequisite")
             .And.NotContain("certificate chain", "the full TLS explanation is stated once, in the blocker panel");
         Tab(cut, "readiness");
@@ -974,7 +1031,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
     {
         Register(readiness: new PerformanceTestReadiness { Ready = false, Blockers = ["a", "b"], Items = [CaMissing(), NetworkBlocker()] });
         var cut = Page();
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Blocked — 2 required prerequisites"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
         cut.Find("[data-testid=pt-next-action]").TextContent.Should().Be("Review blockers");
         Tab(cut, "readiness");
         cut.Find("[data-testid=pt-blocker-callout]").GetAttribute("data-count").Should().Be("2");
@@ -1008,8 +1065,8 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-production-block]").TextContent.Should().Contain("cannot run against Production"));
 
-        Status(cut, "pt-status").Should().Be("Blocked");
-        cut.Find("[data-testid=pt-status] .sd-pill").ClassList.Should().Contain("sd-pill-attention");
+        Status(cut, "pt-status").Should().Be("Not ready");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
         Status(cut, "pt-env-safety").Should().Be("Blocked");
         cut.Find("[data-testid=pt-run-open]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("#pt-run-reason").TextContent.Should().Contain("Production");
@@ -1024,11 +1081,11 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
             Items = [new("provider", "Provider", PerformanceReadinessState.ProviderUnavailable, "k6 is not installed.", true)],
         });
         var cut = Page();
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Blocked — provider"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
 
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().StartWith("A tool limitation, not a performance result");
         cut.Find("[data-testid=pt-open-engines]").GetAttribute("href").Should().Be("admin/system-settings?section=performance-test-engines");
-        cut.Find("[data-testid=pt-status] .sd-pill").GetAttribute("data-semantic").Should().Be("Blocked", "Blocked has one meaning (danger); the reason says tool limitation");
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "the readiness card explains the tool limitation");
         cut.FindAll("[data-semantic=Failed]").Should().BeEmpty();
     }
 
@@ -1041,8 +1098,8 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
             Items = [new("scenario", "Scenario", PerformanceReadinessState.InvalidScenario, "Destructive methods are not allowed (DELETE).", true)],
         });
         var cut = Page();
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Blocked — scenario"));
-        cut.Find("[data-testid=pt-status] .sd-pill").ClassList.Should().Contain("sd-pill-attention");
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
+        cut.Find("[data-testid=pt-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().Contain("Destructive methods are not allowed");
     }
 
@@ -1143,7 +1200,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         _api.Overview = null;
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-unavailable]").TextContent.Should().Contain("could not be loaded"));
-        cut.FindAll("[data-testid=pt-card-target], [data-testid=pt-status]").Should().BeEmpty();
+        cut.FindAll("[data-testid=pt-card-target]").Should().BeEmpty();
     }
 
     [Fact]
@@ -1261,7 +1318,7 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         var cut = Page();
         StartNewDefinition(cut);
         AddManualStep(cut);
-        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Draft"));
+        cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Not ready"));
 
         Tab(cut, "resources");
         cut.Find("[data-testid=prc-disabled]").TextContent.Should().Contain("optional and off");
@@ -1290,8 +1347,8 @@ public sealed partial class PerformanceTestReviewPageTests : BunitContext
         StartNewDefinition(cut);
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-engine-meaning]").TextContent.Should().Contain("Target execution readiness is evaluated separately"));
         cut.Find("#pt-card-ready-h").TextContent.Should().Contain("Test readiness");
-        cut.Find("[data-testid=pt-status] .visually-hidden").TextContent.Should().Be("Test readiness status: ");
-        Status(cut, "pt-status").Should().StartWith("Draft", "an available engine does not make an unsaved draft ready");
+        ToolReadinessAssert.PillAndCardAgree(cut, "pt-readiness-pill", "pt-readiness-card");
+        Status(cut, "pt-status").Should().Be("Not ready", "an available engine does not make an unsaved draft ready");
     }
 
     // ── Smart Scenario: steps reference central Test Data; inline authoring is gone ────────────────────────────────────────────────
