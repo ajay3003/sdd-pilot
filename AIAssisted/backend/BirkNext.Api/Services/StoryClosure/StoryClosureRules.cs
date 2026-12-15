@@ -546,7 +546,7 @@ public static partial class StoryClosureRules
 
     private static ClosureCheck NotConnected(string group, string id, string label, string what, DateTimeOffset checkedAt) =>
         Check(group, id, label, "Not verified: Azure DevOps not connected", ClosureCheckStatus.NotVerified, "Azure DevOps", checkedAt,
-            $"Ikke sjekket: Azure DevOps er ikke tilkoblet ({what}).", "Connect Azure DevOps to read the work item, pull requests and pipeline runs.",
+            $"Ikke sjekket: Azure DevOps er ikke tilkoblet ({what}).", "Not configured: add the organization in System Settings › Azure DevOps (Connection) to read the work item, pull requests and pipeline runs.",
             "Open Azure DevOps settings", ClosureLinks.AdoSettings);
 
     private static ClosureCheck Check(string group, string id, string label, string value, ClosureCheckStatus status, string source, DateTimeOffset? at, string comment,

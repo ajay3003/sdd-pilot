@@ -47,7 +47,7 @@ public sealed class WorkflowNamingAndChangeTraceabilityTests
         report.StatusMessage.Should().StartWith("Azure DevOps is not configured for this project.");
 
         var controller = new ImplementationTraceabilityController(new NotConfiguredImplementationEvidenceProvider(), null!,
-            Options.Create(new AzureDevOpsOptions()), NullLogger<ImplementationTraceabilityController>.Instance);
+            BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.NotConfigured(), NullLogger<ImplementationTraceabilityController>.Instance);
         var status = (ProviderStatusResponse)((OkObjectResult)controller.GetStatus()).Value!;
         (status.Configured, status.UsingMock).Should().Be((false, false));
         status.Message.Should().NotContain("demo").And.Contain("not configured");

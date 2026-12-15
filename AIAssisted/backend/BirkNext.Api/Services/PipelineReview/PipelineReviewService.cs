@@ -79,31 +79,31 @@ public sealed class PipelineReviewService(IReviewSourceEvidenceProvider sources,
 }
 
 /// <summary>Optional Azure DevOps configuration metadata for Pipeline Review: pipeline definitions (name → YAML path) and environments with their
-/// checks. Read-only GETs with the existing Azure DevOps connector settings (PAT from configuration, never logged). Never run history.</summary>
+/// checks. Read-only GETs through the shared connection (System Settings › Azure DevOps › Connection; the token is never logged). Never run history.</summary>
 public interface IPipelineMetadataSource
 {
     Task<PipelineMetadataSummary> GetAsync(CancellationToken ct);
 }
 
-public sealed class AzureDevOpsPipelineMetadataSource(HttpClient http, IOptions<AzureDevOpsOptions> options, ILogger<AzureDevOpsPipelineMetadataSource> logger) : IPipelineMetadataSource
+public sealed class AzureDevOpsPipelineMetadataSource(HttpClient http, BirkNext.Api.Services.SourceControl.ISourceControlConnections connections, ILogger<AzureDevOpsPipelineMetadataSource> logger) : IPipelineMetadataSource
 {
-    public const string NotConfigured = "Azure DevOps is not configured (AzureDevOps:Enabled, OrganizationUrl, Project and a PAT). Pipeline Review works from source; environment approvals/checks are not assessable.";
+    public const string NotConfigured = "Pipeline Review works from source; environment approvals/checks are not assessable.";
 
     public async Task<PipelineMetadataSummary> GetAsync(CancellationToken ct)
     {
-        var o = options.Value;
-        if (!o.IsConfigured) return new PipelineMetadataSummary { State = "NotConfigured", Detail = NotConfigured };
-        var root = $"{o.OrganizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(o.Project)}/_apis";
+        var resolution = connections.Resolve();
+        if (resolution.Access is not { } o) return new PipelineMetadataSummary { State = "NotConfigured", Detail = $"{resolution.Reason} {NotConfigured}" };
+        var root = $"{o.OrganizationUrl}/{Uri.EscapeDataString(o.Project)}/_apis";
         try
         {
-            var (status, pipelines) = await Get($"{root}/pipelines?api-version=7.1", o.Pat, ct);
+            var (status, pipelines) = await Get($"{root}/pipelines?api-version=7.1", o, ct);
             if (pipelines is null) return Failed(status);
             var definitions = new List<PipelineDefinitionMetadata>();
             using (pipelines)
                 foreach (var p in pipelines.RootElement.GetProperty("value").EnumerateArray().Take(60))
                 {
                     var id = p.GetProperty("id").ToString();
-                    var (_, detail) = await Get($"{root}/pipelines/{id}?api-version=7.1", o.Pat, ct);
+                    var (_, detail) = await Get($"{root}/pipelines/{id}?api-version=7.1", o, ct);
                     string? path = null, repo = null;
                     if (detail is not null)
                         using (detail)
@@ -115,13 +115,13 @@ public sealed class AzureDevOpsPipelineMetadataSource(HttpClient http, IOptions<
                     definitions.Add(new(id, p.TryGetProperty("name", out var n) ? n.GetString() ?? id : id, p.TryGetProperty("folder", out var f) ? f.GetString() : null, path, repo));
                 }
             var environments = new List<EnvironmentChecksMetadata>();
-            var (envStatus, envs) = await Get($"{root}/distributedtask/environments?api-version=7.1-preview.1", o.Pat, ct);
+            var (envStatus, envs) = await Get($"{root}/distributedtask/environments?api-version=7.1-preview.1", o, ct);
             if (envs is not null)
                 using (envs)
                     foreach (var env in envs.RootElement.GetProperty("value").EnumerateArray().Take(40))
                     {
                         var id = env.GetProperty("id").ToString();
-                        var (_, checks) = await Get($"{root}/pipelines/checks/configurations?resourceType=environment&resourceId={id}&api-version=7.1-preview.1", o.Pat, ct);
+                        var (_, checks) = await Get($"{root}/pipelines/checks/configurations?resourceType=environment&resourceId={id}&api-version=7.1-preview.1", o, ct);
                         var names = new List<string>();
                         if (checks is not null)
                             using (checks)
@@ -148,10 +148,10 @@ public sealed class AzureDevOpsPipelineMetadataSource(HttpClient http, IOptions<
         Detail = status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? "The Azure DevOps PAT may not read pipelines (Build: Read) or environments." : $"Azure DevOps answered {(int?)status}.",
     };
 
-    private async Task<(HttpStatusCode? Status, JsonDocument? Body)> Get(string url, string pat, CancellationToken ct)
+    private async Task<(HttpStatusCode? Status, JsonDocument? Body)> Get(string url, BirkNext.Api.Services.SourceControl.SourceControlAccess access, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($":{pat}")));
+        request.Headers.Authorization = access.Authorization();
         using var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) return (response.StatusCode, null);
         return (response.StatusCode, await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct));

@@ -4,10 +4,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using BirkNext.Api.Configuration;
-using BirkNext.Api.Services.DeliveryReporting.AzureDevOps;
+using BirkNext.Api.Services.SourceControl;
 using BirkNext.StoryClosure;
-using Microsoft.Extensions.Options;
 
 namespace BirkNext.Api.Services.StoryClosure;
 
@@ -35,11 +33,11 @@ public interface IStoryClosureAdoSource
 }
 
 /// <summary>
-/// The Azure DevOps implementation. The connection is Change Traceability's (AzureDevOps settings: organization, project, PAT) when configured;
-/// otherwise the System Settings Azure DevOps connection (the one Test Plans uses, PAT encrypted at rest) with the project from the request or the
-/// Test Plans destination. GET requests only; the PAT stays in the Authorization header and is never logged.
+/// The Azure DevOps implementation. 2026-12-15: the connection is the shared one (System Settings › Azure DevOps › Connection, the token encrypted at
+/// rest) — the old appsettings «AzureDevOps» section is no longer read; the project from the request, else «Work items and code», else the Test
+/// Plans default destination. GET requests only; the PAT stays in the Authorization header and is never logged.
 /// </summary>
-public sealed partial class AzureDevOpsStoryClosureSource(IHttpClientFactory factory, IOptions<AzureDevOpsOptions> options, IServiceProvider services,
+public sealed partial class AzureDevOpsStoryClosureSource(IHttpClientFactory factory, ISourceControlConnections connections,
     ILogger<AzureDevOpsStoryClosureSource> logger) : IStoryClosureAdoSource
 {
     public const string ClientName = "story-closure-ado";
@@ -51,35 +49,17 @@ public sealed partial class AzureDevOpsStoryClosureSource(IHttpClientFactory fac
     public async Task<ClosureAdoConnection> ConnectionAsync(string? project, CancellationToken ct)
     {
         await Task.CompletedTask;
-        var o = options.Value;
-        if (o.IsConfigured && Uri.TryCreate(o.OrganizationUrl.TrimEnd('/') + "/", UriKind.Absolute, out var root))
-        {
-            _client = factory.CreateClient(ClientName);
-            _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($":{o.Pat}")));
-            _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            _root = root;
-            _project = Clean(project) ?? o.Project;
-            return new(true, "AzureDevOps", _project, "Change Traceability's Azure DevOps settings");
-        }
-        if (services.GetService(typeof(AzureDevOpsConnectionStore)) is AzureDevOpsConnectionStore store
-            && services.GetService(typeof(AzureDevOpsGitClient)) is AzureDevOpsGitClient git
-            && store.List().Where(c => c.CredentialConfigured).ToList() is { Count: > 0 } stored)
-        {
-            var destination = (services.GetService(typeof(AzureDevOpsTestPlanSettingsStore)) as AzureDevOpsTestPlanSettingsStore)?.SystemDefault()?.Destination;
-            var connection = stored.FirstOrDefault(c => c.Id == destination?.ConnectionId) ?? stored[0];
-            _project = Clean(project) ?? (destination?.ConnectionId == connection.Id ? destination.Project : null) ?? "";
-            if (_project.Length == 0)
-                return new(false, "AzureDevOps", null, $"System Settings connection «{connection.DisplayName}»", "Enter the Azure DevOps project of the work item.");
-            try
-            {
-                var (client, _) = git.Client(connection.Id);
-                _client = client;
-                _root = client.BaseAddress;
-                return new(true, "AzureDevOps", _project, $"System Settings connection «{connection.DisplayName}»");
-            }
-            catch (AzureDevOpsException e) { return new(false, "AzureDevOps", _project, connection.DisplayName, e.Message); }
-        }
-        return new(false, "NotConfigured", null, "", "Azure DevOps not connected");
+        var resolution = connections.Resolve(Clean(project));
+        if (resolution.Access is not { } access)
+            return resolution.ConnectionName is { } name
+                ? new(false, "AzureDevOps", null, $"System Settings connection «{name}»", resolution.Reason)
+                : new(false, "NotConfigured", null, "", resolution.Reason ?? "Azure DevOps not connected");
+        _client = factory.CreateClient(ClientName);
+        _client.DefaultRequestHeaders.Authorization = access.Authorization();
+        _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        _root = access.Root;
+        _project = access.Project;
+        return new(true, "AzureDevOps", _project, $"System Settings connection «{access.ConnectionName}»");
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

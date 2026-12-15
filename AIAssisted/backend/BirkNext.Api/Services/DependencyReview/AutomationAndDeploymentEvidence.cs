@@ -18,27 +18,27 @@ public interface IDependencyAutomationSource : IDependencyEvidenceProvider
 }
 
 /// <summary>
-/// Azure DevOps (the existing AzureDevOps connector options; PAT from configuration/ADO_PAT, never logged or stored): active pull requests
+/// Azure DevOps (the shared connection — System Settings › Azure DevOps › Connection; the token is never logged): active pull requests
 /// from renovate/* branches and runs of pipelines named like "renovate". GET only. Not configured → "Not configured", never a guess.
 /// A last successful run does not mean dependencies are current; no open PR does not mean no update exists; an open PR is not "safe".
 /// </summary>
-public sealed partial class AzureDevOpsRenovateAutomationSource(HttpClient http, IOptions<AzureDevOpsOptions> options) : IDependencyAutomationSource
+public sealed partial class AzureDevOpsRenovateAutomationSource(HttpClient http, BirkNext.Api.Services.SourceControl.ISourceControlConnections connections) : IDependencyAutomationSource
 {
     private const string Provider = "Azure DevOps";
     private const string Dashboard = "Not read: Azure DevOps has no issue-based Dependency Dashboard that BirkNext can read.";
 
     public async Task<AutomationEvidence> GetAsync(string? repository, int? stalePullRequestAfterDays, CancellationToken ct)
     {
-        var o = options.Value;
-        if (!o.IsConfigured)
+        var resolution = connections.Resolve();
+        if (resolution.Access is not { } o)
             return new AutomationEvidence { State = AutomationState.NotConfigured, Provider = Provider, Repository = repository, DependencyDashboard = "Not assessed", StalePullRequestThresholdDays = stalePullRequestAfterDays,
-                Detail = "No repository provider is configured (AzureDevOps:Enabled, OrganizationUrl, Project and a PAT). Renovate runs, open PRs and failures are not read; the static Renovate configuration is reviewed separately." };
-        var repo = string.IsNullOrWhiteSpace(repository) ? o.RepositoryId : repository;
+                Detail = $"No repository provider is configured. {resolution.Reason} Renovate runs, open PRs and failures are not read; the static Renovate configuration is reviewed separately." };
+        var repo = string.IsNullOrWhiteSpace(repository) ? o.Repository : repository;
         if (string.IsNullOrWhiteSpace(repo))
-            return new AutomationEvidence { State = AutomationState.NotAssessed, Provider = Provider, Detail = "The inventory names no repository and AzureDevOps:RepositoryId is not set.", DependencyDashboard = Dashboard };
+            return new AutomationEvidence { State = AutomationState.NotAssessed, Provider = Provider, Detail = "The inventory names no repository and no default repository is set in System Settings › Azure DevOps › Connection (Work items and code).", DependencyDashboard = Dashboard };
         var now = DateTimeOffset.UtcNow;
-        var root = $"{o.OrganizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(o.Project)}/_apis";
-        var (prState, prs) = await GetAsync($"{root}/git/repositories/{Uri.EscapeDataString(repo)}/pullrequests?searchCriteria.status=active&$top=200&api-version=7.1", o.Pat, ct);
+        var root = $"{o.OrganizationUrl}/{Uri.EscapeDataString(o.Project)}/_apis";
+        var (prState, prs) = await GetAsync($"{root}/git/repositories/{Uri.EscapeDataString(repo)}/pullrequests?searchCriteria.status=active&$top=200&api-version=7.1", o, ct);
         if (prs is null) return Failure(prState, repo, now, stalePullRequestAfterDays);
         var pulls = new List<DependencyPullRequest>();
         using (prs)
@@ -62,7 +62,7 @@ public sealed partial class AzureDevOpsRenovateAutomationSource(HttpClient http,
             }
         AutomationRun? last = null, lastSuccess = null;
         int? failed = null;
-        var (defState, defs) = await GetAsync($"{root}/build/definitions?name=*renovate*&api-version=7.1", o.Pat, ct);
+        var (defState, defs) = await GetAsync($"{root}/build/definitions?name=*renovate*&api-version=7.1", o, ct);
         var runDetail = "";
         if (defs is not null)
         {
@@ -71,7 +71,7 @@ public sealed partial class AzureDevOpsRenovateAutomationSource(HttpClient http,
             if (ids.Count == 0) runDetail = "No pipeline named like \"renovate\" in the project.";
             else
             {
-                var (buildState, builds) = await GetAsync($"{root}/build/builds?definitions={string.Join(",", ids.Take(5))}&$top=20&queryOrder=finishTimeDescending&api-version=7.1", o.Pat, ct);
+                var (buildState, builds) = await GetAsync($"{root}/build/builds?definitions={string.Join(",", ids.Take(5))}&$top=20&queryOrder=finishTimeDescending&api-version=7.1", o, ct);
                 if (builds is null) runDetail = $"Pipeline runs could not be read: {buildState}";
                 else
                     using (builds)
@@ -106,12 +106,12 @@ public sealed partial class AzureDevOpsRenovateAutomationSource(HttpClient http,
         Detail = $"Azure DevOps evidence unavailable: {state} This is not \"no Renovate activity\".", DependencyDashboard = Dashboard, StalePullRequestThresholdDays = stale,
     };
 
-    private async Task<(string State, JsonDocument? Doc)> GetAsync(string url, string pat, CancellationToken ct)
+    private async Task<(string State, JsonDocument? Doc)> GetAsync(string url, BirkNext.Api.Services.SourceControl.SourceControlAccess access, CancellationToken ct)
     {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($":{pat}")));
+            request.Headers.Authorization = access.Authorization();
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var response = await http.SendAsync(request, ct);
             // Azure DevOps answers an invalid PAT with 203 and a sign-in page.

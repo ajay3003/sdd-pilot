@@ -14,13 +14,16 @@ public sealed class ConfigurationHealthPageService : IConfigurationHealthPageSer
     private readonly IWebHostEnvironment _env;
     private readonly ISystemSettingsStatusEngine _statusEngine;
     private readonly ILogger<ConfigurationHealthPageService> _logger;
+    private readonly BirkNext.Api.Services.SourceControl.ISourceControlConnections? _sourceControl;
 
     public ConfigurationHealthPageService(
         IConfiguration config,
         IWebHostEnvironment env,
         ISystemSettingsStatusEngine statusEngine,
-        ILogger<ConfigurationHealthPageService> logger)
+        ILogger<ConfigurationHealthPageService> logger,
+        BirkNext.Api.Services.SourceControl.ISourceControlConnections? sourceControl = null)
     {
+        _sourceControl = sourceControl;
         _config = config;
         _env = env;
         _statusEngine = statusEngine;
@@ -216,22 +219,20 @@ public sealed class ConfigurationHealthPageService : IConfigurationHealthPageSer
             IsRequired = false
         });
 
-        // Azure DevOps Integration
-        var adoEnabled = _config.GetValue<bool>("AzureDevOps:Enabled");
-        var adoStatus = !adoEnabled
-            ? SystemSettingsStatus.Warning
-            : SystemSettingsStatus.Pass;
+        // Azure DevOps Integration — 2026-12-15: the shared connection (System Settings › Azure DevOps › Connection), not appsettings.
+        var ado = _sourceControl?.Resolve();
+        var adoStatus = ado?.Configured == true ? SystemSettingsStatus.Pass : SystemSettingsStatus.Warning;
 
         items.Add(new SettingsItem
         {
             Name = "Azure DevOps Integration",
-            Value = adoEnabled ? "Enabled" : "Disabled",
+            Value = ado?.Access is { } adoAccess ? $"{adoAccess.Organization} / {adoAccess.Project}" : "Not configured",
             Status = adoStatus,
             Description = adoStatus == SystemSettingsStatus.Pass
-                ? "Azure DevOps integration enabled"
-                : "Azure DevOps integration not enabled",
+                ? "Azure DevOps connection stored (not contacted by this check)"
+                : ado?.Reason ?? "Not configured: add the organization in System Settings › Azure DevOps.",
             Recommendation = adoStatus == SystemSettingsStatus.Warning
-                ? "Enable AzureDevOps:Enabled to use ADO integration"
+                ? "Add the organization in System Settings › Azure DevOps › Connection"
                 : "",
             IsRequired = false
         });

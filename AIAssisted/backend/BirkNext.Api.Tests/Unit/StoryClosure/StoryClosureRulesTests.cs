@@ -420,8 +420,8 @@ public sealed class StoryClosureRulesTests
 
         public AzureDevOpsStoryClosureSource Source()
         {
-            var options = Options.Create(new AzureDevOpsOptions { Enabled = true, OrganizationUrl = "https://ado.stand-in.invalid/verifyorg", Project = "M2LB", Pat = "synthetic-pat" });
-            return new AzureDevOpsStoryClosureSource(new Factory(new Handler(this)), options, new ServiceCollection().BuildServiceProvider(), NullLogger<AzureDevOpsStoryClosureSource>.Instance);
+            var connections = BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.Of("https://ado.stand-in.invalid/verifyorg", "M2LB", "synthetic-pat");
+            return new AzureDevOpsStoryClosureSource(new Factory(new Handler(this)), connections, NullLogger<AzureDevOpsStoryClosureSource>.Instance);
         }
 
         private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory

@@ -700,7 +700,7 @@ public sealed class DependencyHealthTests
     [Fact]
     public async Task AutomationRuntimeIsNotConfiguredWhileStaticConfigIsReportedSeparately()
     {
-        var source = new AzureDevOpsRenovateAutomationSource(new HttpClient(new RouteHandler(_ => throw new InvalidOperationException("must not call"))), MsOptions.Create(new AzureDevOpsOptions()));
+        var source = new AzureDevOpsRenovateAutomationSource(new HttpClient(new RouteHandler(_ => throw new InvalidOperationException("must not call"))), BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.NotConfigured());
         var h = Create(automationSource: source);
         var review = await SourceReview(h.Db, "{}", ("Foo", "1.0.0"));
 
@@ -713,7 +713,7 @@ public sealed class DependencyHealthTests
     }
 
     private static AzureDevOpsRenovateAutomationSource AdoSource(RouteHandler handler) =>
-        new(new HttpClient(handler), MsOptions.Create(new AzureDevOpsOptions { Enabled = true, OrganizationUrl = "https://dev.azure.com/org", Project = "M2LB", Pat = "secret-pat-value" }));
+        new(new HttpClient(handler), BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.Of("https://dev.azure.com/org", "M2LB", "secret-pat-value"));
 
     [Fact]
     public async Task RenovateLastRunAndOpenPullRequestsAreObservedWithoutInference()

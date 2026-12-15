@@ -4,16 +4,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using BirkNext.Api.Configuration;
+using BirkNext.Api.Services.SourceControl;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace BirkNext.Api.Services.ImplementationTraceability;
 
 public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImplementationEvidenceProvider
 {
     private readonly HttpClient _http;
-    private readonly AzureDevOpsOptions _options;
+    private readonly SourceControlAccess? _access;
+    private readonly string? _notConfigured;
     private readonly ILogger<AzureDevOpsImplementationEvidenceProvider> _logger;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -24,15 +24,20 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
 
     public AzureDevOpsImplementationEvidenceProvider(
         HttpClient http,
-        IOptions<AzureDevOpsOptions> options,
+        ISourceControlConnections connections,
         ILogger<AzureDevOpsImplementationEvidenceProvider> logger)
     {
         _http    = http;
-        _options = options.Value;
         _logger  = logger;
+        // 2026-12-15: the shared connection (System Settings › Azure DevOps › Connection), not appsettings.
+        var resolution = connections.Resolve();
+        (_access, _notConfigured) = (resolution.Access, resolution.Reason);
 
-        ConfigureAuth();
+        if (_access is not null) ConfigureAuth(_access);
     }
+
+    private string Org => _access!.OrganizationUrl;
+    private string Project => _access!.Project;
 
     // ── Public entry point ─────────────────────────────────────────────────
 
@@ -42,7 +47,10 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
         string? branch,
         CancellationToken ct = default)
     {
-        var repoId  = repositoryId ?? _options.RepositoryId;
+        if (_access is null)
+            return new ImplementationTraceabilityReport { Source = "NotConfigured", StatusMessage = _notConfigured ?? NotConfiguredImplementationEvidenceProvider.Message };
+
+        var repoId  = string.IsNullOrWhiteSpace(repositoryId) ? _access.Repository ?? "" : repositoryId;
         var tasks   = new List<TaskImplementationEvidence>();
         var allPrIds = new HashSet<string>();
 
@@ -97,7 +105,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
     {
         _logger.LogInformation("Fetching work item {WorkItemId}", workItemId);
 
-        var wiUrl = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+        var wiUrl = $"{Org}/{Uri.EscapeDataString(Project)}" +
                     $"/_apis/wit/workitems/{workItemId}?$expand=relations&api-version=7.1";
 
         var wiJson = await GetAsync(wiUrl, ct);
@@ -147,7 +155,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
     {
         _logger.LogInformation("Fetching PR {PrId}", prId);
 
-        var prUrl = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+        var prUrl = $"{Org}/{Uri.EscapeDataString(Project)}" +
                     $"/_apis/git/repositories/{Uri.EscapeDataString(repoId)}/pullrequests/{prId}?api-version=7.1";
 
         var prJson   = await GetAsync(prUrl, ct);
@@ -205,7 +213,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
     private async Task<List<CommitEvidence>> FetchPrCommitsAsync(
         int prId, string repoId, CancellationToken ct)
     {
-        var url = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+        var url = $"{Org}/{Uri.EscapeDataString(Project)}" +
                   $"/_apis/git/repositories/{Uri.EscapeDataString(repoId)}/pullrequests/{prId}/commits?api-version=7.1";
 
         var json = await GetAsync(url, ct);
@@ -242,7 +250,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
         int prId, string repoId, CancellationToken ct)
     {
         // Get latest iteration id
-        var iterUrl = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+        var iterUrl = $"{Org}/{Uri.EscapeDataString(Project)}" +
                       $"/_apis/git/repositories/{Uri.EscapeDataString(repoId)}/pullrequests/{prId}/iterations?api-version=7.1";
 
         var iterJson = await GetAsync(iterUrl, ct);
@@ -254,7 +262,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
         var latestIter = iters.EnumerateArray().Last();
         var iterId     = latestIter.GetProperty("id").GetInt32();
 
-        var changesUrl = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+        var changesUrl = $"{Org}/{Uri.EscapeDataString(Project)}" +
                          $"/_apis/git/repositories/{Uri.EscapeDataString(repoId)}/pullrequests/{prId}" +
                          $"/iterations/{iterId}/changes?api-version=7.1";
 
@@ -271,7 +279,7 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
 
         foreach (var commit in commits.Take(20)) // guard against giant PRs
         {
-            var url = $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}" +
+            var url = $"{Org}/{Uri.EscapeDataString(Project)}" +
                       $"/_apis/git/repositories/{Uri.EscapeDataString(repoId)}/commits/{commit.ExternalId}/changes?api-version=7.1";
 
             try
@@ -310,11 +318,10 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
 
     // ── Auth ────────────────────────────────────────────────────────────────
 
-    private void ConfigureAuth()
+    private void ConfigureAuth(SourceControlAccess access)
     {
         // Basic auth: ":" + PAT, base64-encoded. Never log the PAT.
-        var encoded = Convert.ToBase64String(Encoding.ASCII.GetBytes($":{_options.Pat}"));
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", encoded);
+        _http.DefaultRequestHeaders.Authorization = access.Authorization();
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
@@ -537,13 +544,13 @@ public sealed partial class AzureDevOpsImplementationEvidenceProvider : IImpleme
     // ── String / URL helpers ────────────────────────────────────────────────
 
     private string BuildWorkItemUrl(int id) =>
-        $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}/_workitems/edit/{id}";
+        $"{Org}/{Uri.EscapeDataString(Project)}/_workitems/edit/{id}";
 
     private string BuildPrUrl(string repoId, int prId) =>
-        $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}/_git/{Uri.EscapeDataString(repoId)}/pullrequest/{prId}";
+        $"{Org}/{Uri.EscapeDataString(Project)}/_git/{Uri.EscapeDataString(repoId)}/pullrequest/{prId}";
 
     private string BuildCommitUrl(string repoId, string commitId) =>
-        $"{_options.OrganizationUrl}/{Uri.EscapeDataString(_options.Project)}/_git/{Uri.EscapeDataString(repoId)}/commit/{commitId}";
+        $"{Org}/{Uri.EscapeDataString(Project)}/_git/{Uri.EscapeDataString(repoId)}/commit/{commitId}";
 
     private static string StripRefPrefix(string refName) =>
         refName.StartsWith("refs/heads/", StringComparison.Ordinal) ? refName[11..] : refName;

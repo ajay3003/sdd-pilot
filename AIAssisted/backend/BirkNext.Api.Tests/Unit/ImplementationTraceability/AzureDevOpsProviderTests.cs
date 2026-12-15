@@ -1,11 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using BirkNext.Api.Configuration;
 using BirkNext.Api.Services.ImplementationTraceability;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace BirkNext.Api.Tests.Unit.ImplementationTraceability;
 
@@ -37,42 +35,7 @@ public class AzureDevOpsProviderTests
         encoded.Should().NotContain(pat);
     }
 
-    // ── Missing PAT falls back to mock ─────────────────────────────────────
-
-    [Fact]
-    public void MockProvider_IsUsedWhenPatIsEmpty()
-    {
-        var options = new AzureDevOpsOptions { Enabled = true, Pat = string.Empty };
-
-        var useAdo = options.Enabled && !string.IsNullOrWhiteSpace(options.Pat);
-
-        useAdo.Should().BeFalse("empty PAT must select mock provider");
-    }
-
-    [Fact]
-    public void MockProvider_IsUsedWhenDisabled()
-    {
-        var options = new AzureDevOpsOptions { Enabled = false, Pat = "some-pat" };
-
-        var useAdo = options.Enabled && !string.IsNullOrWhiteSpace(options.Pat);
-
-        useAdo.Should().BeFalse("disabled flag must select mock provider");
-    }
-
-    [Fact]
-    public void AdoProvider_IsUsedWhenConfiguredCorrectly()
-    {
-        var options = new AzureDevOpsOptions
-        {
-            Enabled         = true,
-            OrganizationUrl = "https://dev.azure.com/myorg",
-            Project         = "MyProject",
-            RepositoryId    = "my-repo",
-            Pat             = "valid-token",
-        };
-
-        options.IsConfigured.Should().BeTrue();
-    }
+    // ── Provider selection: moved 2026-12-15 to Services/SourceControl/SourceControlConnectionsTests (the shared connection decides) ──
 
     // ── Work item relation → PR extraction ─────────────────────────────────
 

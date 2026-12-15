@@ -176,6 +176,7 @@
     <Compile Include="../../shared/SpecificationFormatContracts.cs" Link="Models/SpecificationFormatContracts.cs" />
     <Compile Include="../../shared/AdoTestPlanExportContracts.cs" Link="Models/AdoTestPlanExportContracts.cs" />
     <Compile Include="../../shared/AzureDevOpsTestPlanContracts.cs" Link="Models/AzureDevOpsTestPlanContracts.cs" />
+    <Compile Include="../../shared/SourceControlContracts.cs" Link="Models/SourceControlContracts.cs" />
     <Compile Include="../../shared/TestScenarioDiscoveryContracts.cs" Link="Models/TestScenarioDiscoveryContracts.cs" />
     <Compile Include="../../shared/ScenarioSearchFilter.cs" Link="Models/ScenarioSearchFilter.cs" />
     <Compile Include="../../shared/ModuleStructure.cs" Link="Models/ModuleStructure.cs" />

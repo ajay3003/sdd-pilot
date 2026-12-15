@@ -631,7 +631,7 @@ public sealed class PipelineReviewTests
     [Fact]
     public async Task Azure_DevOps_metadata_is_read_only_optional_and_never_exposes_the_PAT()
     {
-        var options = Options.Create(new AzureDevOpsOptions { Enabled = true, OrganizationUrl = "https://dev.azure.com/contoso", Project = "Shop", Pat = "SECRET_SENTINEL_PAT" });
+        var options = BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.Of("https://dev.azure.com/contoso", "Shop", "SECRET_SENTINEL_PAT");
         var handler = new Handler(r => r.RequestUri!.AbsolutePath switch
         {
             "/contoso/Shop/_apis/pipelines" => Json("""{"value":[{"id":7,"name":"Shop Build","folder":"\\"}]}"""),
@@ -649,7 +649,7 @@ public sealed class PipelineReviewTests
         review.Pipelines.Single(p => p.File.EndsWith("shop-build.yml")).Name.Should().Be("Shop Build");
         Deployment(review, "shop-prod").Approval.Should().Contain("checks on environment `shop-prod`: Approval");
 
-        (await new AzureDevOpsPipelineMetadataSource(new HttpClient(handler), Options.Create(new AzureDevOpsOptions()), NullLogger<AzureDevOpsPipelineMetadataSource>.Instance).GetAsync(default))
+        (await new AzureDevOpsPipelineMetadataSource(new HttpClient(handler), BirkNext.Api.Tests.TestInfrastructure.FixedSourceControlConnections.NotConfigured(), NullLogger<AzureDevOpsPipelineMetadataSource>.Instance).GetAsync(default))
             .State.Should().Be("NotConfigured");
         (await new AzureDevOpsPipelineMetadataSource(new HttpClient(new Handler(_ => Json("{}", HttpStatusCode.Unauthorized))), options, NullLogger<AzureDevOpsPipelineMetadataSource>.Instance).GetAsync(default))
             .State.Should().Be("NotAuthorized");

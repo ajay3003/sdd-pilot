@@ -250,6 +250,16 @@ builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.D
 builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsTestPlansClient>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsTestPlanSettingsStore(
     sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsConnectionStore>().DirectoryPath));
+// 2026-12-15: the project's source-control/work-item connection (provider-neutral; Azure DevOps first) — the one place features get the
+// organization, project, default repository and token. «Work items and code» defaults live beside the connections.
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.SourceControl.SourceControlDefaultsStore(
+    sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsConnectionStore>().DirectoryPath));
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.ISourceControlConnections>(sp => new BirkNext.Api.Services.SourceControl.AzureDevOpsSourceControlConnections(
+    sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsConnectionStore>(),
+    sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsTestPlanSettingsStore>(),
+    sp.GetRequiredService<BirkNext.Api.Services.SourceControl.SourceControlDefaultsStore>(),
+    BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient.DevelopmentBaseUri(builder.Environment, builder.Configuration,
+        () => sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTrustedExecution>().ModeActive)));
 // Delivery "Filter by scope": resolves shared Scope Registry membership in-process (approved revisions only) at freeze/report generation time.
 builder.Services.AddScoped(sp => new BirkNext.Api.Services.DeliveryReporting.DeliveryScopeFilterService(sp.GetService<BirkNext.Api.Services.ScopeRegistry.ScopeRegistryService>()));
 builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.WeeklyReportService>();
@@ -336,38 +346,21 @@ builder.Services.AddScoped<SpecDriftDetectionService>();
 builder.Services.AddScoped<CodeTraceabilityService>();
 builder.Services.AddScoped<AIQaAuditorService>();
 // ── Azure DevOps Implementation Traceability ────────────────────────────────
-builder.Services.Configure<AzureDevOpsOptions>(options =>
+// 2026-12-15: one connection for every feature. Change Traceability, Pipeline Review, Dependency Review and Story closure read the organization and
+// token from System Settings › Azure DevOps › Connection (the encrypted store) and the project from «Work items and code» or the Test Plans default
+// destination (ISourceControlConnections). The old appsettings section «AzureDevOps» (and ADO_PAT) is imported once at startup and not read after
+// that — except AzureDevOps:DemoEvidence, the explicit developer demo switch for Change Traceability.
+builder.Services.AddHttpClient<AzureDevOpsImplementationEvidenceProvider>();
 {
-    builder.Configuration.GetSection(AzureDevOpsOptions.SectionName).Bind(options);
-    // Environment variable overrides appsettings — never log the value
-    var envPat = Environment.GetEnvironmentVariable("ADO_PAT");
-    if (!string.IsNullOrWhiteSpace(envPat))
-        options.Pat = envPat;
-});
-
-{
-    var adoEnabled  = builder.Configuration.GetValue<bool>($"{AzureDevOpsOptions.SectionName}:Enabled");
-    var configPat   = builder.Configuration.GetValue<string>($"{AzureDevOpsOptions.SectionName}:Pat") ?? string.Empty;
-    var adoEnvPat   = Environment.GetEnvironmentVariable("ADO_PAT") ?? string.Empty;
-    var hasValidPat = !string.IsNullOrWhiteSpace(configPat) || !string.IsNullOrWhiteSpace(adoEnvPat);
-
-    if (adoEnabled && hasValidPat)
-    {
-        builder.Services.AddHttpClient<AzureDevOpsImplementationEvidenceProvider>();
-        builder.Services.AddScoped<IImplementationEvidenceProvider, AzureDevOpsImplementationEvidenceProvider>();
-    }
-    else if (builder.Configuration.GetValue<bool>($"{AzureDevOpsOptions.SectionName}:DemoEvidence"))
-    {
-        // Developer demo evidence only on an explicit flag: it must never look like the project's own change provenance.
-        builder.Services.AddScoped<IImplementationEvidenceProvider, MockImplementationEvidenceProvider>();
-    }
-    else
-    {
-        builder.Services.AddScoped<IImplementationEvidenceProvider, NotConfiguredImplementationEvidenceProvider>();
-    }
+    var demoEvidence = builder.Configuration.GetValue<bool>("AzureDevOps:DemoEvidence");
+    builder.Services.AddScoped<IImplementationEvidenceProvider>(sp =>
+        sp.GetRequiredService<BirkNext.Api.Services.SourceControl.ISourceControlConnections>().Resolve().Configured
+            ? sp.GetRequiredService<AzureDevOpsImplementationEvidenceProvider>()
+            // Developer demo evidence only on an explicit flag: it must never look like the project's own change provenance.
+            : demoEvidence ? new MockImplementationEvidenceProvider() : new NotConfiguredImplementationEvidenceProvider());
 }
 
-// Connection tester is always registered — checks options at runtime.
+// Connection tester is always registered — checks the shared connection at runtime.
 builder.Services.AddHttpClient<AzureDevOpsConnectionTester>();
 
 // Blazor WASM Security Review
@@ -873,7 +866,7 @@ builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Api.Services.Resilience.InfrastructureResilienceFactSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
 // 2026-12-14 Story closure check (Change Traceability › Story closure check): read-only Azure DevOps (work item, pull requests, builds after the merge)
-// through Change Traceability's AzureDevOps settings or the System Settings connection; Pipeline Review and Dependency Review facts through their
+// through the shared connection (System Settings › Azure DevOps › Connection, ISourceControlConnections); Pipeline Review and Dependency Review facts through their
 // extension points (IClosurePipelineTestFacts, IClosureDependencyFacts, IClosureMessagingFacts, IClosureGatewayFacts) — replace those registrations to add newer facts.
 builder.Services.AddHttpClient(BirkNext.Api.Services.StoryClosure.AzureDevOpsStoryClosureSource.ClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -1332,6 +1325,19 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 // application — an application's seeds (Kode 6/7, US 52881 for M2LB) are added when its import is recognised, with its testplans.
 try { app.Services.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>().EnsureSeeded(); }
 catch (Exception ex) { app.Logger.LogWarning(ex, "Built-in Test Data seeds were not added."); }
+// 2026-12-15: the old appsettings Azure DevOps settings (AzureDevOps:OrganizationUrl + ADO_PAT or AzureDevOps:Pat) become a stored connection once,
+// when none exists for that organization (idempotent; the token is never logged). Never in test hosts: they must not reach a real Azure DevOps.
+if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name is not ("testhost" or "ReSharperTestRunner"))
+{
+    try
+    {
+        BirkNext.Api.Services.SourceControl.LegacyAzureDevOpsSettingsImport.Run(app.Configuration, Environment.GetEnvironmentVariable("ADO_PAT"),
+            app.Services.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsConnectionStore>(),
+            app.Services.GetRequiredService<BirkNext.Api.Services.SourceControl.SourceControlDefaultsStore>(),
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BirkNext.AzureDevOps"));
+    }
+    catch (Exception ex) { app.Logger.LogWarning("The old Azure DevOps settings were not imported: {Error}.", ex.GetType().Name); }
+}
 
 // Local Tester Mode applies only while every listener is loopback: once Kestrel has bound its addresses, any other address (0.0.0.0, a host
 // name, a LAN IP) switches every local grant off for this run. Logged once, so a misconfigured listener is visible in the backend log.

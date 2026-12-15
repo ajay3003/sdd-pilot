@@ -13,13 +13,16 @@ public sealed class ConfigurationHealthService : IConfigurationHealthService
     private readonly IWebHostEnvironment _env;
     private readonly ISystemSettingsStatusEngine _statusEngine;
     private readonly ILogger<ConfigurationHealthService> _logger;
+    private readonly BirkNext.Api.Services.SourceControl.ISourceControlConnections? _sourceControl;
 
     public ConfigurationHealthService(
         IConfiguration config,
         IWebHostEnvironment env,
         ISystemSettingsStatusEngine statusEngine,
-        ILogger<ConfigurationHealthService> logger)
+        ILogger<ConfigurationHealthService> logger,
+        BirkNext.Api.Services.SourceControl.ISourceControlConnections? sourceControl = null)
     {
+        _sourceControl = sourceControl;
         _config = config;
         _env = env;
         _statusEngine = statusEngine;
@@ -187,31 +190,18 @@ public sealed class ConfigurationHealthService : IConfigurationHealthService
         };
     }
 
+    /// <summary>2026-12-15: the shared Azure DevOps connection (System Settings › Azure DevOps › Connection), not the old appsettings section.</summary>
     private ConfigurationHealthCheck CheckAzureDevOpsConfiguration()
     {
-        var enabled = _config.GetValue<bool>("AzureDevOps:Enabled");
-        var patConfigured = _config.GetValue<bool>("AzureDevOps:PatConfigured");
-
-        if (!enabled)
+        var resolution = _sourceControl?.Resolve();
+        if (resolution?.Access is not { } access)
         {
             return new ConfigurationHealthCheck
             {
                 Name = "Azure DevOps Integration",
                 Status = "Warning",
-                Message = "Not enabled",
-                Details = "Azure DevOps integration is disabled. Implementation Traceability will not be available.",
-                IsRequired = false
-            };
-        }
-
-        if (!patConfigured)
-        {
-            return new ConfigurationHealthCheck
-            {
-                Name = "Azure DevOps Integration",
-                Status = "Warning",
-                Message = "PAT not configured",
-                Details = "Azure DevOps is enabled but PAT (Personal Access Token) is not configured. Set the ADO_PAT environment variable.",
+                Message = "Not configured",
+                Details = resolution?.Reason ?? "Not configured: add the organization in System Settings › Azure DevOps.",
                 IsRequired = false
             };
         }
@@ -220,8 +210,8 @@ public sealed class ConfigurationHealthService : IConfigurationHealthService
         {
             Name = "Azure DevOps Integration",
             Status = "Pass",
-            Message = "Fully configured",
-            Details = "Azure DevOps integration is enabled and PAT is configured",
+            Message = "Connection stored",
+            Details = $"{access.Organization} / {access.Project} (System Settings › Azure DevOps › Connection). Not contacted by this check.",
             IsRequired = false
         };
     }

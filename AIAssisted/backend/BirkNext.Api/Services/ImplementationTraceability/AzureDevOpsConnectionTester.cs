@@ -1,47 +1,49 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
-using BirkNext.Api.Configuration;
 using BirkNext.Api.Models.Admin;
+using BirkNext.Api.Services.SourceControl;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace BirkNext.Api.Services.ImplementationTraceability;
 
+/// <summary>
+/// «Check project and repository» (System Settings › Azure DevOps › Connection › Work items and code): reads the organization's projects, then the
+/// project and the default repository through the shared connection. GET only; the token stays in the Authorization header and is never logged.
+/// </summary>
 public sealed class AzureDevOpsConnectionTester
 {
     private readonly HttpClient _http;
-    private readonly AzureDevOpsOptions _options;
+    private readonly ISourceControlConnections _connections;
     private readonly ILogger<AzureDevOpsConnectionTester> _logger;
+    private SourceControlAccess _access = null!;
 
     public AzureDevOpsConnectionTester(
         HttpClient http,
-        IOptions<AzureDevOpsOptions> options,
+        ISourceControlConnections connections,
         ILogger<AzureDevOpsConnectionTester> logger)
     {
-        _http    = http;
-        _options = options.Value;
-        _logger  = logger;
-
-        if (_options.IsConfigured)
-            ConfigureAuth();
+        _http        = http;
+        _connections = connections;
+        _logger      = logger;
     }
 
     public async Task<AzureDevOpsConnectionTestResult> TestAsync(CancellationToken ct = default)
     {
-        if (!_options.IsConfigured)
+        var resolution = _connections.Resolve();
+        if (resolution.Access is not { } access)
         {
             return new AzureDevOpsConnectionTestResult
             {
                 OverallSuccess = false,
-                ErrorMessage   = "Azure DevOps is not configured (Enabled=false or PAT is missing).",
+                ErrorMessage   = resolution.Reason,
                 Checks =
                 [
-                    new() { Name = "Configuration", Success = false, Detail = "Enabled=false or PAT missing." },
+                    new() { Name = "Configuration", Success = false, Detail = resolution.Reason },
                 ],
             };
         }
+        _access = access;
 
         var checks = new List<AzureDevOpsCheckResult>();
 
@@ -93,15 +95,24 @@ public sealed class AzureDevOpsConnectionTester
 
     // ── Check implementations ───────────────────────────────────────────────
 
+    private HttpRequestMessage Get(string url)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = _access.Authorization();
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return request;
+    }
+
     private async Task<(bool Ok, List<string> ProjectNames, string Detail)> CheckOrgAsync(CancellationToken ct)
     {
-        var url = $"{_options.OrganizationUrl.TrimEnd('/')}/_apis/projects?api-version=7.1&$top=100";
+        var url = $"{_access.OrganizationUrl}/_apis/projects?api-version=7.1&$top=100";
         try
         {
-            using var response = await _http.GetAsync(url, ct);
+            using var request  = Get(url);
+            using var response = await _http.SendAsync(request, ct);
 
-            if (response.StatusCode == HttpStatusCode.Unauthorized ||
-                response.StatusCode == HttpStatusCode.Forbidden)
+            // Azure DevOps answers an invalid PAT with 203 and a sign-in page.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NonAuthoritativeInformation)
             {
                 _logger.LogWarning("ADO test-connection: auth failed ({StatusCode})", (int)response.StatusCode);
                 return (false, [], $"Authentication failed (HTTP {(int)response.StatusCode}). Check that the PAT is valid and has Read access.");
@@ -131,40 +142,42 @@ public sealed class AzureDevOpsConnectionTester
         catch (HttpRequestException ex)
         {
             _logger.LogWarning("ADO test-connection: org unreachable — {Message}", ex.Message);
-            return (false, [], "Organization URL is not reachable. Check the URL and network access.");
+            return (false, [], "The organization is not reachable. Check the network access.");
         }
         catch (TaskCanceledException)
         {
-            return (false, [], "Request timed out reaching the organization URL.");
+            return (false, [], "Request timed out reaching the organization.");
+        }
+        catch (JsonException)
+        {
+            return (false, [], "The organization answered with something that is not Azure DevOps project data.");
         }
     }
 
     private (bool Ok, string Detail) CheckProject(List<string> visibleProjects)
     {
-        if (string.IsNullOrWhiteSpace(_options.Project))
-            return (false, "Project name is not configured.");
-
         var found = visibleProjects.Any(p =>
-            string.Equals(p, _options.Project, StringComparison.OrdinalIgnoreCase));
+            string.Equals(p, _access.Project, StringComparison.OrdinalIgnoreCase));
 
         return found
-            ? (true, $"Project '{_options.Project}' found.")
-            : (false, $"Project '{_options.Project}' not found in the organization. Check the project name and PAT permissions.");
+            ? (true, $"Project '{_access.Project}' found.")
+            : (false, $"Project '{_access.Project}' not found in the organization. Check the project name and PAT permissions.");
     }
 
     private async Task<(bool Ok, string Detail)> CheckRepositoryAsync(CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_options.RepositoryId))
-            return (false, "Repository ID/name is not configured.");
+        if (_access.Repository is not { } repository)
+            return (false, "No default repository is set (System Settings › Azure DevOps › Connection › Work items and code).");
 
-        var url = $"{_options.OrganizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(_options.Project)}" +
-                  $"/_apis/git/repositories/{Uri.EscapeDataString(_options.RepositoryId)}?api-version=7.1";
+        var url = $"{_access.OrganizationUrl}/{Uri.EscapeDataString(_access.Project)}" +
+                  $"/_apis/git/repositories/{Uri.EscapeDataString(repository)}?api-version=7.1";
         try
         {
-            using var response = await _http.GetAsync(url, ct);
+            using var request  = Get(url);
+            using var response = await _http.SendAsync(request, ct);
 
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return (false, $"Repository '{_options.RepositoryId}' not found in project '{_options.Project}'.");
+                return (false, $"Repository '{repository}' not found in project '{_access.Project}'.");
 
             if (!response.IsSuccessStatusCode)
             {
@@ -176,19 +189,16 @@ public sealed class AzureDevOpsConnectionTester
             using var doc = JsonDocument.Parse(json);
             var name     = doc.RootElement.TryGetProperty("name", out var n) ? n.GetString() : null;
 
-            return (true, $"Repository '{name ?? _options.RepositoryId}' found.");
+            return (true, $"Repository '{name ?? repository}' found.");
         }
         catch (HttpRequestException ex)
         {
             _logger.LogWarning("ADO test-connection: repo check failed — {Message}", ex.Message);
             return (false, "Repository request failed. Check network access.");
         }
-    }
-
-    private void ConfigureAuth()
-    {
-        var encoded = Convert.ToBase64String(Encoding.ASCII.GetBytes($":{_options.Pat}"));
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", encoded);
-        _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        catch (JsonException)
+        {
+            return (false, "The repository answer could not be read.");
+        }
     }
 }
