@@ -192,8 +192,8 @@ public sealed class DeliveryReportingPageTests : BunitContext
 
         row.QuerySelector("[data-testid=dlr-feature-open]")!.Click();
         page.Find("[data-testid=dlr-breadcrumb]").TextContent.Should().Contain("Child search");
-        page.FindAll("[data-testid=dlr-feature-tab]").Select(t => t.GetAttribute("data-tab")).Should().Equal("overview", "stories", "criteria", "tasks", "changes", "evidence");
-        page.FindAll("[data-testid=dlr-feature-tab]").Single(t => t.GetAttribute("data-tab") == "evidence").Click();
+        page.FindAll("[data-testid=dlr-feature-tabs] [role=tab]").Select(t => t.GetAttribute("data-key")).Should().Equal("overview", "stories", "criteria", "tasks", "changes", "evidence");
+        page.Find("[data-testid=dlr-feature-tab-evidence]").Click();
         page.Find("[data-testid=dlr-story-evidence]").TextContent.Should().Contain("Frontend/specs/001-child-search/tasks.md").And.Contain("T004 Implement search");
         page.Find("[data-testid=dlr-feature-back]").Click();
 

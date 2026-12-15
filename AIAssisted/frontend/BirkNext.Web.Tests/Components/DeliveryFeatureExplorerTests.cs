@@ -89,7 +89,7 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
         cut.Find("[data-testid=dfx-detail-pane]").Should().NotBeNull();
     }
 
-    private static void Tab(IRenderedComponent<DeliveryFeatureExplorer> cut, string tab) => cut.FindAll("[data-testid=dlr-feature-tab]").Single(t => t.GetAttribute("data-tab") == tab).Click();
+    private static void Tab(IRenderedComponent<DeliveryFeatureExplorer> cut, string tab) => cut.Find($"[data-testid=dlr-feature-tab-{tab}]").Click();
 
     [Fact]
     public void Changed_features_come_first_grouped_by_module_with_scope_changes_apart()
@@ -118,7 +118,7 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
     {
         var cut = Render();
         cut.Find("[data-testid=dlr-story-row][data-feature='skoleservice::001-skoleservice'] [data-testid=dlr-feature-open]").Click();
-        cut.FindAll("[data-testid=dlr-feature-tab]").Select(t => t.GetAttribute("data-tab")).Should().Equal("overview", "phases", "stories", "criteria", "tasks", "changes", "evidence");
+        cut.FindAll("[data-testid=dlr-feature-tabs] [role=tab]").Select(t => t.GetAttribute("data-key")).Should().Equal("overview", "phases", "stories", "criteria", "tasks", "changes", "evidence");
         cut.Find("[data-testid=dlr-feature-summary]").TextContent.Should().Contain("User stories").And.Contain("Phases");
         Tab(cut, "phases");
         cut.FindAll("[data-testid=dlr-phase]").Select(p => p.GetAttribute("data-phase")).Should().Equal("phase-1", "phase-2");
@@ -131,7 +131,7 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
 
         var removed = Render();
         removed.Find("[data-testid=dlr-story-row][data-change=Removed] [data-testid=dlr-feature-open]").Click();
-        removed.FindAll("[data-testid=dlr-feature-tab]").Select(t => t.GetAttribute("data-tab")).Should().NotContain("phases", "no phase UI without explicit phases");
+        removed.FindAll("[data-testid=dlr-feature-tabs] [role=tab]").Select(t => t.GetAttribute("data-key")).Should().NotContain("phases", "no phase UI without explicit phases");
         removed.Find("[data-testid=dlr-removed-note]").TextContent.Should().Contain("last known in the baseline");
     }
 
@@ -144,7 +144,7 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
         cut.FindAll("[data-testid=dlr-criteria-group]").Select(g => g.GetAttribute("data-story")).Should().Equal("US1", "US2", "US3", "feature");
         var us1 = cut.FindAll("[data-testid=dlr-criteria-group][data-story=US1] [data-testid=dlr-criterion]");
         us1[0].TextContent.Should().Contain("Changed").And.Contain("View baseline difference").And.Contain("Child is saved");
-        us1[1].QuerySelector(".dfx-badge").Should().BeNull("unchanged criteria carry no badge");
+        us1[1].QuerySelector(".ui-tag").Should().BeNull("unchanged criteria carry no badge");
         cut.FindAll("[data-testid=dlr-criterion-baseline]").Should().ContainSingle("the baseline is shown only for changed criteria");
         cut.Find("[data-testid=dlr-criteria-group][data-story=US3]").TextContent.Should().Contain("Added this period");
     }
@@ -172,6 +172,6 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
         var cut = Render(report);
         cut.Find("[data-testid=dlr-feature-open]").Click();
         cut.Find("[data-testid=dlr-hierarchy-not-captured]").TextContent.Should().Contain("not captured");
-        cut.FindAll("[data-testid=dlr-feature-tab]").Select(t => t.GetAttribute("data-tab")).Should().NotContain("phases");
+        cut.FindAll("[data-testid=dlr-feature-tabs] [role=tab]").Select(t => t.GetAttribute("data-key")).Should().NotContain("phases");
     }
 }

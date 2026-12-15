@@ -10,69 +10,68 @@
    marks a task done. *@
 @if (Api is not null && Artifacts is not null)
 {
-<section class="ig" aria-labelledby="ig-h" data-testid="ig-panel">
-    <div class="ig-head">
-        <h2 id="ig-h">@(ReadinessOnly ? "Feature delivery readiness (source evidence)" : "Implementation gaps")</h2>
+@* 2026-12-15 (explorer migration): embedded in Implementation Review (and, ReadinessOnly, in Quality Review) through the kit ExplorerPage: the
+   evaluation is the source badge, «no evaluation» / «could not be read» are its one import state, the filters its toolbar. ReadinessOnly keeps
+   today's compact output: no purpose line, no ⋯ menu, no findings. The root keeps id ig-h (Quality Review links to #ig-h). The ig-host
+   wrapper only contains the explorer's width (host pages give tables a large min-width). *@
+<div class="ig-host">
+<ExplorerPage Embedded="true" Title="@(ReadinessOnly ? "Feature delivery readiness (source evidence)" : "Implementation gaps")"
+              Purpose="@(ReadinessOnly ? null : "What the documents plan against what the imported source and test runs show.")"
+              GuideHref="@(ReadinessOnly ? null : "/user-guide#traceability")"
+              SourceName="@(_evaluation?.ArchiveName)" ImportedAt="@(_evaluation?.EvaluatedAt)" SourceTip="@(_evaluation?.ArchiveSha256 is { Length: > 0 } tipSha ? $"SHA-256 {tipSha}" : null)"
+              Loading="_loading" ImportState="@ImportState" ShowReimport="@(!ReadinessOnly)" EmptyIcon="IconName.Tasklist"
+              EmptyTitle="No implementation-gap evaluation yet" EmptyMessage="One is made when a project archive with a task list is imported." EmptyReason="NoEvaluation"
+              StateReason="@_error" StateTestId="ig-error" TestIdPrefix="igx" Class="ig" id="ig-h" data-testid="ig-panel">
+    <LoadingContent><Spinner Label="Loading implementation evidence …" data-testid="ig-loading" /></LoadingContent>
+    <EmptyContent>
+        <span data-testid="ig-none">Made when a project archive with a <code>tasks.md</code> is imported (Prosjektkilder).@if (_summaries.Count > 0) { <span> Other evaluations exist; choose one above.</span> }</span>
+    </EmptyContent>
+    <Scope>
+        @if (_summaries.Count > 1 && !ReadinessOnly)
+        {
+            <Select Label="Evaluation" TestId="ig-evaluation" Class="ig-picker" Value="@(_evaluation?.Id.ToString())" OnChange="PickAsync"
+                    Items="@(_summaries.Select(s => new Select.Item(s.Id.ToString(), $"{s.EvaluatedAt:yyyy-MM-dd HH:mm} · {s.ArchiveName ?? s.ScopeKey} · {s.Findings} findings")).ToList())" />
+        }
+    </Scope>
+    <SourceLine>
         @if (_evaluation is { } head)
         {
-            <p class="ig-context" data-testid="ig-context">
+            <span class="ig-context" data-testid="ig-context">
                 <span>@(head.ArchiveName ?? "No source archive")</span>
                 @if (head.ArchiveSha256 is { Length: >= 12 } sha) { <span title="@sha">SHA-256 @sha[..12]…</span> }
                 <span>@(head.SnapshotId is { } sid ? $"snapshot {sid.ToString()[..8]}" : "no source snapshot")</span>
                 <span>evaluated @head.EvaluatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</span>
                 <span>@head.TaskCount tasks (@head.CompletedTaskCount checked)</span>
                 <span data-testid="ig-executions">@(head.ExecutionSources.Count == 0 ? "no recorded test executions" : "executions: " + string.Join(", ", head.ExecutionSources))</span>
-            </p>
+            </span>
         }
-    </div>
-
-    @if (_error is { } error) { <p class="sd-reason" role="alert" data-testid="ig-error">@error</p> }
-    @if (_loading) { <p class="ig-note" data-testid="ig-loading">Loading implementation evidence…</p> }
-    else if (_evaluation is null)
-    {
-        <p class="ig-note" data-testid="ig-none">No implementation-gap evaluation exists for this project yet. One is made when a project archive with a <code>tasks.md</code> is imported
-            (Prosjektkilder). @if (_summaries.Count > 0) { <span>Other evaluations exist; choose one below.</span> }</p>
-    }
-
-    @if (_summaries.Count > 1 && !ReadinessOnly)
-    {
-        <label class="ig-picker">Evaluation
-            <select @onchange="PickAsync" data-testid="ig-evaluation">
-                @foreach (var s in _summaries) { <option value="@s.Id" selected="@(_evaluation?.Id == s.Id)">@s.EvaluatedAt.ToString("yyyy-MM-dd HH:mm") · @(s.ArchiveName ?? s.ScopeKey) · @s.Findings findings</option> }
-            </select>
-        </label>
-    }
-
-    @if (_evaluation is { } e)
-    {
+    </SourceLine>
+    <Notices>
+        @if (_error is { } error && _evaluation is not null) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ig-error">@error</Alert> }
+    </Notices>
+    <Toolbar>
+        @if (_evaluation is { } e)
+        {
         <div class="ig-filters" role="group" aria-label="Filters">
             <label>Module
                 <BirkNext.Web.Components.ModuleCombobox TestId="ig-filter-module" FollowWorkspace="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(Modules(e)))" Value="@_module" ValueChanged="@(v => { _module = v; ResetPaging(); })" />
             </label>
-            <label>Feature
-                <select @bind="_feature" @bind:after="ResetPaging" data-testid="ig-filter-feature">
-                    <option value="">All features</option>
-                    @foreach (var f in FeaturesIn(e)) { <option value="@f.FeatureId">@f.Name</option> }
-                </select>
-            </label>
+            <Select Label="Feature" TestId="ig-filter-feature" EmptyText="All features" Items="@(FeaturesIn(e).Select(f => new Select.Item(f.FeatureId, f.Name)).ToList())"
+                    @bind-Value="_feature" @bind-Value:after="ResetPaging" />
             @if (!ReadinessOnly)
             {
-                <label>Severity
-                    <select @bind="_severity" @bind:after="ResetPaging" data-testid="ig-filter-severity">
-                        <option value="">Any severity</option>
-                        @foreach (var s in Enum.GetValues<GapFindingSeverity>()) { <option value="@s">@s</option> }
-                    </select>
-                </label>
-                <label>Finding type
-                    <select @bind="_type" @bind:after="ResetPaging" data-testid="ig-filter-type">
-                        <option value="">Any type</option>
-                        @foreach (var t in e.Findings.Select(f => f.Type).Distinct().Order()) { <option value="@t">@TypeLabel(t)</option> }
-                    </select>
-                </label>
-                <label class="ig-check"><input type="checkbox" @bind="_reviewOnly" @bind:after="ResetPaging" data-testid="ig-filter-review" /> Needs human review</label>
+                <Select Label="Severity" TestId="ig-filter-severity" EmptyText="Any severity" Items="@(Enum.GetValues<GapFindingSeverity>().Select(s => new Select.Item(s.ToString(), s.ToString())).ToList())"
+                        @bind-Value="_severity" @bind-Value:after="ResetPaging" />
+                <Select Label="Finding type" TestId="ig-filter-type" EmptyText="Any type" Items="@(e.Findings.Select(f => f.Type).Distinct().Order().Select(t => new Select.Item(t.ToString(), TypeLabel(t))).ToList())"
+                        @bind-Value="_type" @bind-Value:after="ResetPaging" />
+                <Checkbox Label="Needs human review" TestId="ig-filter-review" @bind-Checked="_reviewOnly" @bind-Checked:after="ResetPaging" />
             }
         </div>
-
+        }
+    </Toolbar>
+    <ChildContent>
+    @if (_evaluation is { } e)
+    {
         <h3 class="ig-sub">Feature readiness</h3>
         <p class="ig-note">Derived from source evidence: an unresolved mandatory gate blocks; a checked task is not code; a declared package is not behaviour; a test definition is not an execution.</p>
         @if (_sharedNote is not null) { <p class="ig-note" data-testid="ig-shared-note">@_sharedNote</p> }
@@ -82,17 +81,15 @@
         }
         var overview = OverviewRows(e);
         <div class="ig-overview-bar" role="group" aria-label="Feature filters">
-            <label><span class="visually-hidden">Search features</span><input type="search" placeholder="Search features" value="@_featureSearch" @oninput="e2 => _featureSearch = e2.Value?.ToString() ?? string.Empty" data-testid="ig-feature-search" /></label>
-            <label><span class="visually-hidden">Status</span><select data-testid="ig-filter-readiness" @onchange="e2 => _readinessFilter = e2.Value?.ToString() ?? string.Empty">
-                <option value="">Any status</option>
-                @foreach (var r in e.Features.Select(f => f.Readiness).Distinct().Order()) { <option value="@r" selected="@(_readinessFilter == r.ToString())">@ReadinessLabel(r)</option> }
-            </select></label>
-            <label class="ig-check"><input type="checkbox" checked="@_missingTests" @onchange="e2 => _missingTests = e2.Value is true" data-testid="ig-filter-missing-tests" /> No executed test</label>
-            <label class="ig-check"><input type="checkbox" checked="@_missingRuntime" @onchange="e2 => _missingRuntime = e2.Value is true" data-testid="ig-filter-missing-runtime" /> No runtime evidence</label>
+            <SearchInput Label="Search features" Placeholder="Search features" Value="@_featureSearch" ValueChanged="v => _featureSearch = v" data-testid="ig-feature-search" />
+            <Select AriaLabel="Status" TestId="ig-filter-readiness" EmptyText="Any status" Value="@_readinessFilter" ValueChanged="v => _readinessFilter = v"
+                    Items="@(e.Features.Select(f => f.Readiness).Distinct().Order().Select(r => new Select.Item(r.ToString(), ReadinessLabel(r))).ToList())" />
+            <Checkbox Label="No executed test" TestId="ig-filter-missing-tests" @bind-Checked="_missingTests" />
+            <Checkbox Label="No runtime evidence" TestId="ig-filter-missing-runtime" @bind-Checked="_missingRuntime" />
             <span class="ig-context" data-testid="ig-overview-count">@overview.Count of @FeaturesIn(e).Count features</span>
         </div>
         <div class="ig-scroll" tabindex="0" role="region" aria-label="Feature overview">
-            <table class="ig-table ig-overview" data-testid="ig-overview">
+            <Table Caption="Feature overview" Compact="true" Class="ig-table ig-overview" data-testid="ig-overview">
                 <thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Implementation evidence</th><th scope="col">Blocking gates</th><th scope="col">Requirements (canonical)</th><th scope="col">Test evidence</th><th scope="col">Runtime</th></tr></thead>
                 <tbody>
                     @foreach (var f in overview)
@@ -101,8 +98,8 @@
                         var open = _openFeature == f.FeatureId;
                         var blocking = f.GateIds.Select(g => e.Gates.First(x => x.GateId == g)).Where(g => g.Status != GapGateStatus.Approved).ToList();
                         <tr data-testid="ig-overview-row" data-feature="@f.FeatureId" data-readiness="@f.Readiness" class="@(open ? "is-open" : "")">
-                            <th scope="row"><button type="button" class="ig-link" aria-expanded="@(open ? "true" : "false")" data-testid="ig-overview-open" @onclick="() => _openFeature = open ? null : feature.FeatureId">@f.Name</button></th>
-                            <td><span class="ig-pill ig-r-@f.Readiness">@ReadinessLabel(f.Readiness)</span></td>
+                            <th scope="row"><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(open ? "true" : "false")" data-testid="ig-overview-open" OnClick="() => _openFeature = open ? null : feature.FeatureId">@f.Name</Button></th>
+                            <td><Tag Color="@ReadinessColor(f.Readiness)" Text="@ReadinessLabel(f.Readiness)" /></td>
                             <td>@Dim(f, "Source implementation coverage")</td>
                             <td data-testid="ig-overview-gates">@(blocking.Count == 0 ? (f.GateIds.Count == 0 ? "None" : "All approved") : string.Join(", ", blocking.Select(g => $"{g.GateId} ({g.Status})")))</td>
                             <td data-testid="ig-overview-canonical">@CanonicalText(f)</td>
@@ -112,7 +109,7 @@
                     }
                     @if (overview.Count == 0) { <tr><td colspan="7" class="ig-context" data-testid="ig-overview-none">No feature matches these filters.</td></tr> }
                 </tbody>
-            </table>
+            </Table>
         </div>
         <ul class="ig-features" data-testid="ig-features">
             @foreach (var f in FeaturesIn(e).Where(f => _openFeature is null ? _feature.Length > 0 && f.FeatureId == _feature : f.FeatureId == _openFeature))
@@ -120,14 +117,14 @@
                 var tasks = e.Tasks.Where(t => t.Source.Path == f.DocumentPath && f.TaskIds.Contains(t.TaskId)).ToList();
                 <li class="ig-feature" data-testid="ig-feature" data-readiness="@f.Readiness" id="@($"ig-feature-{Slug(f.FeatureId)}")">
                     <div class="ig-feature-head">
-                        <span class="ig-pill ig-r-@f.Readiness" data-testid="ig-readiness">@ReadinessLabel(f.Readiness)</span>
+                        <Tag Color="@ReadinessColor(f.Readiness)" Text="@ReadinessLabel(f.Readiness)" data-testid="ig-readiness" />
                         <strong data-testid="ig-feature-name">@f.Name</strong>
                     </div>
                     <dl class="ig-facts">
                         <div><dt>Basis</dt><dd>@f.Basis</dd></div>
                         <div><dt>Contract</dt><dd data-testid="ig-contract">@(f.Contracts.Count == 0 ? "none named" : string.Join(", ", f.Contracts.Select(c => c.Path)))</dd></div>
                         <div><dt>Tasks</dt><dd data-testid="ig-tasks">@Compact(f.TaskIds)</dd></div>
-                        <div><dt>Architecture gate</dt><dd data-testid="ig-gates">@if (f.GateIds.Count == 0) { <span>none</span> } else { @foreach (var g in f.GateIds) { var gate = e.Gates.First(x => x.GateId == g); <a class="ig-chip ig-g-@gate.Status" href="@($"{Here}#ig-gate-{Slug(g)}")">@g · @gate.Status</a> } }</dd></div>
+                        <div><dt>Architecture gate</dt><dd data-testid="ig-gates">@if (f.GateIds.Count == 0) { <span>none</span> } else { @foreach (var g in f.GateIds) { var gate = e.Gates.First(x => x.GateId == g); <a class="ig-gate-ref" href="@($"{Here}#ig-gate-{Slug(g)}")"><Tag Color="@GateColor(gate.Status)" Wrap="true" Text="@($"{g} · {gate.Status}")" /></a> } }</dd></div>
                         <div><dt>Dependency evidence</dt><dd>@f.DependencyEvidence</dd></div>
                         <div><dt>Source implementation</dt><dd data-testid="ig-source">@f.SourceImplementation</dd></div>
                         <div><dt>Tests</dt><dd data-testid="ig-tests">@f.Tests</dd></div>
@@ -136,10 +133,9 @@
                     </dl>
                     <p class="ig-why" data-testid="ig-why">@f.Explanation</p>
                     @SharedEvidence(f, tasks.Select(t => t.TaskId).ToList())
-                    <details class="ig-more">
-                        <summary>Tasks — task state, implementation and verification</summary>
+                    <Details Summary="Tasks — task state, implementation and verification" Class="ig-more">
                         <div class="ig-scroll" tabindex="0" role="region" aria-label="@($"Tasks of {f.Name}")">
-                            <table class="ig-table" data-testid="ig-task-table">
+                            <Table Caption="@($"Tasks of {f.Name}")" Compact="true" Class="ig-table" data-testid="ig-task-table">
                                 <thead><tr><th scope="col">Task</th><th scope="col">Task state</th><th scope="col">Implementation evidence</th><th scope="col">Verification evidence</th><th scope="col">Expected artifacts</th></tr></thead>
                                 <tbody>
                                     @foreach (var t in tasks)
@@ -149,17 +145,16 @@
                                             <td>@TaskStateLabel(t.TaskState)@(t.NotApplicableReason is { } na ? " · not applicable" : "")</td>
                                             <td data-testid="ig-task-impl">@ImplLabel(t.Implementation)@(t.ScopeAbsentFromArchive ? " — not evidenced in supplied archive" : "")</td>
                                             <td data-testid="ig-task-verification">@VerificationLabel(t.Verification)</td>
-                                            <td>@foreach (var a in t.Artifacts) { <span class="ig-artifact ig-rel-@a.Relationship" title="@a.Detail">@a.Kind @Short(a.Expected) · @a.Relationship</span> }</td>
+                                            <td>@foreach (var a in t.Artifacts) { <Tag Variant="TagVariant.Outline" Color="@RelationshipColor(a.Relationship)" Wrap="true" Title="@a.Detail" Text="@($"{a.Kind} {Short(a.Expected)} · {a.Relationship}")" Class="ig-artifact" /> }</td>
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
-                    </details>
-                    <details class="ig-more">
-                        <summary>Evidence dimensions</summary>
+                    </Details>
+                    <Details Summary="Evidence dimensions" Class="ig-more">
                         <div class="ig-scroll" tabindex="0" role="region" aria-label="@($"Evidence dimensions of {f.Name}")">
-                        <table class="ig-table" data-testid="ig-dimensions">
+                        <Table Caption="@($"Evidence dimensions of {f.Name}")" Compact="true" Class="ig-table" data-testid="ig-dimensions">
                             <thead><tr><th scope="col">Dimension</th><th scope="col">Evidence</th><th scope="col">Basis</th></tr></thead>
                             <tbody>
                                 @foreach (var d in f.Dimensions)
@@ -167,9 +162,9 @@
                                     <tr><th scope="row">@d.Name</th><td>@(d.Denominator is { } den ? $"{d.Numerator} of {den}" : "Not assessed")@(d.Excluded > 0 ? $" ({d.Excluded} excluded)" : "")</td><td>@d.Basis</td></tr>
                                 }
                             </tbody>
-                        </table>
+                        </Table>
                         </div>
-                    </details>
+                    </Details>
                 </li>
             }
         </ul>
@@ -183,7 +178,7 @@
             <ul class="ig-gates" aria-labelledby="ig-gates-h" data-testid="ig-gate-list">
                 @foreach (var g in e.Gates.Where(g => _module.Length == 0 || g.Evidence.Any(r => Module(r.Path) == _module)))
                 {
-                    <li id="@($"ig-gate-{Slug(g.GateId)}")" data-testid="ig-gate" data-status="@g.Status"><span class="ig-chip ig-g-@g.Status">@g.Status</span> <strong>@g.Label</strong>
+                    <li id="@($"ig-gate-{Slug(g.GateId)}")" data-testid="ig-gate" data-status="@g.Status"><span><Tag Color="@GateColor(g.Status)" Text="@g.Status.ToString()" /> <strong>@g.Label</strong></span>
                         @if (g.BlockedTaskIds.Count > 0) { <span> · blocks @Compact(g.BlockedTaskIds)</span> }
                         <span class="ig-context">@g.Reason</span></li>
                 }
@@ -196,14 +191,13 @@
                     var taskDoc = f.Sources.FirstOrDefault(s => s.Path.EndsWith("tasks.md", StringComparison.OrdinalIgnoreCase))?.Path;
                     <li class="ig-finding" data-testid="ig-finding" data-type="@f.Type" data-id="@f.Id" data-review="@f.ReviewStatus">
                         <div class="ig-feature-head">
-                            <span class="ig-pill ig-s-@f.Severity">@f.Severity</span>
+                            <Tag Color="@SeverityColor(f.Severity)" Text="@f.Severity.ToString()" />
                             <strong data-testid="ig-finding-title">@f.Title</strong>
                         </div>
                         <p class="ig-context">@TypeLabel(f.Type) · rule @f.Rule.Id · confidence @f.Confidence@(f.NeedsHumanReview ? " · needs human review" : "") · <span data-testid="ig-finding-review">@ReviewLabel(f)</span></p>
                         <p class="ig-why"><strong>Expected:</strong> @f.Expected</p>
                         @if (f.MissingEvidence.Count > 0) { <ul class="ig-missing" data-testid="ig-missing">@foreach (var m in f.MissingEvidence.Take(6)) { <li>@m</li> }</ul> }
-                        <details class="ig-more">
-                            <summary>Evidence and guidance</summary>
+                        <Details Summary="Evidence and guidance" Class="ig-more">
                             <dl class="ig-facts">
                                 <div><dt>Actual evidence</dt><dd>@(f.ActualEvidence.Count == 0 ? "none found" : string.Join("; ", f.ActualEvidence.Take(8).Select(Ref)))</dd></div>
                                 <div><dt>Sources</dt><dd data-testid="ig-sources">@string.Join("; ", f.Sources.Take(8).Select(Ref))</dd></div>
@@ -211,29 +205,21 @@
                                 <div><dt>Resolution</dt><dd>@f.Guidance</dd></div>
                                 <div><dt>Snapshot</dt><dd>@(f.SnapshotId?.ToString() ?? "none") · evaluated @f.EvaluatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'") · @f.Id</dd></div>
                             </dl>
-                        </details>
+                        </Details>
                         <div class="ig-actions">
                             @if (f.TaskId is { } tid) { <a href="@TaskLink(tid, taskDoc)" data-testid="ig-open-task">Open task</a> }
                             @if (taskDoc is not null) { <a href="@($"/specification-explorer?document={Uri.EscapeDataString(SpecPath(taskDoc))}")" data-testid="ig-open-spec">Open specification</a> }
                             @if (f.SnapshotId is { } snap) { <a href="@($"/source-analysis?snapshot={snap:D}")" data-testid="ig-open-source">View source inventory</a> }
                             @if (f.GateId is { } gid) { <a href="@($"{Here}#ig-gate-{Slug(gid)}")" data-testid="ig-open-gate">View dependency</a> }
                             else if (f.FeatureId is { } fid && e.Features.FirstOrDefault(x => x.FeatureId == fid) is { GateIds.Count: > 0 } ff) { <a href="@($"{Here}#ig-gate-{Slug(ff.GateIds[0])}")" data-testid="ig-open-gate">View dependency</a> }
-                            <button type="button" class="sd-link" @onclick="() => _reviewing = _reviewing == f.Id ? null : f.Id" aria-expanded="@(_reviewing == f.Id ? "true" : "false")" data-testid="ig-review">Review finding</button>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _reviewing = _reviewing == f.Id ? null : f.Id" aria-expanded="@(_reviewing == f.Id ? "true" : "false")" data-testid="ig-review">Review finding</Button>
                         </div>
                         @if (_reviewing == f.Id)
                         {
                             <div class="ig-review-form" data-testid="ig-review-form">
-                                <label>Decision
-                                    <select @bind="_decision" data-testid="ig-review-decision">
-                                        <option value="IssueFound">Confirmed gap (issue found)</option>
-                                        <option value="Acceptable">Not a gap (acceptable)</option>
-                                        <option value="NeedsEvidence">Needs more evidence</option>
-                                        <option value="NotApplicable">Not applicable / out of scope</option>
-                                        <option value="RiskAccepted">Known gap, risk accepted</option>
-                                    </select>
-                                </label>
-                                <label>Note<input @bind="_note" maxlength="2000" data-testid="ig-review-note" /></label>
-                                <button type="button" class="btn-primary" disabled="@_busy" @onclick="() => ReviewAsync(f.Id)" data-testid="ig-review-save">Save review</button>
+                                <Select Label="Decision" TestId="ig-review-decision" Items="@ReviewDecisions" @bind-Value="_decision" />
+                                <label>Note<TextInput @bind-Value="_note" maxlength="2000" TestId="ig-review-note" /></label>
+                                <Button Variant="ButtonVariant.Primary" Busy="@_busy" OnClick="() => ReviewAsync(f.Id)" data-testid="ig-review-save">Save review</Button>
                             </div>
                         }
                     </li>
@@ -241,14 +227,16 @@
             </ul>
             <ShowMore Shown="@Math.Min(_findingLimit, Findings(e).Count)" Total="@Findings(e).Count" Step="25" OnMore="() => _findingLimit += 25" TestId="ig-findings-more" />
             <div class="ig-actions">
-                <button type="button" class="btn-secondary" disabled="@_busy" @onclick="ReevaluateAsync" data-testid="ig-reevaluate">
+                <Button Variant="ButtonVariant.Secondary" Busy="@_busy" OnClick="ReevaluateAsync" data-testid="ig-reevaluate">
                     Re-evaluate with recorded test executions (@ExecutionCount)
-                </button>
+                </Button>
             </div>
-            @if (e.Limitations.Count > 0) { <details class="ig-more"><summary>Limitations (@e.Limitations.Count)</summary><ul>@foreach (var l in e.Limitations) { <li>@l</li> }</ul></details> }
+            @if (e.Limitations.Count > 0) { <Details Summary="@($"Limitations ({e.Limitations.Count})")" Class="ig-more"><ul>@foreach (var l in e.Limitations) { <li>@l</li> }</ul></Details> }
         }
     }
-</section>
+    </ChildContent>
+</ExplorerPage>
+</div>
 }
 
 @code {
@@ -331,6 +319,40 @@
     }
 
     private void ResetPaging() { _featureLimit = 12; _findingLimit = 25; }
+
+    /// <summary>The one import state of the explorer: an evaluation is the import; none yet, or one that could not be read.</summary>
+    private ExplorerImportState ImportState => _evaluation is not null ? ExplorerImportState.Imported
+        : _error is not null ? ExplorerImportState.Failed : ExplorerImportState.NothingImported;
+
+    private static readonly IReadOnlyList<Select.Item> ReviewDecisions =
+    [
+        new("IssueFound", "Confirmed gap (issue found)"), new("Acceptable", "Not a gap (acceptable)"), new("NeedsEvidence", "Needs more evidence"),
+        new("NotApplicable", "Not applicable / out of scope"), new("RiskAccepted", "Known gap, risk accepted"),
+    ];
+
+    private static UiColor ReadinessColor(GapReadiness r) => r switch
+    {
+        GapReadiness.Blocked or GapReadiness.NotImplemented => UiColor.Danger,
+        GapReadiness.PartiallyImplemented or GapReadiness.ImplementedButNotVerified => UiColor.Warning,
+        GapReadiness.Verified => UiColor.Success, _ => UiColor.Neutral,
+    };
+
+    private static UiColor GateColor(GapGateStatus s) => s switch
+    {
+        GapGateStatus.Approved => UiColor.Success, GapGateStatus.Rejected => UiColor.Danger,
+        GapGateStatus.Pending or GapGateStatus.Unknown => UiColor.Warning, _ => UiColor.Neutral,
+    };
+
+    private static UiColor SeverityColor(GapFindingSeverity s) => s switch
+    {
+        GapFindingSeverity.High => UiColor.Danger, GapFindingSeverity.Medium => UiColor.Warning, _ => UiColor.Neutral,
+    };
+
+    private static UiColor RelationshipColor(GapRelationship r) => r switch
+    {
+        GapRelationship.Missing => UiColor.Danger, GapRelationship.Confirmed => UiColor.Success,
+        GapRelationship.Candidate or GapRelationship.Ambiguous => UiColor.Warning, _ => UiColor.Neutral,
+    };
 
     private static string Module(string path) => path.Contains('/') ? path[..path.IndexOf('/')] : path;
     private static IEnumerable<string> Modules(GapEvaluation e) =>
@@ -497,8 +519,7 @@
     {
         var reqs = CanonicalOf(f);
         var alignment = AlignmentFor(f);
-        <details class="ig-more" data-testid="ig-shared-evidence" open>
-            <summary>Shared evidence — canonical requirements and Task Alignment</summary>
+        <Details Summary="Shared evidence — canonical requirements and Task Alignment" Open="true" Class="ig-more" data-testid="ig-shared-evidence">
             <dl class="ig-facts">
                 <div><dt>Canonical requirements</dt><dd data-testid="ig-canonical">
                     @if (!_canonicalLoaded) { <span>Not assessed@(_sharedNote is { } note ? $" — {note}" : "")</span> }
@@ -508,7 +529,8 @@
                         @foreach (var (id, key) in reqs)
                         {
                             var established = key is not null ? _verifying.Where(l => l.RequirementKey == key).ToList() : [];
-                            <span class="ig-chip @(key is null ? "ig-g-Unknown" : "")" title="@(key ?? "Not found by module/feature/id in the latest canonical interpretation")" data-testid="ig-canonical-req" data-resolved="@(key is not null ? "true" : "false")">@id@(key is null ? " · identity not resolved" : established.Count > 0 ? $" · {established.Count} established scenario{(established.Count == 1 ? "" : "s")}" : " · no established scenario")</span>
+                            <Tag Color="@(key is null ? UiColor.Warning : UiColor.Neutral)" Wrap="true" Title="@(key ?? "Not found by module/feature/id in the latest canonical interpretation")" data-testid="ig-canonical-req" data-resolved="@(key is not null ? "true" : "false")"
+                                 Text="@(id + (key is null ? " · identity not resolved" : established.Count > 0 ? $" · {established.Count} established scenario{(established.Count == 1 ? "" : "s")}" : " · no established scenario"))" />
                         }
                     }</dd></div>
                 <div><dt>Task Alignment</dt><dd data-testid="ig-alignment" data-state="@alignment.State">
@@ -525,7 +547,7 @@
                     }</dd></div>
             </dl>
             <p class="ig-context">A requirement resolved in the canonical interpretation and a task linked to the specification are traceability, not implementation or verification evidence.</p>
-        </details>
+        </Details>
     };
 
     private static string AlignmentLabel(string status) => status switch

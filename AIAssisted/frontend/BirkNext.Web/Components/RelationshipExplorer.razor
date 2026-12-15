@@ -6,17 +6,17 @@
 @* Relationship explorer for large graphs (thousands of entities): a searchable, server-paged entity list (readable name, type, declared identity)
    beside the inspector of the selected entity. Nothing renders the whole graph; the list loads 25 at a time and the inspector one entity. Arrow keys
    move the selection; the full identity is in the inspector with Copy. *@
-<div class="rex" data-testid="@TestId">
-    <div class="rex-list" role="region" aria-label="Matching entities">
-        @if (_loads.IsLoading && _items.Count == 0)
-        {
-            <InlineLoading Text="Searching entities…" TestId="@($"{TestId}-loading")" />
-        }
-        else if (_error is { } error)
-        {
-            <LoadError Title="Entities could not be listed" Message="@error" OnRetry="() => LoadAsync(reset: true)" TestId="@($"{TestId}-error")" />
-        }
-        else if (_items.Count == 0)
+@* 2026-12-15 (explorer migration): embedded in Relationship Review (the host keeps its search and type filters) through the kit ExplorerPage:
+   the entity list is its navigation, the inspector its content; a failed search is its one import state. The host's test id stays on the root. *@
+<ExplorerPage Embedded="true" Title="Matching entities" Purpose="Select an entity to see its source evidence and relationships."
+              GuideHref="/user-guide#relationship-review" ShowReimport="false"
+              Loading="@(_loads.IsLoading && _items.Count == 0 && _error is null)" ImportState="@(_error is null ? ExplorerImportState.Imported : ExplorerImportState.Failed)"
+              StateTitle="Entities could not be listed" StateReason="@_error" FixText="Try again" OnFix="() => LoadAsync(reset: true)" StateTestId="@($"{TestId}-error")"
+              NavigationLabel="Matching entities" TestIdPrefix="@TestId" Class="rex" data-testid="@TestId">
+    <LoadingContent><InlineLoading Text="Searching entities…" TestId="@($"{TestId}-loading")" /></LoadingContent>
+    <Navigation>
+        <div class="rex-list">
+        @if (_items.Count == 0)
         {
             <p class="rex-muted" data-testid="@($"{TestId}-empty")">No entity matches@(string.IsNullOrWhiteSpace(Search) ? "" : $" “{Search}”"). Search by name or identity, or choose another type.</p>
         }
@@ -37,22 +37,24 @@
             </ul>
             @if (_items.Count < _total)
             {
-                <button type="button" class="btn btn-secondary btn-sm" disabled="@_loads.IsLoading" aria-busy="@(_loads.IsLoading ? "true" : "false")" data-testid="@($"{TestId}-more")" @onclick="() => LoadAsync(reset: false)">
-                    @if (_loads.IsLoading) { <span class="loading-spinner" aria-hidden="true"></span> }Load @Math.Min(PageSize, _total - _items.Count) more</button>
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Busy="@_loads.IsLoading" data-testid="@($"{TestId}-more")" OnClick="() => LoadAsync(reset: false)">Load @Math.Min(PageSize, _total - _items.Count) more</Button>
             }
         }
-    </div>
-    <div class="rex-inspector" aria-live="polite">
-        @if (_selected is { } id)
-        {
-            <RelationshipEntityInspector Scope="@Scope" EntityId="id" TestId="@($"{TestId}-inspector")" />
-        }
-        else if (_items.Count > 0)
-        {
-            <p class="rex-muted" data-testid="@($"{TestId}-inspector-empty")">Select an entity to see its source evidence and relationships.</p>
-        }
-    </div>
-</div>
+        </div>
+    </Navigation>
+    <ChildContent>
+        <div class="rex-inspector" aria-live="polite">
+            @if (_selected is { } id)
+            {
+                <RelationshipEntityInspector Scope="@Scope" EntityId="id" TestId="@($"{TestId}-inspector")" />
+            }
+            else if (_items.Count > 0)
+            {
+                <p class="rex-muted" data-testid="@($"{TestId}-inspector-empty")">Select an entity to see its source evidence and relationships.</p>
+            }
+        </div>
+    </ChildContent>
+</ExplorerPage>
 
 @code {
     [Parameter, EditorRequired] public string Scope { get; set; } = "";

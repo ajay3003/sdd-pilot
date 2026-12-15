@@ -47,7 +47,7 @@ public sealed class DeliveryManagementDrillDownTests : BunitContext
     {
         var report = new WeeklyDeliveryReport { Version = 2, ProjectName = "M2LB", WeekLabel = "2026-W44", Stories = [row] };
         var cut = Render<DeliveryFeatureExplorer>(p => p.Add(x => x.Report, report).Add(x => x.OpenFeatureKey, row.FeatureKey));
-        cut.FindAll("[data-testid=dlr-feature-tab]").Single(t => t.GetAttribute("data-tab") == tab).Click();
+        cut.Find($"[data-testid=dlr-feature-tab-{tab}]").Click();
         return cut;
     }
 
