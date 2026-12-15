@@ -655,13 +655,13 @@
             <Step Title="Importer den nye versjonen av kilden" Where="Prosjektkilder eller Source Analysis" WhereHref="/source-analysis" Result="Kilden er analysert; Messaging Review leser meldingsfaktaene fra den.">
                 Endringen gjelder en håndterer, meldingsoppsettet, WolverineFx eller meldingsbiblioteket tjenestene registrerer seg gjennom. Er siden skjult, slå på «Messaging Review» i System Settings › Feature Visibility.
             </Step>
-            <Step Title="Se om verktøyet er klart" Where="Verktøy → Messaging Review → «Readiness»" WhereHref="/messaging-review" Result="«Ready with limits: 2 handlers without an error policy · checks run on a stand-in only» eller tilsvarende; tittelen sier rammeverket, for eksempel «Messaging Review · Wolverine + Azure Service Bus».">
+            <Step Title="Se om verktøyet er klart" Where="Verktøy → Messaging Review → «Readiness»" WhereHref="/messaging-review" Result="«Ready with limits: 2 handlers without an error policy · checks run on a stand-in only» eller tilsvarende; rammeverket står som merker ved tittelen, for eksempel «Wolverine» og «Azure Service Bus».">
                 Kortet sier hva gjennomgangen ikke kan se, for eksempel oppsett i et bibliotek som ikke er i arkivet.
             </Step>
-            <Step Title="Les hva som er endret og funnene" Where="«Handlers» → «Changes since the previous import» og «Findings»" Result="Nye eller fjernede håndterere og ruter, endrede feilpolicyer og nye funn, hver med fil og linje.">
-                Se særlig på «sent while changing the database without an outbox», «retry without limit» og «Check whether it is safe to run twice». Står det «default policy, not configured here», har kilden ingen egen policy for håndtereren.
+            <Step Title="Les funnene og diagrammet" Where="«Message flow» og funnkortene; «Handlers» → «Changes since the previous import»" Result="Funnkort etter alvorlighet med hva som bør gjøres; fil og linje under «Where this comes from». Gule bokser i diagrammet trenger oppmerksomhet.">
+                Se særlig på «Sends before the data is saved», «Retries without a limit», «May change data twice» og «No consumer found in the code». «No error policy» betyr at kilden ikke har en egen policy for håndtereren.
             </Step>
-            <Step Title="Sjekk køene mot Terraform" Where="«Queues and topics against Terraform»" Result="Per miljø (QA, TT02, dev): Matches, In code, not in Terraform, In Terraform, not used in code eller Computed. Produksjon vises ikke.">
+            <Step Title="Sjekk køene mot Terraform" Where="«Queues and topics»" Result="Per miljø (QA, TT02, dev): Matches, In code, not in Terraform, In Terraform, not used in code eller Computed. Produksjon vises ikke.">
                 En kø som finnes i koden, men ikke i Terraform for QA, gir feil først når meldingen sendes der.
             </Step>
             <Step Title="Kjør stand-in-sjekkene" Where="«Checks» → «Run stand-in checks»" Result="Levering, nye forsøk, dead-letter, outbox og duplikat per håndterer, med livsløpet sendt → mottatt → prøvd på nytt → dead-letter.">

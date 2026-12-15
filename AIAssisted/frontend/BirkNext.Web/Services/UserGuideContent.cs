@@ -124,8 +124,8 @@ public static class UserGuideContent
         new("robusthet", "Robusthet (Resilience)", Reviews, "robusthet resilience retry retries timeout tidsavbrudd circuit breaker kretsbryter backoff hedging dead-letter fallback polly http resilience standard resilience handler worst case verste ventetid treg nede slow down proxy gateway messaging wolverine verktøy",
             "robusthet-tabell", "robusthet-kjeder", "robusthet-funn"),
         // 2026-12-14: Messaging Review (asynchronous messaging; Norwegian guide entry).
-        new("messaging", "Messaging Review", Reviews, "messaging meldinger asynkron wolverine service bus azure servicebus kø emne topic abonnement subscription dead letter feilkø dlq retry nytt forsøk outbox inbox idempotent duplikat stand-in røyktest meldinger røyktest håndterer handler terraform verktøy gateway review",
-            "messaging-review-handlers", "messaging-review-checks", "messaging-review-testplans", "messaging-vs-gateway"),
+        new("messaging", "Messaging Review", Reviews, "messaging meldinger asynkron wolverine service bus azure servicebus kø emne topic abonnement subscription dead letter feilkø dlq retry nytt forsøk outbox inbox idempotent duplikat stand-in røyktest meldinger røyktest håndterer handler terraform verktøy gateway review publish before commit sendt før lagring forbruker consumer abonnement uten forbruker diagram message flow",
+            "messaging-review-handlers", "messaging-review-layout", "messaging-review-generic-checks", "messaging-review-checks", "messaging-review-testplans", "messaging-vs-gateway"),
 
         new("documentation-drift", "Documentation Drift", Governance, "drift compare changes overview authored generated lineage consistent difference conflict", "drift-statuses"),
         new("readiness", "Readiness and review decisions", Governance, "readiness blockers ownership next action review decision"),

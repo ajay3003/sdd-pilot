@@ -19,6 +19,8 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 |---|---|
 | On the template (`yes`) | 22 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review on ReviewPage) |
 | Needs it, engine today (tool pages) | 8 tool pages: Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
+| On the template (`yes`) | 23 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review and Messaging Review on ReviewPage) |
+| Needs it, engine today (tool pages) | 8 tool pages: Gateway, Infrastructure (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
@@ -51,7 +53,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 |---|---|---|---|---|---|
 | Gateway Review | `Pages/GatewayReview.razor` | Run checks | engine | yes (ReviewPage) | done (Gateway redesign job; review-inventory.md) |
 | Infrastructure Review | `Pages/InfrastructureReview.razor` | Run checks | engine | needed (ReviewPage) | Infrastructure redesign job |
-| Messaging Review | `Pages/MessagingReview.razor` | Run | engine | needed (ReviewPage) | Messaging redesign job |
+| Messaging Review | `Pages/MessagingReview.razor` | Run stand-in checks | engine | yes (ReviewPage) | done (Messaging redesign job; review-inventory.md) |
 | Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | needed (ReviewPage) | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | needed (ReviewPage) | Tool-pages job |
 | Dependency Review | `Pages/DependencyReview.razor` | Run review | engine | yes (ReviewPage) | done (ReviewPage job, the model page; review-inventory.md) |
