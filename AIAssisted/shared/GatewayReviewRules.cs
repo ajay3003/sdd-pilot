@@ -21,8 +21,9 @@ public static class GatewayNames
     /// <summary>The seed key of the smoke testplan, per project.</summary>
     public const string SmokePlanSeedKey = "gateway-review-smoke";
 
-    /// <summary>The page title: «Gateway Review · M2LB Proxy (YARP)».</summary>
-    public static string PageTitle(GatewayDetection? gateway) => gateway is null ? "Gateway Review" : $"Gateway Review · {gateway.DisplayName}";
+    /// <summary>The page title. 2026-12-15 (ui-rules.md rule 5): always the generic «Gateway Review»; the detected gateway (its name and product,
+    /// e.g. YARP) is evidence beside the title, never a title word.</summary>
+    public static string PageTitle(GatewayDetection? gateway) => "Gateway Review";
 }
 
 /// <summary>Which environments are shown and called. Production and an unknown name are never shown or called (the user's standing rule).</summary>

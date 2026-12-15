@@ -184,6 +184,9 @@ public sealed record GatewayReviewResult
     /// <summary>The previous import of the same source the changes are against; null = this is the first.</summary>
     public Guid? PreviousSnapshotId { get; init; }
     public DateTimeOffset? PreviousAnalyzedAt { get; init; }
+    /// <summary>2026-12-15 (G-WAF): the shared «public route without its own firewall policy» check over the project's newest imported
+    /// infrastructure source (BirkNext.SourceDomains.PublicRouteFirewall, the same analyser Infrastructure Review runs). Null = not run.</summary>
+    public BirkNext.SourceDomains.PublicRouteFirewallResult? Firewall { get; init; }
 }
 
 /// <summary>One importable snapshot the review can read.</summary>

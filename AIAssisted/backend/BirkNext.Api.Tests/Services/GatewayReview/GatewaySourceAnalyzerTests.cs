@@ -108,7 +108,7 @@ public sealed class GatewaySourceAnalyzerTests
         e.Gateway.Reviewed.Should().BeTrue();
         e.Gateway.Name.Should().Be("Shop Proxy");
         e.Gateway.DisplayName.Should().Be("Shop Proxy (YARP)");
-        GatewayNames.PageTitle(e.Gateway).Should().Be("Gateway Review · Shop Proxy (YARP)");
+        GatewayNames.PageTitle(e.Gateway).Should().Be("Gateway Review", "the title is generic; the gateway is evidence (ui-rules.md rule 5)");
         e.Gateway.Project.Should().Be("src/Shop.Proxy");
         e.Gateway.Evidence.Should().ContainSingle(x => x.File == "src/Shop.Proxy/Program.cs" && x.Line == 10);
     }

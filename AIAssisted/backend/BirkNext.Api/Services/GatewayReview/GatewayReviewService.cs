@@ -31,7 +31,8 @@ public interface IGatewayReviewService
 /// <summary>Builds the Routes view from snapshots (pure).</summary>
 public static class GatewayReviewBuilder
 {
-    public static GatewayReviewResult Build(IqrSourceSnapshot snapshot, IqrSourceSnapshot? previous, IReadOnlyList<ApiAreaDefinition> areas)
+    public static GatewayReviewResult Build(IqrSourceSnapshot snapshot, IqrSourceSnapshot? previous, IReadOnlyList<ApiAreaDefinition> areas,
+        BirkNext.SourceDomains.PublicRouteFirewallResult? firewall = null)
     {
         var head = new GatewayReviewResult { SnapshotId = snapshot.Id, ArchiveName = snapshot.Archive.FileName, AnalyzedAt = snapshot.AnalyzedAt };
         if (snapshot.GatewayEvidence is not { } e)
@@ -49,6 +50,7 @@ public static class GatewayReviewBuilder
             State = GatewayReviewStates.Reviewed, Gateway = e.Gateway, NotReviewed = e.NotReviewed, Environments = e.Environments, HiddenEnvironments = e.HiddenEnvironments,
             Routes = routes, Findings = GatewayFindingRules.For(routes, e.Code), Changes = old is null ? [] : GatewayChanges.Compare(old, e.Routes), Code = e.Code,
             PreviousSnapshotId = old is null ? null : previous!.Id, PreviousAnalyzedAt = old is null ? null : previous!.AnalyzedAt,
+            Firewall = firewall,
         };
     }
 
@@ -140,8 +142,13 @@ public sealed class GatewayReviewService(IReviewSourceEvidenceProvider sources, 
         if (snapshot is null)
             return new() { State = GatewayReviewStates.NoSource, StateReason = snapshotId is null ? "No source is imported yet. Import the project in Prosjektkilder." : "The chosen snapshot is not available; nothing is substituted." };
         var areaList = string.IsNullOrWhiteSpace(environmentId) || areas is null ? [] : areas.Areas(environmentId);
-        return GatewayReviewBuilder.Build(snapshot, GatewayReviewBuilder.Previous(list, snapshot), areaList);
+        return GatewayReviewBuilder.Build(snapshot, GatewayReviewBuilder.Previous(list, snapshot), areaList, Firewall(list));
     }
+
+    /// <summary>2026-12-15 (G-WAF): the shared firewall check over the newest imported source with infrastructure (none = a limit).</summary>
+    public static BirkNext.SourceDomains.PublicRouteFirewallResult Firewall(IReadOnlyList<IqrSourceSnapshot> list) =>
+        BirkNext.SourceDomains.PublicRouteFirewall.Analyze(list.Where(BirkNext.Api.Services.InfrastructureReview.InfrastructureReviewService.HasTerraform)
+            .MaxBy(s => s.AnalyzedAt)?.EvidenceDomains?.Infrastructure);
 
     public GatewayCheckRun? Run(string runId) => runs.Get(runId);
     public GatewayCheckRun? Latest(string? environmentId) => runs.Latest(environmentId);
