@@ -22,9 +22,9 @@ public static class GatewayReviewPresentation
 
     public static IReadOnlyList<Tabs.TabItem> Views(int routes, int checks) =>
     [
-        new(RoutesView, "Routes", IconName.Branching, Count: routes > 0 ? routes : null, Href: Route, Tip: "The gateway's routes per environment, read from the source (no calls)."),
-        new(ChecksView, "Checks", IconName.ShieldCheckmark, Count: checks > 0 ? checks : null, Href: $"{Route}?view={ChecksView}", Tip: "Safe live checks you start against a test environment (never production)."),
-        new(TestplansView, "Testplans", IconName.ClipboardCheckmark, Href: $"{Route}?view={TestplansView}", Tip: "Testplan cases that name Gateway Review checks, and «Record in testplans»."),
+        new(RoutesView, "Routes", IconName.Branching, Count: routes > 0 ? routes : null, Href: Route, Tip: "Each route of the chosen environment, read from the source (no calls)."),
+        new(ChecksView, "Checks", IconName.ShieldCheckmark, Count: checks > 0 ? checks : null, Href: $"{Route}?view={ChecksView}", Tip: "The results of the latest safe checks in the test environment."),
+        new(TestplansView, "Testplans", IconName.ClipboardCheckmark, Href: $"{Route}?view={TestplansView}", Tip: "Testplan cases that name the checks, and «Record in testplans»."),
     ];
 
     public static string View(string? value) => value is ChecksView or TestplansView ? value : RoutesView;
@@ -55,9 +55,13 @@ public static class GatewayReviewPresentation
                 facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Gateway detected, not reviewed", review.StateReason));
                 break;
             default:
+                // 2026-12-15 (the user's mapping): findings are limits of the result, never blockers of the checks; the summary under the
+                // action (ReviewFindings.Summarize) says «Not ready» for a High finding such as G-WAF.
                 var attention = review.Findings.Count(f => f.Severity == GatewayFindingSeverity.Attention);
                 if (attention > 0)
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} need attention in the routes", "see Routes › Findings"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} need attention in the routes", "see the findings"));
+                if (review.Firewall is { Findings.Count: > 0 } firewall)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(firewall.Findings.Count, "public route")} without its own firewall rules", "see the findings"));
                 if (review.HiddenEnvironments > 0)
                     facts.Add(ReadinessFact.Info(ReadinessAreas.Scope, $"{Plural(review.HiddenEnvironments, "environment")} hidden", "production and unknown environments are never shown"));
                 if (RunBlockedReason(profile, review) is { } why)
@@ -66,7 +70,7 @@ public static class GatewayReviewPresentation
                     facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"The latest check in {run.EnvironmentName} has {Plural(run.Count(GatewayCheckOutcome.Failed), "failed check")}", "see Checks"));
                 break;
         }
-        var ready = review is { Gateway: { } g } ? $"Ready: {Plural(review.Routes.Select(r => r.RouteId).Distinct().Count(), "route")} of {g.DisplayName} read from {review.ArchiveName}." : "Ready.";
+        var ready = review is { Gateway: not null } ? $"Ready: {Plural(review.Routes.Select(r => r.RouteId).Distinct().Count(), "route")} read from {review.ArchiveName}." : "Ready.";
         return ReadinessReport.Evaluate(facts, new(Ready: ready), checkedAt);
     }
 

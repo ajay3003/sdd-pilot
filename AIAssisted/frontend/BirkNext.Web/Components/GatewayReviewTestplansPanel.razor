@@ -13,12 +13,12 @@
 <section class="gwt" aria-labelledby="gwt-heading" data-testid="gw-testplans">
     <div class="gwt-head">
         <h2 id="gwt-heading">Testplans checked by Gateway Review
-            <Tooltip Text="A case that names checks in «Sjekk i Gateway Review» (for example «anonym; ukjent sti») gets its result from the latest run of the checks: every named check passed gives Bestått, one failed gives Feilet. Not run or partly run is not recorded. Robustness in QA stays manual." Focusable="true" data-testid="gwt-info"><Icon Name="IconName.Information" /></Tooltip>
+            <Tooltip Text="A case that names checks gets Bestått when every named check passed, Feilet when one failed. Partly run is not recorded." Focusable="true" data-testid="gwt-info"><Icon Name="IconName.Information" /></Tooltip>
             <Button Href="/user-guide#gateway-review" Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.QuestionmarkCircle" AriaLabel="Gateway Review in the user guide" Title="Gateway Review in the user guide" data-testid="gwt-guide" />
         </h2>
         <p class="gwt-muted" data-testid="gwt-run">
             @if (_view?.Run is { } run) { <text>Judged against the run in <strong>@run.EnvironmentName</strong> at @run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm").</text> }
-            else { <text>No run yet: run the checks under Checks first.</text> }
+            else { <text>No run yet: run the checks first.</text> }
         </p>
     </div>
 
@@ -39,7 +39,7 @@
         @if (view.Plans.Count == 0)
         {
             <EmptyState Icon="IconName.ClipboardCheckmark" Compact="true" Title="No testplan uses Gateway Review yet" data-testid="gwt-none"
-                        Message="@($"«{view.SmokePlanName}» is added when the imported project has a reviewed gateway. In a technical case you can also name checks in «Sjekk i Gateway Review».")" />
+                        Message="@($"«{view.SmokePlanName}» is added when the imported project has a reviewed gateway.")" />
         }
         @foreach (var plan in view.Plans)
         {
@@ -56,11 +56,12 @@
                     <CheckList Label="@plan.PlanName">
                         @foreach (var c in plan.Cases)
                         {
+                            @* 2026-12-15 (redesign): a compact row: title + id, the checks it names and «Manual» as small tags, the result beside it in
+                               the kit status colours (Bestått green, Feilet red, partly orange, not run grey). *@
                             <CheckRow Label="@c.Title" TechnicalId="@c.StableId" TechnicalIdTooltip="@($"Priority {c.Priority ?? "—"}")"
-                                      Tags="@c.Checks" TagsLabel="Checks" TagsTooltip="The Gateway Review checks this case names"
-                                      Detail="@(c.Now?.Summary ?? (c.Execution == TestExecutionMethod.Manual ? "Manual: a tester gives the result." : null))"
-                                      Status="@(c.Now is { } now ? NowState(now.Kind) : CheckState.NotRun)" StatusText="@(c.Now is { } n ? G.NowText(n.Kind) : "Manual")"
-                                      StatusTooltip="@(c.Now is { } t ? G.NowTip(t.Kind) : "No check named: a tester gives the result")"
+                                      Tags="@(c.Execution == TestExecutionMethod.Manual ? [.. c.Checks, "Manual"] : c.Checks)" TagsTooltip="The checks this case names; «Manual»: a tester gives the result"
+                                      Status="@(c.Now is { } now ? NowState(now.Kind) : CheckState.NotRun)" StatusText="@(c.Now is { } n ? G.NowText(n.Kind) : "Not run")"
+                                      StatusTooltip="@(c.Now is { } t ? $"{G.NowTip(t.Kind)} {t.Summary}".Trim() : "No check named: a tester gives the result")"
                                       data-testid="gwt-case" data-case="@c.CaseId" data-now="@(c.Now?.Kind.ToString() ?? "none")">
                                 <Actions><Tag Color="@G.RecordedColor(c)" Title="@G.RecordedTip(c)" data-testid="gwt-case-recorded">@G.RecordedText(c)</Tag></Actions>
                             </CheckRow>
