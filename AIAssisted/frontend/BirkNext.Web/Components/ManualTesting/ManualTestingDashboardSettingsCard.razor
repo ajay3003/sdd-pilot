@@ -136,7 +136,7 @@
                     @if (Tiles.Count == 0)
                     {
                         <EmptyState Compact="true" Icon="IconName.Inbox" Title="No KPI tiles" Message="A tile counts scenarios on one test level or scenario type." data-testid="mtds-tiles-none">
-                            <Actions><Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="() => OpenTile(null)" data-testid="mtds-tile-add">Add tile</Button></Actions>
+                            <Actions><Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" DisabledReason="Saving the setup …" OnClick="() => OpenTile(null)" data-testid="mtds-tile-add">Add tile</Button></Actions>
                         </EmptyState>
                     }
                     else

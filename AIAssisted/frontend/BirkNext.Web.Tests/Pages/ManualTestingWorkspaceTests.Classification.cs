@@ -90,7 +90,9 @@ public sealed partial class ManualTestingWorkspaceTests
         var notice = RulesTile(cut)!;
         notice.Closest("[data-testid=mto-kpis-secondary]").Should().BeNull("not a tile among the key figures");
         notice.Closest("[data-testid=mto-kpis]").Should().BeNull();
-        notice.PreviousElementSibling!.GetAttribute("data-testid").Should().Be("mto-next", "directly after «Neste steg»");
+        // 2026-12-15 (kit DashboardPage): a page-wide notice above the figures, never inside «Trenger oppmerksomhet».
+        notice.Closest("[data-testid=mto-attention]").Should().BeNull();
+        notice.Closest("[data-testid=mto-page]").Should().NotBeNull();
         notice.QuerySelector("[data-testid=mto-rules-text]")!.TextContent.Should().Be("31 regler sorterer scenarioer mellom Manuell og Teknisk testing.");
         notice.QuerySelector("[data-testid=mto-rules-no-match]")!.TextContent.Trim().Should().Be("2 regler treffer ingen spesifikasjon — sjekk dem.");
         notice.QuerySelector("[data-testid=mto-rules-text]")!.GetAttribute("title").Should().Contain("Standardregler for M2LB", "the seed is in the tooltip, not the text");

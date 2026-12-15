@@ -197,7 +197,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("li[data-key=p1-approval] [data-testid=mto-attention-open]"));
         var line = cut.Find("li[data-key=p1-approval] [data-testid=mto-attention-open]");
-        line.GetAttribute("data-destination").Should().Be("plan");
+        line.TextContent.Should().Contain("Planlegg og klargjør", "2026-12-15: the kit attention line names its destination on its action");
         line.Click();
         cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}&cases=1", "cases=1: this visit carries the case list"));
         // Independent expectation from Overview()'s construction: the P1 cases s1-2..s1-5 are not accepted (s1-1 is).
@@ -282,7 +282,9 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
             cut = page;
             // 2026-12-04: «Godkjente» and «Klar til testing» are figures inside «Testtilfeller» (their own markers there).
             var figures = new[] { ("mto-cases-approved", "metric.approved"), ("mto-cases-ready", "metric.ready") }.Where(f => page.FindAll($"[data-testid={f.Item1}]").Count > 0).Select(f => f.Item2);
-            return [.. page.FindAll("[data-widget]").Where(e => e.GetAttribute("data-testid") is "mto-kpi" or "mto-widget").Select(e => e.GetAttribute("data-widget")!), .. figures];
+            // 2026-12-15 (DashboardPage): the P1 follow-ups are items of «Trenger oppmerksomhet» (the kit list carries data-key, no data-widget).
+            var p1 = page.FindAll("[data-testid=mto-attention-item]").Any(e => e.GetAttribute("data-key") != "e2e-missing") ? new[] { "panel.p1Attention" } : [];
+            return [.. page.FindAll("[data-widget]").Where(e => e.GetAttribute("data-testid") is "mto-kpi" or "mto-widget").Select(e => e.GetAttribute("data-widget")!), .. figures, .. p1];
         }
 
         // Every part on, empty charts shown too.
@@ -778,10 +780,13 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         // 2026-12-12: «Brukerhistorier» right after the key figures by default (System Settings can place it after another section).
         cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("stories", "insight", "action", "readiness", "modules");
         // 2026-12-04: one heading for plans and readiness, the scope as a chip (was a band heading, a card heading and «(hele prosjektet)»).
-        cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().StartWith("Testplaner og klargjøring");
-        cut.Find("[data-testid=mto-band][data-band=insight] h2 .ui-tag").TextContent.Should().Be("Hele prosjektet");
+        cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Trim().Should().StartWith("Testplaner og klargjøring");
+        // 2026-12-15 (kit DashboardSection): the scope tag stands beside the section heading (the card's header), not inside the h2.
+        cut.FindAll("[data-testid=mto-band][data-band=insight] .ui-tag").Select(t => t.TextContent.Trim()).Should().Contain("Hele prosjektet");
         cut.FindAll("[data-testid=mto-widget][data-widget='panel.testPlans'] .mto-card-h").Should().BeEmpty("no second heading inside the plans card");
-        cut.Find("[data-testid=mto-band][data-band=action] h2").TextContent.Should().Be("Viktig å følge opp");
+        // 2026-12-15: the P1 and E2E lines are the dashboard's «Trenger oppmerksomhet»; the case and plan follow-up is its own section.
+        cut.Find("[data-testid=mto-attention] h2").TextContent.Trim().Should().StartWith("Trenger oppmerksomhet");
+        cut.Find("[data-testid=mto-band][data-band=action] h2").TextContent.Trim().Should().Be("Oppfølging");
         // «Detaljert analyse» (the optional charts) appears last, only when one of its charts is switched on.
         cut.FindAll("[data-testid=mto-band][data-band=readiness] [data-testid=mto-widget]").Select(w => w.GetAttribute("data-widget")).Should().Equal("chart.preparation", "chart.priority", "chart.coverageGaps");
         cut.Find("[data-testid=mto-band][data-band=modules] [data-testid=mto-widget][data-widget='display.moduleOverview']").Should().NotBeNull();
@@ -937,10 +942,10 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
         cut.FindAll(".dd-bars").Should().BeEmpty("no legacy HTML bar widget on Testoversikt");
         var priority = cut.Find("[data-testid=mto-widget][data-widget='chart.priority']");
-        priority.QuerySelector("svg.dbc-svg rect.dbc-bar").Should().NotBeNull();
-        priority.QuerySelectorAll(".dbc-tick").Should().NotBeEmpty("an x-axis with tick values");
+        priority.QuerySelector("svg.ui-barchart-svg rect.ui-barchart-bar").Should().NotBeNull("2026-12-15: the kit BarChart");
+        priority.QuerySelectorAll(".ui-barchart-tick").Should().NotBeEmpty("an x-axis with tick values");
         priority.QuerySelectorAll("[data-testid=mto-bar] [data-testid=mto-bar-value]").Select(v => v.TextContent).Should().OnlyContain(t => t.Length > 0, "values are printed outside the bars");
-        priority.QuerySelector("table.dbc-sr caption")!.TextContent.Should().Be("Scenarioer etter prioritet", "a text alternative for screen readers");
+        priority.QuerySelector("table.ui-visually-hidden caption")!.TextContent.Should().Be("Scenarioer etter prioritet", "a text alternative for screen readers");
         priority.QuerySelectorAll("[data-testid=mto-bar]").Select(r => r.GetAttribute("data-key")).Should().StartWith(["P1", "P2"], "business order, never alphabetical");
     }
 
@@ -995,11 +1000,11 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     [Fact]
     public void V05_nice_axis_maximum_and_ticks()
     {
-        BirkNext.Web.Components.DashboardBarChart.NiceMax(842).Should().Be(1000);
-        BirkNext.Web.Components.DashboardBarChart.NiceMax(325).Should().Be(500);
-        BirkNext.Web.Components.DashboardBarChart.NiceMax(7).Should().Be(10);
-        BirkNext.Web.Components.DashboardBarChart.NiceMax(0).Should().Be(1);
-        BirkNext.Web.Components.DashboardBarChart.Ticks(1000).Should().Equal(0, 250, 500, 750, 1000);
+        BirkNext.Ui.BarChart.NiceMax(842).Should().Be(1000);
+        BirkNext.Ui.BarChart.NiceMax(325).Should().Be(500);
+        BirkNext.Ui.BarChart.NiceMax(7).Should().Be(10);
+        BirkNext.Ui.BarChart.NiceMax(0).Should().Be(1);
+        BirkNext.Ui.BarChart.Ticks(1000).Should().Equal(0, 250, 500, 750, 1000);
     }
 
     // ── Custom KPI tiles (2026-11-26) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -1337,9 +1342,11 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     public void UX107_the_P1_follow_up_opens_Finn_og_forsta_with_exactly_the_counted_scenarios_and_no_inline_list()
     {
         var cut = OpenLarge();
-        var line = cut.FindAll("[data-testid=mto-attention-open]").Single(b => b.TextContent.Contains("P1-scenario"));
-        line.TextContent.Should().Contain("259 P1-scenarioer uten testtilfelle", "260 P1 scenarios, one has a case");
-        line.GetAttribute("data-destination").Should().Be("discover");
+        // 2026-12-15 (kit «Trenger oppmerksomhet»): the count is the item's title, the action names where it opens.
+        var item = cut.FindAll("[data-testid=mto-attention-item]").Single(b => b.TextContent.Contains("P1-scenario"));
+        item.TextContent.Should().Contain("259 P1-scenarioer uten testtilfelle", "260 P1 scenarios, one has a case");
+        var line = item.QuerySelector("[data-testid=mto-attention-open]")!;
+        line.TextContent.Should().Contain("Finn og forstå");
         line.Click();
         cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));
         var filter = HandedOver();

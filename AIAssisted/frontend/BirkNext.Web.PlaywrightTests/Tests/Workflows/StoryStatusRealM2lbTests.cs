@@ -504,9 +504,11 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             // 2026-12-13 (user: «What is this orange box?»): the classification rules are never a tile among the key figures; when they need a look,
             // a compact notice stands directly after «Neste steg» in plain words.
             await Assertions.Expect(page.Locator("[data-testid=mto-kpis-secondary] [data-widget='metric.classificationRules'], [data-testid=mto-kpis] [data-widget='metric.classificationRules']")).ToHaveCountAsync(0);
-            var rulesNotice = page.Locator("[data-testid=mto-next] + [data-widget='metric.classificationRules']");
+            // 2026-12-15 (kit DashboardPage): a page-wide notice on Testoversikt, never inside «Trenger oppmerksomhet».
+            var rulesNotice = page.Locator("[data-testid=mto-page] [data-widget='metric.classificationRules']");
             var anyNotice = await page.Locator("[data-widget='metric.classificationRules']").CountAsync();
-            (await rulesNotice.CountAsync()).Should().Be(anyNotice, "a notice shown stands directly after «Neste steg»");
+            (await rulesNotice.CountAsync()).Should().Be(anyNotice, "a notice shown is one of Testoversikt's page notices");
+            (await page.Locator("[data-testid=mto-attention] [data-widget='metric.classificationRules']").CountAsync()).Should().Be(0);
             if (anyNotice > 0)
             {
                 await Assertions.Expect(rulesNotice.GetByTestId("mto-rules-text")).ToHaveTextAsync(new Regex(@"^(\d+ (regel|regler) sorterer scenarioer mellom Manuell og Teknisk testing\.|Klassifiseringsreglene er av: .+)$"));

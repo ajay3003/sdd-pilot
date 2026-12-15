@@ -23,7 +23,7 @@ public sealed partial class TestOverviewBrowserJourneys
         ("readiness", "[data-testid=mto-readiness-open]"),
         ("e2e-figure", "[data-testid=mto-e2e-open]"),
         ("test-cases-kpi", "a[data-widget='metric.testCases']"),
-        ("test-plans-kpi", "a[data-widget='metric.testPlans']"),
+        ("test-plans-kpi", "[data-widget='metric.testPlans'] a"),
         ("next-step", "[data-testid=mto-next-go]"),
         ("module-row", "[data-testid=mto-row-open]"),
     ];

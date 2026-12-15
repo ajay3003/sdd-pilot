@@ -62,7 +62,7 @@ public sealed partial class ManualTestingWorkspaceTests
         var cut = OpenWith(SkoleShape());
 
         var card = cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios']");
-        card.TextContent.Should().Contain("Testgrunnlag");
+        (card.Closest(".ui-metric") ?? card).TextContent.Should().Contain("Testgrunnlag", "2026-12-15: the title is the label of the kit Metric tile around the card");
         card.QuerySelector("[data-testid=mto-basis-link]")!.GetAttribute("href").Should().Contain("manual-testing/discover", "the card title keeps the old card link to Finn og forstå");
         cut.Find("[data-testid=mto-basis-total]").TextContent.Should().Be("131", "65 + 62 + 4 suggestions in the scope");
         Part(cut, "acceptance").Should().Be(11 + 8 + 6 + 5 + 9 + 10 + 12 + 4);
@@ -170,7 +170,7 @@ public sealed partial class ManualTestingWorkspaceTests
         var cut = OpenWith(SkoleShape());
 
         var card = cut.Find("[data-testid=mto-kpi][data-widget='metric.e2e']");
-        card.TextContent.Should().Contain("Manuell ende-til-ende-testing (E2E)");
+        (card.Closest(".ui-metric") ?? card).TextContent.Should().Contain("Manuell ende-til-ende-testing (E2E)", "2026-12-15: the title is the label of the kit Metric tile around the card");
         cut.Find("[data-testid=mto-e2e-what]").TextContent.Should().Be("Tester en sammenhengende forretningsprosess fra start til forventet resultat.");
         cut.Find("[data-testid=mto-e2e-scope]").TextContent.Should().Be("Valgt utvalg: Alle moduler");
     }
@@ -227,7 +227,7 @@ public sealed partial class ManualTestingWorkspaceTests
         var text = cut.Find("[data-testid=mto-next-text]").TextContent;
         text.Should().StartWith("65 akseptansescenarioer er funnet. Ingen har testtilfeller i det valgte utvalget. I tillegg finnes 66 krav uten scenario.");
         text.Should().NotContain("131", "the 66 requirements without a scenario are not scenarios without test cases");
-        cut.Find("[data-testid=mto-next]").GetAttribute("data-step").Should().Be("Discover");
+        cut.Find("[data-testid=mto-next]").GetAttribute("data-key").Should().Be("Discover", "2026-12-15: the recommended step is the first «Trenger oppmerksomhet» item, keyed by its kind");
     }
 
     [Fact]

@@ -437,7 +437,7 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     public async Task<DiscoverResult> FollowUpToDiscoverAsync(string key)
     {
         var line = page.Locator($"li[data-key='{key}'] [data-testid=mto-attention-open]");
-        (await line.GetAttributeAsync("data-destination")).Should().Be("discover", "a scenario follow-up line opens Finn og forstå, not an inline list");
+        (await line.InnerTextAsync()).Should().Contain("Finn og forstå", "a scenario follow-up line opens Finn og forstå, not an inline list (2026-12-15: the kit action names it)");
         await line.ClickAsync();
         return await ReadDiscoverAsync();
     }

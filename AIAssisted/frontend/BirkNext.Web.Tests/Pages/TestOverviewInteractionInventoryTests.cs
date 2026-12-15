@@ -22,8 +22,9 @@ public sealed class TestOverviewInteractionInventoryTests
             var contents = File.ReadAllText(sourcePath);
             // 2026-12-06: the shared ModuleCombobox and SpecificationCombobox take their test ids as parameters (TestId, ChooseTestId) and render
             // them as data-testid.
-            var comboboxIds = Regex.Matches(contents, @"(?:ModuleCombobox|SpecificationCombobox)\b[\s\S]*?/>")
-                .SelectMany(tag => Regex.Matches(tag.Value, "\\b(?:TestId|ChooseTestId)=\\\"([^\\\"]+)\\\"").Select(m => m.Groups[1].Value));
+            // 2026-12-15 (DashboardPage job): every kit component (Select, Radio, Checkbox, TextInput, InlineLoading …) takes its test id as
+            // TestId="…" too, so any TestId attribute counts as a stable id of the source.
+            var comboboxIds = Regex.Matches(contents, "\\b(?:TestId|ChooseTestId)=\\\"([^\\\"]+)\\\"").Select(m => m.Groups[1].Value);
             var actualIds = Regex.Matches(contents, "data-testid=\\\"([^\\\"]+)\\\"")
                 .Select(match => match.Groups[1].Value)
                 .Concat(comboboxIds)

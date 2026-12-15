@@ -107,7 +107,8 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
         var expected = F.P1WithoutCases(app, scope);
         var line = _s.Page.Locator("li[data-key='p1-uncovered'] [data-testid=mto-attention-open]");
         if (expected.Count == 0) { (await line.CountAsync()).Should().Be(0, "no P1 gap, no follow-up line"); return; }
-        (await line.InnerTextAsync()).Should().StartWith($"{expected.Count} P1-scenario");
+        // 2026-12-15 (kit «Trenger oppmerksomhet»): the count is the item's title; the action names the destination.
+        (await _s.Page.Locator("li[data-key='p1-uncovered'] [data-testid=mto-attention-text]").InnerTextAsync()).Should().StartWith($"{expected.Count} P1-scenario");
         var result = await _s.FollowUpToDiscoverAsync("p1-uncovered");
         result.Wanted.Should().Be(expected.Count, "the hand-over carries exactly the counted identities");
         result.Missing.Should().BeFalse("every handed-over scenario is in Finn og forstå's result");
@@ -713,7 +714,7 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
     {
         _name = "P1-SCOPE-15";
         // The follow-up line and «Start vurdering» are navigation, not inline lists of scenarios.
-        (await _s.Page.Locator("li[data-key='p1-uncovered'] [data-testid=mto-attention-open]").GetAttributeAsync("data-destination")).Should().Be("discover");
+        (await _s.Page.Locator("li[data-key='p1-uncovered'] [data-testid=mto-attention-open]").InnerTextAsync()).Should().Contain("Finn og forstå", "2026-12-15: the kit attention action names its destination");
         foreach (var button in await _s.Page.GetByTestId("mto-readiness-open").AllAsync())
             (await button.GetAttributeAsync("data-destination")).Should().Be("discover");
         (await _s.Page.Locator("[data-testid=mto-drill][data-chart='panel.p1Attention'], [data-testid=mto-drill][data-chart='chart.scenarioReadiness']").CountAsync())
@@ -756,7 +757,10 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
     {
         var expected = F.CasesIn(A, scope).Where(oracle).Select(c => _seeded.Cases[c]).ToHashSet();
         if (expected.Count == 0) { (await control.CountAsync()).Should().Be(0, "no such case in the scope, no line"); return; }
-        (await control.GetAttributeAsync("data-destination")).Should().Be("plan");
+        // A bar row says its destination in data-destination; a kit «Trenger oppmerksomhet» action (2026-12-15) says it in its text.
+        var destination = await control.GetAttributeAsync("data-destination")
+            ?? ((await control.InnerTextAsync()).Contains("Planlegg og klargjør", StringComparison.Ordinal) ? "plan" : "discover");
+        destination.Should().Be("plan");
         await control.ClickAsync();
         var result = await _s.ReadPlanSelectionAsync();
         result.Total.Should().Be(expected.Count, "the hand-over carries exactly the counted cases");

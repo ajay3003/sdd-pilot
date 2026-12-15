@@ -11,14 +11,14 @@
         <div class="kte-body">
             <label class="kte-field">
                 <span>@T("Navn på flis", "Tile name")</span>
-                <input type="text" class="form-control" maxlength="@DashboardKpiTiles.MaxTitle" value="@_title" placeholder="@DashboardKpiTiles.DefaultTitle(_dimension, _metric)"
-                       @oninput="e => _title = e.Value?.ToString() ?? string.Empty" data-testid="kte-title" />
+                <TextInput Class="form-control" Value="@_title" ValueChanged="v => _title = v ?? string.Empty" Placeholder="@DashboardKpiTiles.DefaultTitle(_dimension, _metric)"
+                           maxlength="@DashboardKpiTiles.MaxTitle" data-testid="kte-title" />
                 <small class="mt-muted">@T($"Valgfritt. Tomt navn gir «{DashboardKpiTiles.DefaultTitle(_dimension, _metric)}». Navnet endrer bare visningen, aldri tellingen.",
                     $"Optional. An empty name shows «{DashboardKpiTiles.DefaultTitle(_dimension, _metric)}». The name only changes the label, never the count.")</small>
             </label>
             <label class="kte-field">
                 <span>@T("Hva skal flisen telle?", "What does the tile count?")</span>
-                <select class="form-select msb-select" @onchange="SetMetric" data-testid="kte-metric">
+                <Select Class="form-select msb-select" Value="@($"{_dimension}|{_metric}")" OnChange="SetMetric" data-testid="kte-metric">
                     @foreach (var (dimension, group, options) in DashboardKpiTiles.Choices)
                     {
                         <optgroup label="@group">
@@ -28,7 +28,7 @@
                             }
                         </optgroup>
                     }
-                </select>
+                </Select>
                 <small class="mt-muted">@T("Teller unike akseptansescenarioer og selvstendige dokumenterte tester i valgt utvalg — ikke brukerhistorier, testtilfeller eller forekomster i testplaner.",
                     "Counts unique acceptance scenarios and standalone documented tests in the selected scope — never user stories, test cases or plan occurrences.")</small>
             </label>
@@ -44,7 +44,7 @@
         </div>
         <footer class="mtp-preview-foot kte-foot">
             <Button OnClick="CancelAsync" data-testid="kte-cancel">@T("Avbryt", "Cancel")</Button>
-            <Button Variant="ButtonVariant.Primary" Disabled="@Busy" OnClick="SaveAsync" data-testid="kte-save">@T("Lagre", "Save")</Button>
+            <Button Variant="ButtonVariant.Primary" Disabled="@Busy" DisabledReason="@T("Lagrer …", "Saving …")" OnClick="SaveAsync" data-testid="kte-save">@T("Lagre", "Save")</Button>
         </footer>
 </AccessibleDialog>
 

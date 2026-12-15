@@ -12,18 +12,56 @@
 @inject IJSRuntime JS
 
 @* «3. Testplaner» (2026-11-25), the last Manual Testing tab: create, open, archive and transfer the project's test plans. The same page as the Manual
-   Testing home (/manual-testing) — no second test plan system: the saved plans, their counts and «Neste steg» come from the same stored records,
+   Testing home (/manual-testing) — no second test plan system: the saved plans, their counts and the recommended step come from the same stored records,
    creation uses the same create call (an explicit empty plan or the scenarios chosen in Finn og forstå), and «Overfør testplan» is the same transfer
    panel (file export by default, direct transfer opt-in). Project is the scope: plans are never hidden because another module is selected. *@
-@* UX pass (2026-11-25): /manual-testing is the workspace OVERVIEW («Manuell testing»: one next step, the three steps with their status, the
+@* UX pass (2026-11-25): /manual-testing is the workspace OVERVIEW («Manuell testing»: one recommended step, the three steps with their status, the
    counts collapsed); /manual-testing/plans is «3. Testplaner» (create, list, transfer). Before, both addresses showed the Testplaner page, so the
    «Manuell testing» tab led to «Testplaner» and was never marked as the current page. *@
 <PageTitle>@(IsHome ? "Testoversikt — Manuell testing" : "Testplaner — Manuell testing")</PageTitle>
 
 <div class="mt msb-page @(IsHome ? "mto-page" : null) @(_draft is not null ? "is-customizing" : null)" data-testid="mt" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="@(IsHome ? null : "plans")" Title="@(IsHome ? "Testoversikt" : "Testplaner")"
+    @if (IsHome)
+    {
+        @* 2026-12-15 (user: «dashboards like Testoversikt etc. should have a common template in BirkNext.ui»): Testoversikt renders through the kit
+           DashboardPage — the stage navigation above the title, one purpose line with «Slik gjør du», the scope picker as the filter, the key figures
+           (kit Metric tiles, the stored row order and the tester's own tiles), «Trenger oppmerksomhet», then the sections as kit DashboardSection
+           cards. The figures, widget ids, settings and deep links are unchanged; only the frame is the kit's. Preparation, coverage, readiness,
+           approval and source status only: execution results are shown in «Brukerhistorier» alone (user decision 2026-12-12), so no status row. *@
+        @* Test ids the kit renders from parameters (TestIdPrefix, DashboardAttention, SummaryTestId), listed in interaction-inventory.json:
+           data-testid="mto-page", data-testid="mto-refresh", data-testid="mto-updated", data-testid="mto-guide-link", data-testid="mto-attention",
+           data-testid="mto-attention-item", data-testid="mto-attention-text", data-testid="mto-attention-open", data-testid="mto-e2e-followup",
+           data-testid="mto-next", data-testid="mto-next-text", data-testid="mto-next-go", data-testid="mto-e2e-more", data-testid="mto-table-toggle". *@
+        var home = HomeOf();
+        var hasProject = !_loading && _ws?.Facts.ProjectKey is not null;
+        var waiting = hasProject && (_scopeError is not null || _waitsForModule);
+        var homeLoading = _loading || hasProject && !waiting && (_overviewLoading || _overviewError is null && !ScopeInvalid && home is null);
+        var homeEmpty = homeLoading || _ws?.Facts.ProjectKey is null || waiting || !_overviewLoading && (_overviewError is not null || ScopeInvalid);
+        @* While reading, the progress steps stand where the figures will be (Empty, not the kit's Loading): they say which part is being read,
+           which the first read after an import needs. aria-busy follows the figures, not only the workspace (tests wait for aria-busy=false). *@
+        <DashboardPage Language="nb" TestIdPrefix="mto" Title="Testoversikt" TitleTestId="twh-title"
+                       Purpose="Hvor langt testforberedelsen er kommet i valgt utvalg, og hva som må følges opp."
+                       GuideHref="@UserGuideContent.Href("manual-testing")"
+                       UpdatedAt="@(_draft is null ? _overviewReadAt : null)"
+                       OnRefresh="@(_overviewReadAt is not null && _draft is null ? EventCallback.Factory.Create(this, RefreshOverviewAsync) : EventCallback.Empty)"
+                       Refreshing="_overviewLoading"
+                       Navigation="HomeNavigation"
+                       TitleActions="@(hasProject && CanWrite && _draft is null ? HomeTitleActions : null)"
+                       Notices="@HomeNotices(home is not null)"
+                       Filters="@(hasProject ? HomeFilters : null)"
+                       KpiLabel="Nøkkeltall"
+                       Kpis="@(home is null ? null : HomeKpis(home))"
+                       KpiTools="@(home is null ? null : HomeKpiTools)"
+                       Attention="@(home is null ? null : AttentionOf(home))" AttentionTitle="Trenger oppmerksomhet" OnAttention="OnAttentionAsync"
+                       Sections="@(home is null ? null : HomeSections(home))"
+                       Empty="@(homeEmpty ? HomeEmpty(homeLoading) : null)"
+                       aria-busy="@(homeLoading ? "true" : "false")" />
+    }
+    else
+    {
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="plans" Title="Testplaner"
         ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis"
-        Lead="@(IsHome ? "Status for testforberedelsen i valgt utvalg." : "Opprett, åpne og overfør testplanene for applikasjonen. Testtilfellene forberedes i Planlegg og klargjør.")">
+        Lead="Opprett, åpne og overfør testplanene for applikasjonen. Testtilfellene forberedes i Planlegg og klargjør.">
         <Help><BirkNext.Web.Components.HelpLink Topic="manual-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
@@ -44,414 +82,7 @@
             <p class="mt-alert" role="alert" data-testid="mt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mt-retry">Prøv igjen</Button></p>
         }
 
-        @if (facts.ProjectKey is not null && IsHome)
-        {
-            @* Testoversikt (2026-11-25): the shared selection (module → specification, the same one Finn og forstå reads), the scope the figures use,
-               and the parts System Settings → Manuell testing → Testoversikt switches on. Preparation, coverage, readiness, approval and source status
-               only — never execution results. *@
-            <BirkNext.Web.Components.SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" />
-            @* OpenSpec (2026-11-27): current / proposed / archived source status; renders nothing for a Spec Kit project. *@
-            <BirkNext.Web.Components.ManualTesting.OpenSpecSourcePanel ProjectKey="@facts.ProjectKey" />
-            @* Testoversikt redesign (2026-11-26): one toolbar for the scope, the four core figures first, then what needs follow-up, test readiness,
-               modules and the rest. Widget ids, settings and figures are unchanged; only the presentation and order changed. *@
-            <div class="mto-toolbar" data-testid="mto-toolbar">
-                @if (_draft is null && (_overviewReadAt is not null || CanWrite))
-                {
-                    @* One row (the toolbar is a grid: each item alone on its own line looked scattered). *@
-                    <div class="mto-toolbar-row">
-                        @if (_overviewReadAt is { } readAt)
-                        {
-                            @* 2026-12-01: every figure on this page is read once from the server; say when, and let the tester read them again (another tab or
-                               another tester may have changed plans, cases or results meanwhile). *@
-                            <span class="mt-muted msb-small" data-testid="mto-read-at">Tall lest @readAt.ToLocalTime().ToString("HH:mm")</span>
-                            <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_overviewLoading" OnClick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</Button>
-                        }
-                        @if (CanWrite) { <Button Variant="ButtonVariant.Link" Class="msb-small mto-customize" OnClick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</Button> }
-                    </div>
-                }
-                @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
-                @if (SourceBaseline is { } sb)
-                {
-                    @* 2026-12-07 (user: noise — 7 lines of file names, import times and SHA-256 at the top): one line; the components, their import
-                       times and fingerprints are behind «Vis kilder». A warning for a newer version is still shown at once (it changes the figures). *@
-                    <details class="mt-muted msb-small mto-source" data-testid="mto-source">
-                        <summary>Kilde: <span data-testid="mto-source-text">@sb.Text</span>@(sb.Components.Count > 0 ? $" + {sb.Components.Count} {(sb.Components.Count == 1 ? "komponent" : "komponenter")}" : "") · <span class="msb-link">Vis kilder</span></summary>
-                        <ul class="mto-source-list">
-                            <li title="@sb.Main.Fingerprint">@sb.Main.Detail</li>
-                            @foreach (var component in sb.Components)
-                            {
-                                <li data-testid="mto-source-component" data-import="@component.InUse.ImportId" title="@component.Fingerprint">Komponent: <span>@component.Detail</span></li>
-                            }
-                        </ul>
-                    </details>
-                    @if (sb.Warning is { } stale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-stale">@stale</p> }
-                    @* Per component (2026-12-01): a warning only for a newer version of THAT component (adding a component never makes another one «older»). *@
-                    @foreach (var component in sb.Components)
-                    {
-                        @if (component.Warning is { } componentStale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-component-stale" data-import="@component.InUse.ImportId">@componentStale</p> }
-                    }
-                }
-            </div>
-            @if (_scopeError is { } scopeError)
-            {
-                <p class="mt-alert" role="alert" data-testid="mto-scope-error">Utvalget kunne ikke leses. @scopeError <Button Variant="ButtonVariant.Link" OnClick="OnScopeChangedAsync" data-testid="mto-scope-retry">Prøv igjen</Button></p>
-            }
-            else if (_waitsForModule)
-            {
-                @* 2026-12-06: nothing is read for the whole project until a module (or «Alle moduler») is chosen — it took long on a large project. *@
-                <p class="mt-muted mto-choose-module" role="status" data-testid="mto-choose-module">Velg en modul ovenfor for å se testoversikten. «Alle moduler» henter hele prosjektet og tar lengre tid.</p>
-            }
-            else if (_overviewLoading)
-            {
-                <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testoversikt …" Stages="@(_overviewSteps?.Stages ?? [])" TestId="mto-loading" HeadingId="mto-loading-heading" />
-            }
-            else if (_overviewError is { } oe)
-            {
-                <p class="mt-alert" role="alert" data-testid="mto-error">Kunne ikke hente testoversikten. @oe <Button Variant="ButtonVariant.Link" OnClick="LoadOverviewAsync" data-testid="mto-retry">Prøv igjen</Button></p>
-            }
-            else if (_overview is { } scopeOverview && _level == O.Level.Specification && O.Of(scopeOverview, CurrentScope).Specifications.Count == 0)
-            {
-                <p class="mt-alert" role="alert" data-testid="mto-scope-invalid">Den valgte spesifikasjonen finnes ikke i oversiktens kildegrunnlag. Velg en gyldig spesifikasjon eller et bredere utvalg.</p>
-            }
-            else if (_overview is { } ov && _ws?.ProjectKey == ov.ProjectKey)
-            {
-                var slice = O.Of(ov, CurrentScope);
-                var fig = O.Compute(slice, ov.Plans);
-                var explain = On("display.explanations");
-                var attention = O.P1Attention(slice);
-                var blockers = O.Blockers(slice);
-                var changes = O.SourceChanges(slice);
-                @if (_draft is not null) { @CustomizePanel() }
-                // 2026-12-01: the end-to-end figures (flows found in the source) are computed once and shown in ONE card («Ende-til-ende»).
-                // 2026-12-02: the flows are limited to the scope by their own sources; their cases are matched by identity over ALL manual cases. An E2E
-                // case is attributed to the flow's source (often outside any module), so the module's cases alone never held it: SkoleService kept
-                // «3 scenarioer uten testtilfelle» after an E2E plan had prepared all three (M2LB, browser journey 2026-12-02).
-                var e2e = _manualE2E is { } e2eDiscovery
-                    ? TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, ov.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path))
-                    : null;
-                // 2026-12-01: while the scope has no test cases, «Godkjente» and «Klar til testing» are shown inside the «Testtilfeller» card (as its
-                // figures, same values) instead of as two more zero tiles. Customising the row still shows every card where it stands.
-                // 2026-12-04 («Too many tiles»): always — the two figures are part of «Testtilfeller», so the main row has three cards, not five.
-                var foldCases = _draft is null && KpiShown("metric.testCases");
-                var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).Where(id => !(foldCases && id is "metric.approved" or "metric.ready")).ToList();
-                @* 2026-12-03: which population the figures are for — the selection, while a card marked «hele prosjektet» (Testplaner, the E2E plan
-                   action) is the whole project. Different scopes are legitimate; they are said, never silently mixed. *@
-                @* 2026-12-07 (noise): the explanation of «hele prosjektet» is the line's tooltip; the line says only the selection. *@
-                <p class="mt-muted msb-small mto-scope-line" data-testid="mto-scope-line" title="@($"Det som er merket «hele prosjektet», gjelder {_ws?.ProjectName ?? ov.ProjectKey}.")">Utvalg: <strong>@O.ScopeName(CurrentScope)</strong></p>
-                <section class="mto-kpis mto-kpis-core" aria-label="Nøkkeltall" data-count="@kpis.Count" data-testid="mto-kpis">
-                    @foreach (var kpiId in kpis)
-                    {
-                        <div class="mto-kpi-slot" data-slot="@kpiId" @key="kpiId">
-                            @CoreKpi(kpiId, fig, slice, explain, e2e, foldCases)
-                            @if (_draft is not null)
-                            {
-                                var pos = kpis.IndexOf(kpiId);
-                                var name = KpiName(kpiId);
-                                <span class="mto-slot-tools" role="group" aria-label="@($"Ordne {name}")" data-testid="mto-slot-tools">
-                                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(pos == 0)" OnClick="() => MoveKpi(kpiId, -1, kpis)" aria-label="@($"Flytt {name} til venstre")" data-testid="mto-slot-up">←</Button>
-                                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(pos == kpis.Count - 1)" OnClick="() => MoveKpi(kpiId, 1, kpis)" aria-label="@($"Flytt {name} til høyre")" data-testid="mto-slot-down">→</Button>
-                                    <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => SetShown(kpiId, false)" data-testid="mto-slot-hide">Skjul flis</Button>
-                                </span>
-                            }
-                        </div>
-                    }
-                </section>
-                @if (_draft is null)
-                {
-                    var nextStep = ManualTestingNextStep.Of(fig, O.BasisOf(slice), attention.FirstOrDefault(a => a.Key == "p1-uncovered").Text);
-                    <section class="mto-next" aria-label="Neste steg" data-testid="mto-next" data-step="@nextStep.Kind">
-                        <span class="mto-next-k">Neste steg</span>
-                        @if (nextStep.Href is { } nextHref) { <a class="btn btn-primary btn-sm mto-next-go" href="@nextHref" data-testid="mto-next-go">@nextStep.Action</a> }
-                        else { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Class="mto-next-go" Disabled="@_drillBusy" OnClick="@(() => OpenInDiscoverAsync(slice, "panel.p1Attention", "p1-uncovered"))" data-testid="mto-next-go">@nextStep.Action</Button> }
-                        <span class="mto-next-text" data-testid="mto-next-text">@nextStep.Text</span>
-                    </section>
-                }
-                @* 2026-12-13: the classification rules' notice — a full-width line under «Neste steg», not a tile among the key figures. *@
-                @ClassificationNotice()
-                @if (_tileError is { } tileError) { <p class="msb-error" role="alert" data-testid="mto-tile-error">@tileError</p> }
-                @if (_tileNotice is { } tileNotice) { <p class="mt-muted msb-small" role="status" data-testid="mto-tile-notice">@tileNotice</p> }
-                @if (_tileEditing)
-                {
-                    <BirkNext.Web.Components.ManualTesting.KpiTileEditor Tile="_tileEdit" Count="TileCountNow" Busy="_tileBusy"
-                        OnSave="SaveEditedTileAsync" OnCancel="() => _tileEditing = false" />
-                }
-                <section class="mto-kpis mto-kpis-secondary" aria-label="Flere nøkkeltall" data-testid="mto-kpis-secondary">
-                    @if (On("metric.testPlans"))
-                    {
-                        <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.testPlans"><span class="mto-kpi-k">Testplaner</span><span class="mto-kpi-v">@fig.Plans</span>
-                            @if (explain) { <span class="mto-kpi-e" data-explain="true">Med testtilfeller i utvalget</span> }</a>
-                    }
-                    @* 2026-11-26: optional scenario type figures (unique acceptance scenarios; «—» when unavailable). The four US tiles moved into
-                       «Brukerhistorier» (2026-12-12). *@
-                    @Kpi("metric.functionalScenarios", "Funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.Functional), "Akseptansescenarioer om oppførsel eller resultat", explain)
-                    @Kpi("metric.nonFunctionalScenarios", "Ikke-funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.NonFunctional), "Blandede scenarioer telles ikke her", explain)
-                    @* 2026-12-04: shared test plans (whole project): shown only when the project has one. *@
-                    @{ var sharedCopies = ov.Plans.Where(x => x.SharedBy is not null).ToList(); var sharedMine = ov.Plans.Count(x => x.Published); }
-                    @if (sharedCopies.Count + sharedMine > 0)
-                    {
-                        @if (On("metric.sharedPlans"))
-                        {
-                            @* 2026-12-04: the tile names the plans it counts («1 delt av deg» alone did not say which plan). *@
-                            var sharedNames = ov.Plans.Where(x => x.Published).Select(x => (Name: x.Name, Mine: true)).Concat(sharedCopies.Select(x => (Name: x.Name, Mine: false))).ToList();
-                            <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedPlans"><span class="mto-kpi-k">Delte testplaner</span><span class="mto-kpi-v">@(sharedCopies.Count + sharedMine)</span>
-                                <span class="mto-kpi-names" data-testid="mto-shared-names">@foreach (var (sharedName, mine) in sharedNames.Take(3)) { <span class="mto-kpi-name" title="@sharedName">@(mine ? "Delt av deg: " : "Delt med deg: ")<strong>@sharedName</strong></span> }
-                                    @if (sharedNames.Count > 3) { <span class="mto-kpi-name">og @(sharedNames.Count - 3) til</span> }</span>
-                                @if (explain) { <span class="mto-kpi-e" data-explain="true">@sharedCopies.Count delt med deg · @sharedMine delt av deg</span> }</a>
-                        }
-                        @if (On("metric.sharedUpdates") && sharedCopies.Count > 0)
-                        {
-                            <a class="mto-kpi" href="manual-testing/plans?create=import" data-testid="mto-kpi" data-widget="metric.sharedUpdates"><span class="mto-kpi-k">Ny versjon av delte testplaner</span><span class="mto-kpi-v">@sharedCopies.Count(x => x.NewerSharedRevision is not null)</span>
-                                @if (explain) { <span class="mto-kpi-e" data-explain="true">Hentes under Testplaner → Importer testplan</span> }</a>
-                        }
-                        @if (On("metric.sharedMissing") && sharedCopies.Count > 0)
-                        {
-                            var missing = sharedCopies.Where(x => x.SharedMissing is not null).ToList();
-                            <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedMissing"><span class="mto-kpi-k">Delte scenarioer som mangler her</span><span class="mto-kpi-v">@(missing.Count == 0 ? "—" : missing.Sum(x => x.SharedMissing!.Value).ToString())</span>
-                                @if (explain) { <span class="mto-kpi-e" data-explain="true">Finnes i eierens kildeversjon, men ikke i prosjektet ditt</span> }</a>
-                        }
-                    }
-                </section>
-
-                @if (StoriesSlot == 0) { @StoriesSection(ov) }
-
-                @* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» directly after the key figures — the plans and the scenarios' readiness are
-                   visible without scrolling past follow-up lists. Order: key figures → this → «Viktig å følge opp» → modules and detailed analysis. *@
-                @if (On("panel.testPlans") && ov.Plans.Count > 0 || On("chart.scenarioReadiness") || On("panel.recentChanges") && ov.RecentRevisions.Count > 0)
-                {
-                    <section class="mto-band mto-band-insight" aria-labelledby="mto-band-insight-h" data-testid="mto-band" data-band="insight">
-                        @* 2026-12-04: one heading (the band's), the scope as a chip; the plan kinds are small labels, not three more bold headings. *@
-                        <h2 class="mto-band-h" id="mto-band-insight-h">Testplaner og klargjøring <Tag Color="UiColor.Neutral" Title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</Tag></h2>
-                        <div class="mto-grid mto-grid-insight">
-                            @if (On("panel.testPlans") && ov.Plans.Count > 0)
-                            {
-                                @* 2026-12-06: the panel is shared with Teknisk testoversikt (OverviewPlansPanel); the cards, groups and test ids are unchanged. *@
-                                <BirkNext.Web.Components.ManualTesting.OverviewPlansPanel Plans="ov.Plans" PlanRoute="@M.PlanRoute" PlansRoute="@M.PlansRoute" />
-                            }
-                            @if (On("chart.scenarioReadiness"))
-                            {
-                                @ReadinessCards(slice, O.ScenarioReadiness(slice))
-                            }
-                            @if (On("panel.recentChanges") && ov.RecentRevisions.Count > 0)
-                            {
-                                <section class="mto-card" data-testid="mto-widget" data-widget="panel.recentChanges"><h3 class="mto-card-h">Siste endringer</h3>
-                                    <ul class="mto-plans">@foreach (var r in ov.RecentRevisions.Take(8)) { <li>@r.SavedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · <a href="@($"{M.PlanRoute}?draft={r.PlanId}")">@r.PlanName</a> <span class="mt-muted msb-small">versjon @r.Revision · @r.Reason · @r.SavedBy</span></li> }</ul></section>
-                            }
-                        </div>
-                    </section>
-                }
-
-                @if (StoriesSlot == 1) { @StoriesSection(ov) }
-
-                @* «Dette bør følges opp»: only follow-up computed from stored data; a short empty state when nothing in the scope needs it. *@
-                var actionWidgets = new[] { "panel.p1Attention", "chart.blockers", "chart.sourceChanges" }.Where(On).ToList();
-                @if (actionWidgets.Count > 0)
-                {
-                    // Follow-up v4 (2026-11-26): a plan with scenarios not run, failed or blocked is follow-up too — the empty text used to ignore it.
-                    var openPlans = On("panel.testPlans") ? ov.Plans.Where(pl => pl.Execution is { NotRun: > 0 } || pl.Execution is { Failed: > 0 } || pl.Execution is { Blocked: > 0 }).ToList() : [];
-                    var e2eMissing = On("metric.e2e") ? e2e?.FirstOrDefault(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing && f.Value > 0) : null;
-                    var anyAction = (On("panel.p1Attention") && attention.Count > 0) || (On("chart.blockers") && blockers.Any(b => b.Value > 0)) || (On("chart.sourceChanges") && changes.Any(b => b.Value > 0))
-                        || openPlans.Count > 0 || e2eMissing is not null;
-                    <section class="mto-band mto-band-action" aria-labelledby="mto-band-action-h" data-testid="mto-band" data-band="action">
-                        <h2 class="mto-band-h" id="mto-band-action-h">Viktig å følge opp</h2>
-                        @if (!anyAction)
-                        {
-                            <p class="mto-band-empty" data-testid="mto-action-empty">Ingenting i utvalget krever oppfølging nå: ingen P1-scenarioer mangler testtilfeller, og ingen testtilfeller er blokkert eller har endret kilde.</p>
-                        }
-                        <div class="mto-grid mto-grid-3">
-                            @if (On("panel.p1Attention") && attention.Count > 0)
-                            {
-                                @* V12 follow-up (2026-11-27): a scenario line opens Finn og forstå with exactly the scenarios it counts (same scope, P1); no inline
-                                   list of hundreds of scenarios here. The band heading already says «Viktig å følge opp». *@
-                                <section class="mto-card mto-attention" data-testid="mto-widget" data-widget="panel.p1Attention" aria-label="P1-oppfølging">
-                                    <ul class="mto-action-list">@foreach (var (k, text) in attention)
-                                        { var key = k;
-                                          <li data-key="@k"><button type="button" class="mto-action-item mto-attention-open" disabled="@_drillBusy"
-                                            @onclick="@(() => OpenInDiscoverAsync(slice, "panel.p1Attention", key))" data-testid="mto-attention-open"
-                                            data-destination="@(key == "p1-uncovered" ? "discover" : "plan")"><span>@text</span><span class="mto-action-go" aria-hidden="true">›</span></button></li> }</ul>
-                                    @if (_drillError is { } navError && _drill is null) { <p class="mt-alert msb-small" role="alert" data-testid="mto-drill-error">@navError</p> }
-                                    <p class="msb-small mto-card-links"><a href="@M.DiscoverRoute">Se scenarioer</a> · <a href="@M.PlanRoute">Se testtilfeller</a></p></section>
-                            }
-                            @if (e2eMissing is { } missing)
-                            {
-                                @* 2026-12-01: end-to-end scenarios (flows found in the source) without a test case — opens exactly those scenarios. *@
-                                <section class="mto-card mto-attention" data-testid="mto-widget" data-widget="followup.e2e" aria-label="Ende-til-ende-oppfølging">
-                                    <ul class="mto-action-list"><li data-key="e2e-missing"><button type="button" class="mto-action-item" data-testid="mto-e2e-followup"
-                                        @onclick="() => OpenManualE2EAsync(missing)"><span>@missing.Value manuell@(missing.Value == 1 ? "" : "e") E2E-scenario@(missing.Value == 1 ? "" : "er") uten testtilfelle</span><span class="mto-action-go" aria-hidden="true">›</span></button></li></ul>
-                                </section>
-                            }
-                            @ActionList("chart.blockers", "Testbarhet og blokkeringer", "blocker", blockers, $"{O.NotReady(slice)} av {fig.Cases} testtilfeller er ikke klare. Ett testtilfelle kan ha flere årsaker.", slice)
-                            @ActionList("chart.sourceChanges", "Kildeendringer", "source", changes, "Sammenlignet med testtilfellets egen spesifikasjon. «Kunne ikke sammenlignes» betyr ikke at noe er fjernet.", slice)
-                            @if (openPlans is { Count: > 0 } open)
-                            {
-                                <section class="mto-card mto-actions-card" data-testid="mto-widget" data-widget="panel.planExecution"><h3 class="mto-card-h">Sprintplaner med gjenstående AC-er</h3>
-                                    <ul class="mto-action-list">
-                                        @foreach (var pl in open.Take(5))
-                                        {
-                                            var ex = pl.Execution!;
-                                            <li><a class="mto-action-item" href="@($"manual-testing/plan-execution?plan={pl.Id}")" data-testid="mto-plan-open-items">
-                                                <span class="mto-action-icon is-plan" aria-hidden="true"></span>
-                                                <span class="mto-action-count">@ex.NotRun</span>
-                                                <span class="mto-action-text">ikke kjørt i «@pl.Name»@(ex.Failed + ex.Blocked > 0 ? $" · {ex.Failed} feilet · {ex.Blocked} blokkert" : "")</span>
-                                                <span class="mto-action-go" aria-hidden="true">›</span></a></li>
-                                        }
-                                        @* V4 round 7: the five shown are said to be five of all open plans (never a silent cut). *@
-                                        @if (open.Count > 5)
-                                        {
-                                            <li class="mt-muted msb-small" data-testid="mto-plan-open-more">og @(open.Count - 5) sprintplaner til — <a href="@M.PlanRoute">se alle testplaner</a></li>
-                                        }
-                                    </ul></section>
-                            }
-                        </div>
-                    </section>
-                }
-
-                @if (StoriesSlot == 2) { @StoriesSection(ov) }
-
-                @* A follow-up list (UX-107) opens directly under «Viktig å følge opp», compact; a chart's list opens next to its chart further down. *@
-                @if (_drill is { } fk && IsFollowUpDrill(fk.Chart) && !OpensScenarios(fk.Chart, fk.Key) && DrillFor(slice, fk.Chart, fk.Key) is { } followDrill)
-                {
-                    @DrillPanel(followDrill)
-                }
-
-                <section class="mto-band" aria-labelledby="mto-band-ready-h" data-testid="mto-band" data-band="readiness">
-                    <h2 class="mto-band-h" id="mto-band-ready-h">Testberedskap</h2>
-                    <div class="mto-grid mto-grid-3">
-                        @Chart("chart.preparation", "Testforberedelse", O.Preparation(slice), "Trinnene overlapper og summeres ikke.", false)
-                        @* 2026-12-02: both charts count the same population (akseptansescenarioer + dokumenterte tester, one per identity) and say how many. *@
-                        @{ var eligibleCount = O.BasisOf(slice).Eligible; var noneCovered = O.BasisOf(slice) is { Eligible: > 0, EligibleCovered: 0 }; }
-                        @Chart("chart.priority", "Scenarioer etter prioritet", O.Priority(slice),
-                            eligibleCount is { } en ? $"{en} akseptansescenarioer og dokumenterte tester, hvert i én gruppe. Prioritet slik spesifikasjonen oppgir den. Krav uten scenario er ikke med." : "Prioritet slik spesifikasjonen oppgir den.", false)
-                        @* 2026-12-03: while no scenario in the scope has a case, the gaps are exactly the priority groups beside — said in one line instead of
-                           the same bars twice (M2LB SkoleService: 25/36/4/0 in both charts). Once a case exists, the bars show what is still missing. *@
-                        @Chart("chart.coverageGaps", "Manglende testdekning", noneCovered ? [] : O.Gaps(slice),
-                            eligibleCount is { } eg ? $"Av de {eg} scenarioene: de som ikke har noe lagret testtilfelle i en aktiv testplan (ikke utviklertester)." : "Scenarioer uten tilknyttede manuelle testtilfeller (ikke utviklertester).", false,
-                            empty: noneCovered ? $"Ingen av de {eligibleCount} scenarioene har testtilfelle ennå: alle mangler dekning, fordelt som i «Scenarioer etter prioritet»." : null)
-                    </div>
-                </section>
-
-                <section class="mto-band" aria-labelledby="mto-band-modules-h" data-testid="mto-band" data-band="modules">
-                    <h2 class="mto-band-h" id="mto-band-modules-h">@(_level switch { O.Level.Project => "Moduler", O.Level.Module => "Spesifikasjoner", _ => "Brukerhistorier" })</h2>
-                    <div class="mto-grid mto-grid-wide">
-                        @Chart("chart.moduleCoverage", _level switch { O.Level.Project => "Testdekning per modul", O.Level.Module => "Testdekning per spesifikasjon", _ => "Testdekning per brukerhistorie" },
-                            O.Coverage(slice, _level), slice.ScenariosAvailable ? "Andel scenarioer med minst ett lagret manuelt testtilfelle — ikke utviklertestdekning." : "Ikke tilgjengelig: spesifikasjonen er ikke lagret for prosjektet.", true, wide: true, limit: 8)
-                        @Chart("chart.moduleApproval", "Godkjenning per modul", O.ModuleApproval(slice), "Godkjente av lagrede testtilfeller.", false, limit: 8)
-                    </div>
-                    @if (On("display.moduleOverview") && O.Rows(slice, _level) is { Count: > 0 } rows)
-                    {
-                        <section class="mto-card mto-table-card" data-testid="mto-widget" data-widget="display.moduleOverview">
-                            @* 2026-12-03: «per kilde» when the rows include documentation sources (a document that is not a specification). *@
-                            <h3 class="mto-card-h" data-testid="mto-table-title">@(_level switch { O.Level.Project => "Oversikt per modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Testgrunnlag per kilde" : "Oversikt per spesifikasjon", _ => "Oversikt per brukerhistorie" })</h3>
-                            @* 2026-12-02: a compact summary first; the rows are collapsed when there are many (critical gaps stay in «Viktig å følge opp»). *@
-                            <p class="msb-small mto-table-summary" data-testid="mto-table-summary">@rows.Count rad@(rows.Count == 1 ? "" : "er") ·
-                                @(rows.Sum(x => x.Scenarios ?? 0).ToString("N0", Nb)) scenarioer · @(rows.Sum(x => x.Requirements ?? 0).ToString("N0", Nb)) krav uten scenario ·
-                                @(rows.Sum(x => x.Covered ?? 0).ToString("N0", Nb)) scenarioer med testtilfelle</p>
-                            <details class="mto-table-details" open="@(rows.Count <= 12)" data-testid="mto-table-details">
-                            @* 2026-12-03 (§17): the toggle says what it shows; the sort by case figures (not columns) sits with the table it sorts. *@
-                            <summary data-testid="mto-table-toggle">Vis tabellen (@rows.Count rad@(rows.Count == 1 ? "" : "er"))</summary>
-                            @* 2026-12-04: «Testtilfeller» and «Godkjent» are columns (sortable like the others) instead of a «Sorter etter testtilfeller» panel and a
-                               «Flere måltall» toggle on every row. *@
-                            <div class="mto-table-scroll" tabindex="0" role="region" aria-label="Tabell med tall per rad">
-                            <table class="mto-table">
-                                <thead><tr>
-                                    @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Kilde" : "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Med testtilfelle"), ("cases", "Testtilfeller"), ("approved", "Godkjent"), ("followup", "Til oppfølging") })
-                                    {
-                                        var c = col;
-                                        <th scope="col" class="@(c == "name" ? null : "mto-num")" aria-sort="@(_sortCol == c ? (_sortDesc ? "descending" : "ascending") : "none")">
-                                            <button type="button" class="mto-sort" aria-pressed="@(_sortCol == c ? "true" : "false")" @onclick="() => SortBy(c)" data-testid="mto-sort" data-col="@c"
-                                                    title="@(c == "followup" ? "Testtilfeller til oppfølging" : null)">@head<span class="mto-sort-mark" aria-hidden="true">@if (_sortCol == c) {<Icon Name="@(_sortDesc ? IconName.SortDown : IconName.SortUp)" />}</span></button></th>
-                                    }
-                                </tr></thead>
-                                <tbody>
-                                    @{ var sorted = SortRows(rows).ToList(); if (_level == O.Level.Project) sorted = [.. sorted.OrderBy(x => O.OutsideModulesRank(x.Module))];
-                                       sorted = [.. sorted.OrderBy(x => x.Documentation)]; var outsideShown = false; var documentationShown = false;
-                                       // 2026-12-07 (noise: 8 of 15 M2LB modules were all zeros and «Ikke relevant»): rows with nothing in them are behind a toggle.
-                                       if (!_showEmptyRows) sorted = [.. sorted.Where(x => !IsEmptyRow(x))]; }
-                                    @foreach (var row in sorted)
-                                    {
-                                        var r = row;
-                                        var outside = _level == O.Level.Project && O.OutsideModulesRank(row.Module) > 0;
-                                        if (outside && !outsideShown)
-                                        {
-                                            outsideShown = true;
-                                            @* Project-level audit (2026-11-27): the groups outside every module are not shown as ordinary modules. *@
-                                            <tr class="mto-group-row" data-testid="mto-outside-modules"><th colspan="7" scope="rowgroup">Utenfor modulene</th></tr>
-                                        }
-                                        if (row.Documentation && !documentationShown)
-                                        {
-                                            documentationShown = true;
-                                            @* 2026-12-03 (M2LB SkoleService «docs»): a document the catalog reads requirements from but that is not a specification and
-                                               states no scenario. Kept and counted (its requirements are in «Krav uten scenario» and in the traceability), shown apart. *@
-                                            <tr class="mto-group-row" data-testid="mto-documentation-sources"><th colspan="7" scope="rowgroup">Øvrig dokumentasjonsgrunnlag
-                                                <span class="mt-muted msb-small mto-group-why">Dokumenter som ikke er spesifikasjoner og ikke har scenarioer. Kravene deres er med i sporbarheten.</span></th></tr>
-                                        }
-                                        <tr data-testid="mto-row" data-key="@row.Key" data-outside="@(outside ? "true" : "false")" data-documentation="@(row.Documentation ? "true" : "false")">
-                                            <td>
-                                                <div class="mto-row-name">
-                                                    @if (_level == O.Level.Project && row.Module is { } mod && (outside || _modules.Contains(mod)))
-                                                    { <button type="button" class="msb-link mto-row-open" aria-label="Åpne @row.Label i Finn og forstå" @onclick="() => OpenModuleAsync(mod)" data-testid="mto-row-open">@row.Label</button> }
-                                                    else { <span class="mto-row-title">@row.Label</span> }
-                                                    @if (outside && O.OutsideModulesWhy(row.Module) is { } why) { <span class="mt-muted msb-small mto-row-why" data-testid="mto-row-why">@why</span> }
-                                                </div>
-                                            </td>
-                                            @* 2026-12-03 (§18): a count opens exactly the records it counts in Finn og forstå (same row definition as the cell). *@
-                                            <td class="mto-num" data-testid="mto-row-scenarios">@RowCount(slice, "row.scenarios", r, r.Scenarios, "scenarioer")</td>
-                                            <td class="mto-num" data-testid="mto-row-requirements" title="Krav som ikke har noe akseptansescenario ennå. De er med i sporbarheten, men telles ikke som scenarioer.">@RowCount(slice, "row.requirements", r, r.Requirements, "krav uten scenario")</td>
-                                            @* 2026-12-03: an explicit fraction; a row without scenarios has no coverage («Ikke relevant», never «0 %»). *@
-                                            <td class="mto-num" data-testid="mto-row-share" data-applicable="@(row.Scenarios is > 0 ? "true" : "false")"
-                                                title="@(row.Scenarios is > 0 and var rs && row.Covered is { } rc ? $"{rc} av {rs} scenarioer har manuelle testtilfeller ({O.Share(rc, rs)})" : row.Scenarios == 0 ? "Ikke relevant: raden har ingen scenarioer." : null)">@(row.Scenarios is > 0 and var ts && row.Covered is { } tc ? $"{tc} av {ts}" : row.Scenarios == 0 ? "Ikke relevant" : "—")</td>
-                                            <td class="mto-num" data-testid="mto-row-cases">@row.Cases</td>
-                                            <td class="mto-num" data-testid="mto-row-approved">@row.Approved</td>
-                                            <td class="mto-num @(row.FollowUp > 0 ? "mto-num-attention" : null)" data-testid="mto-row-followup">@row.FollowUp</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                            </div>
-                            @{ var hiddenEmpty = rows.Count(IsEmptyRow); }
-                            @if (hiddenEmpty > 0)
-                            {
-                                <Button Variant="ButtonVariant.Link" Class="msb-small mto-empty-rows" OnClick="() => _showEmptyRows = !_showEmptyRows" data-testid="mto-empty-rows" aria-pressed="@(_showEmptyRows ? "true" : "false")">
-                                    @(_showEmptyRows ? $"Skjul {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller" : $"Vis {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller")</Button>
-                            }
-                            </details>
-                        </section>
-                    }
-                    else if (On("display.moduleOverview"))
-                    {
-                        <section class="mto-card mto-table-card" data-testid="mto-widget" data-widget="display.moduleOverview">
-                            <h3 class="mto-card-h">@(_level switch { O.Level.Project => "Oversikt per modul", O.Level.Module => "Oversikt per spesifikasjon", _ => "Oversikt per brukerhistorie" })</h3>
-                            <p class="mto-band-empty" data-testid="mto-module-overview-empty">Ingen rader er tilgjengelige for dette utvalget.</p>
-                        </section>
-                    }
-                </section>
-
-                @if (_drill is { } dk && !IsFollowUpDrill(dk.Chart) && DrillFor(slice, dk.Chart, dk.Key) is { } drill)
-                {
-                    @DrillPanel(drill)
-                }
-
-                var moreWidgets = new[] { "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" };
-                @if (moreWidgets.Any(On))
-                {
-                    <section class="mto-band" aria-labelledby="mto-band-more-h" data-testid="mto-band" data-band="more">
-                        <h2 class="mto-band-h" id="mto-band-more-h">Detaljert analyse</h2>
-                        <div class="mto-grid mto-grid-3">
-                            @Chart("chart.scenarioTypes", "Scenarioer etter type", O.ScenarioTypes(slice), "Akseptansescenarioer; et blandet scenario telles bare som blandet.", false)
-                            @Chart("chart.nfrCategories", "Ikke-funksjonelle scenarioer per kategori", O.NonFunctionalCategories(slice), "Ikke-funksjonelle og blandede scenarioer; et scenario med flere kvalitetsegenskaper står i flere søyler.", false)
-                            @Chart("chart.gapsByType", "Manglende dekning etter type", O.GapsByType(slice), "Akseptansescenarioer uten lagret testtilfelle.", false)
-                            @if (On("chart.history"))
-                            {
-                                <section class="mto-card" data-testid="mto-widget" data-widget="chart.history"><h3 class="mto-card-h">Utvikling i testforberedelse</h3>
-                                    <p class="mt-muted msb-small" data-testid="mto-history-unavailable">Historiske tall er ikke tilgjengelige: tilstanden på tidligere tidspunkter lagres ikke, og tall beregnes aldri bakover.</p></section>
-                            }
-                            @Chart("panel.translationReview", "Oversettelser til gjennomgang", O.Translations(slice), "Fra lagret oversettelsesstatus; ingenting oversettes for å vise dette.", false)
-                        </div>
-                    </section>
-                }
-                @if (StoriesSlot == 3) { @StoriesSection(ov) }
-            }
-        }
-        else if (facts.ProjectKey is not null)
+        @if (facts.ProjectKey is not null)
         {
             @* Testplaner restructure (2026-12-02): one action → one form → one preview → one result. Before, «+ Ny testplan», «Foreslå testplan»
                and «Lag E2E-testplan» opened overlapping forms on one long page (the suggestion was a fourth start method inside Ny testplan, the
@@ -474,7 +105,7 @@
             {
                 <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mt-plans-reload-error">
                     Kunne ikke hente testplanene på nytt. Listen under er slik den var, og kan mangle det du nettopp endret. <span class="mt-muted">(@reloadError)</span>
-                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_reloading" OnClick="ReloadQuietlyAsync" data-testid="mt-plans-reload-retry">Prøv igjen</Button>
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_reloading" DisabledReason="Henter testplanene …" OnClick="ReloadQuietlyAsync" data-testid="mt-plans-reload-retry">Prøv igjen</Button>
                 </Alert>
             }
 
@@ -530,9 +161,9 @@
             {
                 <section class="mt-transfer" aria-label="Overfør testplan" data-testid="mt-transfer-panel">
                     <label class="mtp-field mtp-inline"><span>Testplan</span>
-                        <select @onchange="e => OpenTransfer(Guid.TryParse(e.Value?.ToString(), out var id) ? id : transferPlan.Id)" data-testid="mt-transfer-plan">
+                        <Select Value="@transferPlan.Id.ToString()" OnChange="e => OpenTransfer(Guid.TryParse(e.Value?.ToString(), out var id) ? id : transferPlan.Id)" TestId="mt-transfer-plan">
                             @foreach (var p in Active) { <option value="@p.Id" selected="@(p.Id == transferPlan.Id)">@p.PlanName</option> }
-                        </select></label>
+                        </Select></label>
                     <Button Variant="ButtonVariant.Link" OnClick="CloseTransfer" data-testid="mt-transfer-close">Lukk</Button>
                     @* A new panel per test plan: it always opens on «Eksporter til fil». *@
                     <BirkNext.Web.Components.ManualTesting.AdoTransferPanel @key="transferPlan.Id" Draft="transferPlan" ProjectKey="@(facts.ProjectKey!)" CanWrite="CanWrite" />
@@ -554,6 +185,7 @@
         {
             <p class="msb-empty" data-testid="mt-no-project">Velg et prosjekt for å se testarbeidet. <a href="@next.Href" data-testid="mt-no-project-link">@next.Label</a></p>
         }
+    }
     }
 </div>
 
@@ -597,12 +229,520 @@
     {
         if (!On(ManualTestingDashboard.StoriesSection)) return;
         var full = _fullOverview is { } f && f.ProjectKey == ov.ProjectKey ? f : ov;
-        <div class="mto-band" data-testid="mto-band" data-band="stories">
+        <div class="mto-stories ui-dashboard-section-wide" data-testid="mto-band" data-band="stories">
             <div data-testid="mto-widget" data-widget="@ManualTestingDashboard.StoriesSection">
                 <BirkNext.Web.Components.ManualTesting.StoryStatusSection Rows="StoryOverviewPresentation.Rows(full, ov, CurrentScope, StoryOverviewPresentation.Board.Manual)"
                     Board="StoryOverviewPresentation.Board.Manual" Comparison="full.StoryChanges" ProjectKey="@ov.ProjectKey" ProjectName="@_ws?.ProjectName" />
             </div>
         </div>
+    };
+
+    // ── Testoversikt on the kit DashboardPage (2026-12-15) ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Everything Testoversikt's figures are drawn from, computed once per render (null while there is nothing to draw).</summary>
+    private sealed record HomeData(ManualTestingOverview Ov, O.Slice Slice, O.Figures Fig, bool Explain, IReadOnlyList<(string Key, string Text)> P1,
+        IReadOnlyList<DeliveryBar> Blockers, IReadOnlyList<DeliveryBar> Changes, IReadOnlyList<TechnicalTestingDashboard.Figure>? E2E, bool FoldCases, List<string> Kpis);
+
+    /// <summary>The selected specification is not in the overview's source basis (the figures would be for nothing).</summary>
+    private bool ScopeInvalid => _overview is { } ov && _level == O.Level.Specification && O.Of(ov, CurrentScope).Specifications.Count == 0;
+
+    private HomeData? HomeOf()
+    {
+        if (_loading || _overviewLoading || _overviewError is not null || _scopeError is not null || _waitsForModule || _ws?.Facts.ProjectKey is null) return null;
+        if (_overview is not { } ov || _ws.ProjectKey != ov.ProjectKey || ScopeInvalid) return null;
+        var slice = O.Of(ov, CurrentScope);
+        // 2026-12-01: while the scope has no test cases, «Godkjente» and «Klar til testing» are figures inside «Testtilfeller» (same values);
+        // 2026-12-04 («Too many tiles»): always, so the main row has three cards, not five. Customising the row still shows every card.
+        var foldCases = _draft is null && KpiShown("metric.testCases");
+        var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).Where(id => !(foldCases && id is "metric.approved" or "metric.ready")).ToList();
+        return new(ov, slice, O.Compute(slice, ov.Plans), On("display.explanations"), O.P1Attention(slice), O.Blockers(slice), O.SourceChanges(slice),
+            ManualE2EFigures(ov), foldCases, kpis);
+    }
+
+    /// <summary>
+    /// 2026-12-01: the end-to-end figures (flows found in the source), computed once. 2026-12-02: the flows are limited to the scope by their own
+    /// sources; their cases are matched by identity over ALL manual cases (an E2E case is attributed to the flow's source, often outside any module).
+    /// </summary>
+    private IReadOnlyList<TechnicalTestingDashboard.Figure>? ManualE2EFigures(ManualTestingOverview ov) => _manualE2E is { } discovery
+        ? TechnicalTestingDashboard.ManualE2E(discovery.Candidates, ov.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path))
+        : null;
+
+    private static TechnicalTestingDashboard.Figure? E2EMissing(HomeData h) =>
+        h.E2E?.FirstOrDefault(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing && f.Value > 0);
+
+    /// <summary>The workspace's stage navigation above the dashboard's own title (the header's title and lead are the dashboard's).</summary>
+    private RenderFragment HomeNavigation => __builder =>
+    {
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Title="Testoversikt"
+            ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis" />
+    };
+
+    private RenderFragment HomeTitleActions => __builder =>
+    {
+        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.Cog" Class="mto-customize" Title="Velg hvilke nøkkeltall og deler oversikten viser, og i hvilken rekkefølge."
+                OnClick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</Button>
+    };
+
+    private RenderFragment HomeFilters => __builder =>
+    {
+        @* The shared selection (module → specification, the same one Finn og forstå reads): the scope every figure below uses. *@
+        <BirkNext.Web.Components.SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" />
+        @* OpenSpec (2026-11-27): current / proposed / archived source status; renders nothing for a Spec Kit project. *@
+        <BirkNext.Web.Components.ManualTesting.OpenSpecSourcePanel ProjectKey="@_ws?.Facts.ProjectKey" />
+    };
+
+    private RenderFragment HomeLoading => __builder =>
+    {
+        @if (_loading)
+        {
+            <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplaner …" Stages="@(_steps?.Stages ?? [])" TestId="mt-loading" HeadingId="mt-loading-heading" />
+        }
+        else if (_overviewLoading)
+        {
+            <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testoversikt …" Stages="@(_overviewSteps?.Stages ?? [])" TestId="mto-loading" HeadingId="mto-loading-heading" />
+        }
+    };
+
+    /// <summary>Page-wide notices: the workspace error, which import the figures come from (SRC-001), the classification rules (2026-12-13).</summary>
+    private RenderFragment HomeNotices(bool ready) => __builder =>
+    {
+        @if (!_loading && _ws?.Error is { } error)
+        {
+            <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="mt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mt-retry">Prøv igjen</Button></Alert>
+        }
+        @if (!_loading && _ws?.Facts.ProjectKey is not null && SourceBaseline is { } sb)
+        {
+            @* 2026-12-07 (user: noise): one line; the components, their import times and fingerprints are behind «Vis kilder». A warning for a newer
+               version is still shown at once (it changes the figures). *@
+            <Details Quiet="true" Class="mt-muted msb-small mto-source" Open="@_sourceOpen" OpenChanged="v => _sourceOpen = v" data-testid="mto-source">
+                <SummaryContent>Kilde: <span data-testid="mto-source-text">@sb.Text</span>@(sb.Components.Count > 0 ? $" + {sb.Components.Count} {(sb.Components.Count == 1 ? "komponent" : "komponenter")}" : "") · Vis kilder</SummaryContent>
+                <ChildContent>
+                    <ul class="mto-source-list">
+                        <li title="@sb.Main.Fingerprint">@sb.Main.Detail</li>
+                        @foreach (var component in sb.Components)
+                        {
+                            <li data-testid="mto-source-component" data-import="@component.InUse.ImportId" title="@component.Fingerprint">Komponent: <span>@component.Detail</span></li>
+                        }
+                    </ul>
+                </ChildContent>
+            </Details>
+            @if (sb.Warning is { } stale) { <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" Class="mto-source-stale" data-testid="mto-source-stale">@stale</Alert> }
+            @* Per component (2026-12-01): a warning only for a newer version of THAT component. *@
+            @foreach (var component in sb.Components)
+            {
+                @if (component.Warning is { } componentStale) { <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" Class="mto-source-stale" data-testid="mto-source-component-stale" data-import="@component.InUse.ImportId">@componentStale</Alert> }
+            }
+        }
+        @if (ready)
+        {
+            @* 2026-12-13: the classification rules' notice is a configuration notice for the whole page, never a tile among the key figures. *@
+            @ClassificationNotice()
+            @if (_drillError is { } navError && _drill is null) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mto-drill-error">@navError</Alert> }
+        }
+    };
+
+    /// <summary>Nothing to draw: no workspace, no project, a scope that could not be read or is not chosen yet, or figures that could not be read.</summary>
+    private RenderFragment HomeEmpty(bool loading) => __builder =>
+    {
+        @if (loading)
+        {
+            @HomeLoading
+        }
+        else if (_ws is null)
+        {
+            <Alert Severity="AlertSeverity.Danger" data-testid="mt-error">Manuell testing kunne ikke lastes. <Button Variant="ButtonVariant.Link" OnClick="LoadAsync">Prøv igjen</Button></Alert>
+        }
+        else if (_ws.Facts.ProjectKey is null)
+        {
+            var noProject = M.Next(_ws.Facts);
+            <EmptyState Icon="IconName.Folder" Title="Velg et prosjekt for å se testarbeidet." data-testid="mt-no-project">
+                <Actions><Button Variant="ButtonVariant.Primary" Href="@noProject.Href" data-testid="mt-no-project-link">@noProject.Label</Button></Actions>
+            </EmptyState>
+        }
+        else if (_scopeError is { } scopeError)
+        {
+            <Alert Severity="AlertSeverity.Danger" data-testid="mto-scope-error">Utvalget kunne ikke leses. @scopeError <Button Variant="ButtonVariant.Link" OnClick="OnScopeChangedAsync" data-testid="mto-scope-retry">Prøv igjen</Button></Alert>
+        }
+        else if (_waitsForModule)
+        {
+            @* 2026-12-06: nothing is read for the whole project until a module (or «Alle moduler») is chosen — it took long on a large project. *@
+            <EmptyState Icon="IconName.Funnel" Title="Velg en modul ovenfor for å se testoversikten." Message="«Alle moduler» henter hele prosjektet og tar lengre tid."
+                        Class="mto-choose-module" role="status" data-testid="mto-choose-module" />
+        }
+        else if (_overviewError is { } oe)
+        {
+            <Alert Severity="AlertSeverity.Danger" data-testid="mto-error">Kunne ikke hente testoversikten. @oe <Button Variant="ButtonVariant.Link" OnClick="LoadOverviewAsync" data-testid="mto-retry">Prøv igjen</Button></Alert>
+        }
+        else if (ScopeInvalid)
+        {
+            <Alert Severity="AlertSeverity.Warning" data-testid="mto-scope-invalid">Den valgte spesifikasjonen finnes ikke i oversiktens kildegrunnlag. Velg en gyldig spesifikasjon eller et bredere utvalg.</Alert>
+        }
+    };
+
+    /// <summary>
+    /// The key figures: the configurable main row (each card a kit Metric tile in the stored order, the tester's own tiles included; while
+    /// customising, each card has its move and hide tools) and the optional figures below it. Widget ids, slot ids and values are unchanged.
+    /// </summary>
+    private RenderFragment HomeKpis(HomeData h) => __builder =>
+    {
+        var ov = h.Ov; var fig = h.Fig; var explain = h.Explain;
+        @if (_draft is not null) { @CustomizePanel() }
+        @* 2026-12-03: which population the figures are for — the selection; a card marked «hele prosjektet» (Testplaner, the E2E plan action) is the
+           whole project (said in the tooltip). *@
+        <p class="mt-muted msb-small mto-scope-line" data-testid="mto-scope-line" title="@($"Det som er merket «hele prosjektet», gjelder {_ws?.ProjectName ?? ov.ProjectKey}.")">Utvalg: <strong>@O.ScopeName(CurrentScope)</strong></p>
+        <MetricGroup Label="Nøkkeltall" Class="mto-kpis mto-kpis-core ui-dashboard-tiles" data-count="@h.Kpis.Count" data-testid="mto-kpis">
+            @foreach (var kpiId in h.Kpis)
+            {
+                var id = kpiId;
+                <Metric @key="id" Label="@KpiName(id)" Class="@($"mto-kpi-slot ui-dashboard-tile ui-color-{KpiTone(id)}")" data-slot="@id" data-key="@id" data-count="@KpiCount(id, h)">
+                    @CoreKpi(id, fig, h.Slice, explain, h.E2E, h.FoldCases)
+                    @if (_draft is not null)
+                    {
+                        var pos = h.Kpis.IndexOf(id);
+                        var name = KpiName(id);
+                        <span class="mto-slot-tools" role="group" aria-label="@($"Ordne {name}")" data-testid="mto-slot-tools">
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.ArrowLeft" Class="mtp-icon" Disabled="@(pos == 0)" DisabledReason="Står allerede først."
+                                    OnClick="() => MoveKpi(id, -1, h.Kpis)" AriaLabel="@($"Flytt {name} til venstre")" Title="Flytt til venstre" data-testid="mto-slot-up" />
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="mtp-icon" Disabled="@(pos == h.Kpis.Count - 1)" DisabledReason="Står allerede sist."
+                                    OnClick="() => MoveKpi(id, 1, h.Kpis)" AriaLabel="@($"Flytt {name} til høyre")" Title="Flytt til høyre" data-testid="mto-slot-down" />
+                            <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => SetShown(id, false)" data-testid="mto-slot-hide">Skjul flis</Button>
+                        </span>
+                    }
+                </Metric>
+            }
+        </MetricGroup>
+        <MetricGroup Label="Flere nøkkeltall" Class="mto-kpis mto-kpis-secondary ui-dashboard-tiles" data-testid="mto-kpis-secondary">
+            @if (On("metric.testPlans"))
+            {
+                <Metric Label="Testplaner" Class="mto-kpi ui-dashboard-tile ui-color-neutral" Help="Testplaner med testtilfeller i utvalget." data-testid="mto-kpi" data-widget="metric.testPlans" data-key="metric.testPlans" data-count="@fig.Plans">
+                    <a class="mto-kpi-v ui-dashboard-tile-link" href="@M.PlansRoute">@fig.Plans</a>
+                    @if (explain) { <span class="mto-kpi-e" data-explain="true">Med testtilfeller i utvalget</span> }
+                </Metric>
+            }
+            @* 2026-11-26: optional scenario type figures (unique acceptance scenarios; «—» when unavailable). The four US tiles moved into
+               «Brukerhistorier» (2026-12-12). *@
+            @Kpi("metric.functionalScenarios", "Funksjonelle scenarioer", O.ScenariosOfType(h.Slice, ScenarioRequirementType.Functional), "Akseptansescenarioer om oppførsel eller resultat", explain)
+            @Kpi("metric.nonFunctionalScenarios", "Ikke-funksjonelle scenarioer", O.ScenariosOfType(h.Slice, ScenarioRequirementType.NonFunctional), "Blandede scenarioer telles ikke her", explain)
+            @* 2026-12-04: shared test plans (whole project): shown only when the project has one. *@
+            @{ var sharedCopies = ov.Plans.Where(x => x.SharedBy is not null).ToList(); var sharedMine = ov.Plans.Count(x => x.Published); }
+            @if (sharedCopies.Count + sharedMine > 0)
+            {
+                @if (On("metric.sharedPlans"))
+                {
+                    @* 2026-12-04: the tile names the plans it counts («1 delt av deg» alone did not say which plan). *@
+                    var sharedNames = ov.Plans.Where(x => x.Published).Select(x => (Name: x.Name, Mine: true)).Concat(sharedCopies.Select(x => (Name: x.Name, Mine: false))).ToList();
+                    <Metric Label="Delte testplaner" Class="mto-kpi ui-dashboard-tile ui-color-neutral" data-testid="mto-kpi" data-widget="metric.sharedPlans" data-key="metric.sharedPlans" data-count="@(sharedCopies.Count + sharedMine)">
+                        <a class="mto-kpi-v ui-dashboard-tile-link" href="@M.PlansRoute">@(sharedCopies.Count + sharedMine)</a>
+                        <span class="mto-kpi-names" data-testid="mto-shared-names">@foreach (var (sharedName, mine) in sharedNames.Take(3)) { <span class="mto-kpi-name" title="@sharedName">@(mine ? "Delt av deg: " : "Delt med deg: ")<strong>@sharedName</strong></span> }
+                            @if (sharedNames.Count > 3) { <span class="mto-kpi-name">og @(sharedNames.Count - 3) til</span> }</span>
+                        @if (explain) { <span class="mto-kpi-e" data-explain="true">@sharedCopies.Count delt med deg · @sharedMine delt av deg</span> }
+                    </Metric>
+                }
+                @if (On("metric.sharedUpdates") && sharedCopies.Count > 0)
+                {
+                    var updates = sharedCopies.Count(x => x.NewerSharedRevision is not null);
+                    <Metric Label="Nye versjoner" Help="Delte testplaner med en nyere versjon hos eieren." Class="mto-kpi ui-dashboard-tile ui-color-info" data-testid="mto-kpi" data-widget="metric.sharedUpdates" data-key="metric.sharedUpdates" data-count="@updates">
+                        <a class="mto-kpi-v ui-dashboard-tile-link" href="manual-testing/plans?create=import">@updates</a>
+                        @if (explain) { <span class="mto-kpi-e" data-explain="true">Hentes under Testplaner → Importer testplan</span> }
+                    </Metric>
+                }
+                @if (On("metric.sharedMissing") && sharedCopies.Count > 0)
+                {
+                    var missing = sharedCopies.Where(x => x.SharedMissing is not null).ToList();
+                    int? missingCount = missing.Count == 0 ? null : missing.Sum(x => x.SharedMissing!.Value);
+                    <Metric Label="Delte scenarioer mangler" Help="Delte scenarioer som finnes i eierens kildeversjon, men ikke i prosjektet ditt." Class="mto-kpi ui-dashboard-tile ui-color-warning"
+                            data-testid="mto-kpi" data-widget="metric.sharedMissing" data-key="metric.sharedMissing" data-count="@missingCount">
+                        <a class="mto-kpi-v ui-dashboard-tile-link" href="@M.PlansRoute">@(missingCount?.ToString() ?? "—")</a>
+                        @if (explain) { <span class="mto-kpi-e" data-explain="true">Finnes i eierens kildeversjon, men ikke i prosjektet ditt</span> }
+                    </Metric>
+                }
+            }
+        </MetricGroup>
+    };
+
+    /// <summary>Under the key figures: a failed or saved layout, and the tile editor (a dialog).</summary>
+    private RenderFragment HomeKpiTools => __builder =>
+    {
+        @if (_tileError is { } tileError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="mto-tile-error">@tileError</Alert> }
+        @if (_tileNotice is { } tileNotice) { <p class="mt-muted msb-small" role="status" data-testid="mto-tile-notice">@tileNotice</p> }
+        @if (_tileEditing)
+        {
+            <BirkNext.Web.Components.ManualTesting.KpiTileEditor Tile="_tileEdit" Count="TileCountNow" Busy="_tileBusy"
+                OnSave="SaveEditedTileAsync" OnCancel="() => _tileEditing = false" />
+        }
+    };
+
+    /// <summary>The kit tone of a main-row card (its edge colour; the label says what it counts).</summary>
+    private static string KpiTone(string id) => id switch
+    {
+        "metric.scenarios" => "info", "metric.testCases" => "brand1", "metric.approved" or "metric.ready" => "success", "metric.e2e" => "accent", _ => "neutral",
+    };
+
+    /// <summary>A main-row card's own number (G-DB3: the tile's data-count is the figure the card shows); null when it is not known.</summary>
+    private int? KpiCount(string id, HomeData h) => id switch
+    {
+        "metric.scenarios" => O.BasisOf(h.Slice).Total,
+        "metric.testCases" => h.Fig.Cases,
+        "metric.approved" => h.Fig.Approved,
+        "metric.ready" => h.Fig.Ready,
+        "metric.e2e" => h.E2E?.FirstOrDefault(f => f.Key == TechnicalTestingDashboard.ManualE2EFlows)?.Value,
+        _ => View.EffectiveTiles.FirstOrDefault(t => t.Id == id) is { } tile ? O.TileCount(h.Slice, tile) : null,
+    };
+
+    /// <summary>
+    /// «Trenger oppmerksomhet» (was «Viktig å følge opp»): the recommended step for the selection first, then the P1 follow-ups and the end-to-end
+    /// scenarios without a test case. Each line opens exactly the records it counts (V12: scenarios in Finn og forstå, cases in Planlegg og
+    /// klargjør). The recommended step repeats the P1 line when it is about P1 scenarios without a case, so it is left out then.
+    /// </summary>
+    private List<DashboardAttention> AttentionOf(HomeData h)
+    {
+        var items = new List<DashboardAttention>();
+        var p1 = On("panel.p1Attention") ? h.P1 : [];
+        if (_draft is null)
+        {
+            var step = ManualTestingNextStep.Of(h.Fig, O.BasisOf(h.Slice), h.P1.FirstOrDefault(a => a.Key == "p1-uncovered").Text);
+            if (!(step.Kind == ManualTestingNextStep.Kind.P1Uncovered && p1.Any(a => a.Key == "p1-uncovered")))
+                items.Add(new(step.Kind.ToString(), step.Text, "Anbefalt", UiColor.Info, step.Action, step.Href)
+                    { BadgeHelp = "Det som bør gjøres først i valgt utvalg.", TestId = "mto-next", TitleTestId = "mto-next-text", ActionTestId = "mto-next-go" });
+        }
+        foreach (var (key, text) in p1)
+            items.Add(new(key, text, "P1", UiColor.Danger, key == "p1-uncovered" ? "Åpne i Finn og forstå" : "Åpne i Planlegg og klargjør")
+                { BadgeHelp = "Prioritet 1 slik spesifikasjonen oppgir den.", TestId = "mto-attention-item", TitleTestId = "mto-attention-text", ActionTestId = "mto-attention-open" });
+        if (On("metric.e2e") && E2EMissing(h) is { } missing)
+            items.Add(new("e2e-missing", $"{missing.Value} manuell{(missing.Value == 1 ? "" : "e")} E2E-scenario{(missing.Value == 1 ? "" : "er")} uten testtilfelle", "E2E", UiColor.Warning, "Åpne i Finn og forstå")
+                { BadgeHelp = "Ende-til-ende-flyter funnet i kilden.", TestId = "mto-attention-item", TitleTestId = "mto-attention-text", ActionTestId = "mto-e2e-followup" });
+        return items;
+    }
+
+    /// <summary>An attention line's action (the recommended step without an address, a P1 line or the E2E line).</summary>
+    private async Task OnAttentionAsync(DashboardAttention item)
+    {
+        if (HomeOf() is not { } h) return;
+        if (item.Key == "e2e-missing") { if (E2EMissing(h) is { } missing) await OpenManualE2EAsync(missing); return; }
+        await OpenInDiscoverAsync(h.Slice, "panel.p1Attention", item.TestId == "mto-next" ? "p1-uncovered" : item.Key);
+    }
+
+    /// <summary>The sections, in the order the settings give «Brukerhistorier» among them.</summary>
+    private RenderFragment HomeSections(HomeData h) => __builder =>
+    {
+        var ov = h.Ov; var slice = h.Slice; var fig = h.Fig;
+        @if (StoriesSlot == 0) { @StoriesSection(ov) }
+
+        @* UX-107–111 (2026-11-27): the plans and the scenarios' readiness right after the key figures. *@
+        @if (On("panel.testPlans") && ov.Plans.Count > 0 || On("chart.scenarioReadiness") || On("panel.recentChanges") && ov.RecentRevisions.Count > 0)
+        {
+            <DashboardSection Title="Testplaner og klargjøring" Language="nb" Wide="true" Id="mto-band-insight" Class="mto-section" TestId="mto-band" data-band="insight"
+                              AllHref="@M.PlansRoute" AllText="Alle testplaner" AllTitle="Opprett, åpne og overfør testplanene.">
+                <HeaderContent><Tag Color="UiColor.Neutral" Title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</Tag></HeaderContent>
+                <ChildContent>
+                    <div class="mto-grid mto-grid-insight">
+                        @if (On("panel.testPlans") && ov.Plans.Count > 0)
+                        {
+                            @* 2026-12-06: the panel is shared with Teknisk testoversikt (OverviewPlansPanel). *@
+                            <BirkNext.Web.Components.ManualTesting.OverviewPlansPanel Plans="ov.Plans" PlanRoute="@M.PlanRoute" PlansRoute="@M.PlansRoute" />
+                        }
+                        @if (On("chart.scenarioReadiness"))
+                        {
+                            @ReadinessCards(slice, O.ScenarioReadiness(slice))
+                        }
+                        @if (On("panel.recentChanges") && ov.RecentRevisions.Count > 0)
+                        {
+                            <section class="mto-card" data-testid="mto-widget" data-widget="panel.recentChanges"><h3 class="mto-card-h">Siste endringer</h3>
+                                <ul class="mto-plans">@foreach (var r in ov.RecentRevisions.Take(8)) { <li>@r.SavedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · <a href="@($"{M.PlanRoute}?draft={r.PlanId}")">@r.PlanName</a> <span class="mt-muted msb-small">versjon @r.Revision · @r.Reason · @r.SavedBy</span></li> }</ul></section>
+                        }
+                    </div>
+                </ChildContent>
+            </DashboardSection>
+        }
+
+        @if (StoriesSlot == 1) { @StoriesSection(ov) }
+
+        @* Follow-up of cases and plans: blockers, source changes and sprint plans with scenarios left. The P1 and E2E lines are in «Trenger
+           oppmerksomhet»; when nothing at all needs follow-up, this section says so in one line. *@
+        var openPlans = On("panel.testPlans") ? ov.Plans.Where(pl => pl.Execution is { NotRun: > 0 } || pl.Execution is { Failed: > 0 } || pl.Execution is { Blocked: > 0 }).ToList() : [];
+        var anyAction = (On("chart.blockers") && h.Blockers.Any(b => b.Value > 0)) || (On("chart.sourceChanges") && h.Changes.Any(b => b.Value > 0)) || openPlans.Count > 0;
+        var followUps = (On("panel.p1Attention") ? h.P1.Count : 0) + (On("metric.e2e") && E2EMissing(h) is not null ? 1 : 0);
+        @if (new[] { "panel.p1Attention", "chart.blockers", "chart.sourceChanges" }.Any(On) && (anyAction || followUps == 0))
+        {
+            <DashboardSection Title="Oppfølging" Language="nb" Wide="true" Id="mto-band-action" Class="mto-section" TestId="mto-band" data-band="action">
+                @if (!anyAction)
+                {
+                    <p class="mto-band-empty" data-testid="mto-action-empty">Ingenting i utvalget krever oppfølging nå: ingen P1-scenarioer mangler testtilfeller, og ingen testtilfeller er blokkert eller har endret kilde.</p>
+                }
+                <div class="mto-grid mto-grid-3">
+                    @ActionList("chart.blockers", "Testbarhet og blokkeringer", "blocker", h.Blockers, $"{O.NotReady(slice)} av {fig.Cases} testtilfeller er ikke klare. Ett testtilfelle kan ha flere årsaker.", slice)
+                    @ActionList("chart.sourceChanges", "Kildeendringer", "source", h.Changes, "Sammenlignet med testtilfellets egen spesifikasjon. «Kunne ikke sammenlignes» betyr ikke at noe er fjernet.", slice)
+                    @if (openPlans is { Count: > 0 } open)
+                    {
+                        <section class="mto-card mto-actions-card" data-testid="mto-widget" data-widget="panel.planExecution"><h3 class="mto-card-h">Sprintplaner med gjenstående AC-er</h3>
+                            <ul class="mto-action-list">
+                                @foreach (var pl in open.Take(5))
+                                {
+                                    var ex = pl.Execution!;
+                                    <li><a class="mto-action-item" href="@($"manual-testing/plan-execution?plan={pl.Id}")" data-testid="mto-plan-open-items">
+                                        <span class="mto-action-icon is-plan" aria-hidden="true"></span>
+                                        <span class="mto-action-count">@ex.NotRun</span>
+                                        <span class="mto-action-text">ikke kjørt i «@pl.Name»@(ex.Failed + ex.Blocked > 0 ? $" · {ex.Failed} feilet · {ex.Blocked} blokkert" : "")</span>
+                                        <Icon Name="IconName.ChevronRight" Class="mto-action-go" /></a></li>
+                                }
+                                @* V4 round 7: the five shown are said to be five of all open plans (never a silent cut). *@
+                                @if (open.Count > 5)
+                                {
+                                    <li class="mt-muted msb-small" data-testid="mto-plan-open-more">og @(open.Count - 5) sprintplaner til — <a href="@M.PlanRoute">se alle testplaner</a></li>
+                                }
+                            </ul></section>
+                    }
+                </div>
+            </DashboardSection>
+        }
+
+        @if (StoriesSlot == 2) { @StoriesSection(ov) }
+
+        @* A follow-up list (UX-107) opens directly under the follow-up, compact; a chart's list opens next to its chart further down. *@
+        @if (_drill is { } fk && IsFollowUpDrill(fk.Chart) && !OpensScenarios(fk.Chart, fk.Key) && DrillFor(slice, fk.Chart, fk.Key) is { } followDrill)
+        {
+            <div class="mto-drill-slot ui-dashboard-section-wide">@DrillPanel(followDrill)</div>
+        }
+
+        <DashboardSection Title="Testberedskap" Language="nb" Wide="true" Id="mto-band-ready" Class="mto-section" TestId="mto-band" data-band="readiness">
+            <div class="mto-grid mto-grid-3">
+                @Chart("chart.preparation", "Testforberedelse", O.Preparation(slice), "Trinnene overlapper og summeres ikke.", false)
+                @* 2026-12-02: both charts count the same population (akseptansescenarioer + dokumenterte tester, one per identity) and say how many. *@
+                @{ var eligibleCount = O.BasisOf(slice).Eligible; var noneCovered = O.BasisOf(slice) is { Eligible: > 0, EligibleCovered: 0 }; }
+                @Chart("chart.priority", "Scenarioer etter prioritet", O.Priority(slice),
+                    eligibleCount is { } en ? $"{en} akseptansescenarioer og dokumenterte tester, hvert i én gruppe. Prioritet slik spesifikasjonen oppgir den. Krav uten scenario er ikke med." : "Prioritet slik spesifikasjonen oppgir den.", false)
+                @* 2026-12-03: while no scenario in the scope has a case, the gaps are exactly the priority groups beside — said in one line instead of
+                   the same bars twice. Once a case exists, the bars show what is still missing. *@
+                @Chart("chart.coverageGaps", "Manglende testdekning", noneCovered ? [] : O.Gaps(slice),
+                    eligibleCount is { } eg ? $"Av de {eg} scenarioene: de som ikke har noe lagret testtilfelle i en aktiv testplan (ikke utviklertester)." : "Scenarioer uten tilknyttede manuelle testtilfeller (ikke utviklertester).", false,
+                    empty: noneCovered ? $"Ingen av de {eligibleCount} scenarioene har testtilfelle ennå: alle mangler dekning, fordelt som i «Scenarioer etter prioritet»." : null)
+            </div>
+        </DashboardSection>
+
+        <DashboardSection Title="@(_level switch { O.Level.Project => "Moduler", O.Level.Module => "Spesifikasjoner", _ => "Brukerhistorier" })" Language="nb" Wide="true" Id="mto-band-modules"
+                          Class="mto-section" TestId="mto-band" data-band="modules">
+            <div class="mto-grid mto-grid-wide">
+                @Chart("chart.moduleCoverage", _level switch { O.Level.Project => "Testdekning per modul", O.Level.Module => "Testdekning per spesifikasjon", _ => "Testdekning per brukerhistorie" },
+                    O.Coverage(slice, _level), slice.ScenariosAvailable ? "Andel scenarioer med minst ett lagret manuelt testtilfelle — ikke utviklertestdekning." : "Ikke tilgjengelig: spesifikasjonen er ikke lagret for prosjektet.", true, wide: true, limit: 8)
+                @Chart("chart.moduleApproval", "Godkjenning per modul", O.ModuleApproval(slice), "Godkjente av lagrede testtilfeller.", false, limit: 8)
+            </div>
+            @ModuleTable(slice)
+        </DashboardSection>
+
+        @if (_drill is { } dk && !IsFollowUpDrill(dk.Chart) && DrillFor(slice, dk.Chart, dk.Key) is { } drill)
+        {
+            <div class="mto-drill-slot ui-dashboard-section-wide">@DrillPanel(drill)</div>
+        }
+
+        @if (new[] { "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" }.Any(On))
+        {
+            <DashboardSection Title="Detaljert analyse" Language="nb" Wide="true" Folded="true" FoldSummary="Vis detaljert analyse" Id="mto-band-more" Class="mto-section"
+                              TestId="mto-band" data-band="more">
+                <div class="mto-grid mto-grid-3">
+                    @Chart("chart.scenarioTypes", "Scenarioer etter type", O.ScenarioTypes(slice), "Akseptansescenarioer; et blandet scenario telles bare som blandet.", false)
+                    @Chart("chart.nfrCategories", "Ikke-funksjonelle scenarioer per kategori", O.NonFunctionalCategories(slice), "Ikke-funksjonelle og blandede scenarioer; et scenario med flere kvalitetsegenskaper står i flere søyler.", false)
+                    @Chart("chart.gapsByType", "Manglende dekning etter type", O.GapsByType(slice), "Akseptansescenarioer uten lagret testtilfelle.", false)
+                    @if (On("chart.history"))
+                    {
+                        <section class="mto-card" data-testid="mto-widget" data-widget="chart.history"><h3 class="mto-card-h">Utvikling i testforberedelse</h3>
+                            <p class="mt-muted msb-small" data-testid="mto-history-unavailable">Historiske tall er ikke tilgjengelige: tilstanden på tidligere tidspunkter lagres ikke, og tall beregnes aldri bakover.</p></section>
+                    }
+                    @Chart("panel.translationReview", "Oversettelser til gjennomgang", O.Translations(slice), "Fra lagret oversettelsesstatus; ingenting oversettes for å vise dette.", false)
+                </div>
+            </DashboardSection>
+        }
+        @if (StoriesSlot == 3) { @StoriesSection(ov) }
+    };
+
+    /// <summary>Whether the module table is open (null: open when it has at most 12 rows, as before).</summary>
+    private bool? _tableOpen;
+    private bool _sourceOpen, _e2eDetailsOpen, _catalogOpen = true;
+
+    /// <summary>«Oversikt per modul / spesifikasjon / brukerhistorie»: a summary line, then the sortable table (collapsed when it has many rows).</summary>
+    private RenderFragment ModuleTable(O.Slice slice) => __builder =>
+    {
+        @if (On("display.moduleOverview") && O.Rows(slice, _level) is { Count: > 0 } rows)
+        {
+            <section class="mto-card mto-table-card" data-testid="mto-widget" data-widget="display.moduleOverview">
+                @* 2026-12-03: «per kilde» when the rows include documentation sources (a document that is not a specification). *@
+                <h3 class="mto-card-h" data-testid="mto-table-title">@(_level switch { O.Level.Project => "Oversikt per modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Testgrunnlag per kilde" : "Oversikt per spesifikasjon", _ => "Oversikt per brukerhistorie" })</h3>
+                <p class="msb-small mto-table-summary" data-testid="mto-table-summary">@rows.Count rad@(rows.Count == 1 ? "" : "er") ·
+                    @(rows.Sum(x => x.Scenarios ?? 0).ToString("N0", Nb)) scenarioer · @(rows.Sum(x => x.Requirements ?? 0).ToString("N0", Nb)) krav uten scenario ·
+                    @(rows.Sum(x => x.Covered ?? 0).ToString("N0", Nb)) scenarioer med testtilfelle</p>
+                @* 2026-12-03 (§17): the toggle says what it shows; 2026-12-02: collapsed when there are many rows. *@
+                <Details Class="mto-table-details" Open="@(_tableOpen ?? rows.Count <= 12)" OpenChanged="v => _tableOpen = v" SummaryTestId="mto-table-toggle"
+                         Summary="@($"Vis tabellen ({rows.Count} rad{(rows.Count == 1 ? "" : "er")})")" data-testid="mto-table-details">
+                    <Table Class="mto-table" Compact="true" Caption="Tall per rad">
+                        <thead><tr>
+                            @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Kilde" : "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Med testtilfelle"), ("cases", "Testtilfeller"), ("approved", "Godkjent"), ("followup", "Til oppfølging") })
+                            {
+                                var c = col;
+                                <th scope="col" class="@(c == "name" ? null : "mto-num")" aria-sort="@(_sortCol == c ? (_sortDesc ? "descending" : "ascending") : "none")">
+                                    <Button Variant="ButtonVariant.Plain" Size="UiSize.Sm" Class="mto-sort" Pressed="@(_sortCol == c)" OnClick="() => SortBy(c)" Title="@(c == "followup" ? "Testtilfeller til oppfølging" : null)"
+                                            data-testid="mto-sort" data-col="@c">@head<span class="mto-sort-mark" aria-hidden="true">@if (_sortCol == c) {<Icon Name="@(_sortDesc ? IconName.SortDown : IconName.SortUp)" />}</span></Button></th>
+                            }
+                        </tr></thead>
+                        <tbody>
+                            @{ var sorted = SortRows(rows).ToList(); if (_level == O.Level.Project) sorted = [.. sorted.OrderBy(x => O.OutsideModulesRank(x.Module))];
+                               sorted = [.. sorted.OrderBy(x => x.Documentation)]; var outsideShown = false; var documentationShown = false;
+                               // 2026-12-07 (noise: 8 of 15 M2LB modules were all zeros and «Ikke relevant»): rows with nothing in them are behind a toggle.
+                               if (!_showEmptyRows) sorted = [.. sorted.Where(x => !IsEmptyRow(x))]; }
+                            @foreach (var row in sorted)
+                            {
+                                var r = row;
+                                var outside = _level == O.Level.Project && O.OutsideModulesRank(row.Module) > 0;
+                                if (outside && !outsideShown)
+                                {
+                                    outsideShown = true;
+                                    @* Project-level audit (2026-11-27): the groups outside every module are not shown as ordinary modules. *@
+                                    <tr class="mto-group-row" data-testid="mto-outside-modules"><th colspan="7" scope="rowgroup">Utenfor modulene</th></tr>
+                                }
+                                if (row.Documentation && !documentationShown)
+                                {
+                                    documentationShown = true;
+                                    @* 2026-12-03 (M2LB SkoleService «docs»): a document the catalog reads requirements from but that is not a specification and
+                                       states no scenario. Kept and counted, shown apart. *@
+                                    <tr class="mto-group-row" data-testid="mto-documentation-sources"><th colspan="7" scope="rowgroup">Øvrig dokumentasjonsgrunnlag
+                                        <span class="mt-muted msb-small mto-group-why">Dokumenter som ikke er spesifikasjoner og ikke har scenarioer. Kravene deres er med i sporbarheten.</span></th></tr>
+                                }
+                                <tr data-testid="mto-row" data-key="@row.Key" data-outside="@(outside ? "true" : "false")" data-documentation="@(row.Documentation ? "true" : "false")">
+                                    <td>
+                                        <div class="mto-row-name">
+                                            @if (_level == O.Level.Project && row.Module is { } mod && (outside || _modules.Contains(mod)))
+                                            { <Button Variant="ButtonVariant.Link" Class="msb-link mto-row-open" AriaLabel="@($"Åpne {row.Label} i Finn og forstå")" OnClick="() => OpenModuleAsync(mod)" data-testid="mto-row-open">@row.Label</Button> }
+                                            else { <span class="mto-row-title">@row.Label</span> }
+                                            @if (outside && O.OutsideModulesWhy(row.Module) is { } why) { <span class="mt-muted msb-small mto-row-why" data-testid="mto-row-why">@why</span> }
+                                        </div>
+                                    </td>
+                                    @* 2026-12-03 (§18): a count opens exactly the records it counts in Finn og forstå (same row definition as the cell). *@
+                                    <td class="mto-num" data-testid="mto-row-scenarios">@RowCount(slice, "row.scenarios", r, r.Scenarios, "scenarioer")</td>
+                                    <td class="mto-num" data-testid="mto-row-requirements" title="Krav som ikke har noe akseptansescenario ennå. De er med i sporbarheten, men telles ikke som scenarioer.">@RowCount(slice, "row.requirements", r, r.Requirements, "krav uten scenario")</td>
+                                    @* 2026-12-03: an explicit fraction; a row without scenarios has no coverage («Ikke relevant», never «0 %»). *@
+                                    <td class="mto-num" data-testid="mto-row-share" data-applicable="@(row.Scenarios is > 0 ? "true" : "false")"
+                                        title="@(row.Scenarios is > 0 and var rs && row.Covered is { } rc ? $"{rc} av {rs} scenarioer har manuelle testtilfeller ({O.Share(rc, rs)})" : row.Scenarios == 0 ? "Ikke relevant: raden har ingen scenarioer." : null)">@(row.Scenarios is > 0 and var ts && row.Covered is { } tc ? $"{tc} av {ts}" : row.Scenarios == 0 ? "Ikke relevant" : "—")</td>
+                                    <td class="mto-num" data-testid="mto-row-cases">@row.Cases</td>
+                                    <td class="mto-num" data-testid="mto-row-approved">@row.Approved</td>
+                                    <td class="mto-num @(row.FollowUp > 0 ? "mto-num-attention" : null)" data-testid="mto-row-followup">@row.FollowUp</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                    @{ var hiddenEmpty = rows.Count(IsEmptyRow); }
+                    @if (hiddenEmpty > 0)
+                    {
+                        <Button Variant="ButtonVariant.Link" Class="msb-small mto-empty-rows" OnClick="() => _showEmptyRows = !_showEmptyRows" data-testid="mto-empty-rows" Pressed="@_showEmptyRows">
+                            @(_showEmptyRows ? $"Skjul {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller" : $"Vis {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller")</Button>
+                    }
+                </Details>
+            </section>
+        }
+        else if (On("display.moduleOverview"))
+        {
+            <section class="mto-card mto-table-card" data-testid="mto-widget" data-widget="display.moduleOverview">
+                <h3 class="mto-card-h">@(_level switch { O.Level.Project => "Oversikt per modul", O.Level.Module => "Oversikt per spesifikasjon", _ => "Oversikt per brukerhistorie" })</h3>
+                <p class="mto-band-empty" data-testid="mto-module-overview-empty">Ingen rader er tilgjengelige for dette utvalget.</p>
+            </section>
+        }
     };
 
     private O.Scope CurrentScope => _level switch
@@ -735,7 +875,7 @@
         if (kept.Chart is { } c && kept.Key is { } k && _drill is null) _drill = (c, k);
     }
 
-    /// <summary>«Klargjøring av scenarioer» (UX-109/110): one card per state with count, meaning and the next step, opening the exact scenarios.</summary>
+    /// <summary>«Klargjøring av scenarioer» (UX-109/110): one card per state with count, meaning and the action to take, opening the exact scenarios.</summary>
     private RenderFragment ReadinessCards(O.Slice slice, IReadOnlyList<DeliveryBar> bars) => __builder =>
     {
         <section class="mto-card mto-readiness-card" data-testid="mto-widget" data-widget="chart.scenarioReadiness">
@@ -751,7 +891,7 @@
                         <span class="mt-muted msb-small mto-readiness-meaning">@O.ReadinessMeaning(status)</span>
                         @* V12 (2026-11-27): the assessment is done in Finn og forstå (the scenario's «Klargjøring» panel), not in Planlegg og klargjør (cases):
                            the button opens exactly these scenarios there, in the same scope. *@
-                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@(_drillBusy || b.Value == 0)" OnClick="@(() => OpenInDiscoverAsync(slice, "chart.scenarioReadiness", b.Key))" data-testid="mto-readiness-open" data-destination="discover">@O.ReadinessAction(status)</Button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@(_drillBusy || b.Value == 0)" DisabledReason="@(b.Value == 0 ? "Ingen scenarioer i denne tilstanden." : "Åpner en annen liste …")" OnClick="@(() => OpenInDiscoverAsync(slice, "chart.scenarioReadiness", b.Key))" data-testid="mto-readiness-open" data-destination="discover">@O.ReadinessAction(status)</Button>
                     </li>
                 }
             </ul>
@@ -763,7 +903,7 @@
             <h3 class="mto-card-h" id="mto-drill-title" tabindex="-1" @ref="_drillHeading">@d.Title <span class="mt-muted msb-small" data-testid="mto-drill-count">(@d.Count)</span></h3>
             @if (d.Narrow is { } narrow && _level != narrow.Level)
             {
-                <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_drillBusy" OnClick="() => NarrowAsync(narrow)" data-testid="mto-drill-narrow">
+                <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …" OnClick="() => NarrowAsync(narrow)" data-testid="mto-drill-narrow">
                     Vis oversikten for @(narrow.Level == O.Level.Module ? narrow.Module : O.SpecName(narrow.SpecificationPath))</Button>
             }
             <Button Variant="ButtonVariant.Link" OnClick="CloseDrill" data-testid="mto-drill-close">Lukk</Button>
@@ -792,21 +932,19 @@
                     Gjennomføringen vises per testplan i Testplaner.</p>
             }
             <div class="mto-follow-tools" role="search" aria-label="Søk og filtrer i listen">
-                <input type="search" class="msb-search" placeholder="Søk i tittel, US/AC eller id" aria-label="Søk i scenarioene" value="@_follow.Query"
-                       @oninput="e => SetFollow(_follow with { Query = e.Value?.ToString() ?? string.Empty })" data-testid="mto-follow-search" />
+                <TextInput Type="search" Class="msb-search" Placeholder="Søk i tittel, US/AC eller id" AriaLabel="Søk i scenarioene" Value="@_follow.Query"
+                           ValueChanged="v => SetFollow(_follow with { Query = v ?? string.Empty })" data-testid="mto-follow-search" />
                 @if (_level == O.Level.Project)
                 {
-                    <select class="msb-select" aria-label="Begrens til modul" @onchange="e => SetFollow(_follow with { Module = Blank(e.Value), Specification = null })" data-testid="mto-follow-module">
-                        <option value="">Alle moduler i utvalget</option>
-                        @foreach (var m in moduleOptions) { <option value="@m" selected="@(_follow.Module == m)">@m</option> }
-                    </select>
+                    <Select Class="msb-select" AriaLabel="Begrens til modul" EmptyText="Alle moduler i utvalget" Value="@_follow.Module"
+                            Items="@([.. moduleOptions.Select(m => new Select.Item(m, m))])"
+                            ValueChanged="v => SetFollow(_follow with { Module = Blank(v), Specification = null })" data-testid="mto-follow-module" />
                 }
                 @if (_level != O.Level.Specification)
                 {
-                    <select class="msb-select" aria-label="Begrens til spesifikasjon" @onchange="e => SetFollow(_follow with { Specification = Blank(e.Value) })" data-testid="mto-follow-spec">
-                        <option value="">Alle spesifikasjoner i utvalget</option>
-                        @foreach (var sp in specOptions) { <option value="@sp.Path" selected="@(_follow.Specification == sp.Path)">@sp.Module · @O.SpecName(sp.Path)</option> }
-                    </select>
+                    <Select Class="msb-select" AriaLabel="Begrens til spesifikasjon" EmptyText="Alle spesifikasjoner i utvalget" Value="@_follow.Specification"
+                            Items="@([.. specOptions.Select(sp => new Select.Item(sp.Path, $"{sp.Module} · {O.SpecName(sp.Path)}"))])"
+                            ValueChanged="v => SetFollow(_follow with { Specification = Blank(v) })" data-testid="mto-follow-spec" />
                 }
                 @if (_follow.Active) { <Button Variant="ButtonVariant.Link" OnClick="() => SetFollow(new O.FollowUpFilter())" data-testid="mto-follow-reset">Nullstill filtre</Button> }
                 <span class="mt-muted msb-small" role="status" aria-live="polite" data-testid="mto-follow-count">Viser @filtered.Count av @all.Count scenario@(all.Count == 1 ? "" : "er") i @groups.Count gruppe@(groups.Count == 1 ? "" : "r")</span>
@@ -822,12 +960,12 @@
                     var limit = _followLimit.GetValueOrDefault(spec.Path, 10);
                     <li class="mto-follow-group" data-testid="mto-drill-group" data-spec="@spec.Path" data-open="@(open ? "true" : "false")">
                         <div class="mto-follow-group-h">
-                            <button type="button" class="mto-follow-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@groupId" @onclick="() => ToggleFollowGroup(spec.Path)" data-testid="mto-follow-toggle">
+                            <Button Variant="ButtonVariant.Plain" Class="mto-follow-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@groupId" OnClick="() => ToggleFollowGroup(spec.Path)" data-testid="mto-follow-toggle">
                                 <span class="mtw-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                                 <span class="mto-follow-name"><b>@spec.Module</b> · @O.SpecName(spec.Path)</span>
                                 <span class="mto-follow-n" data-testid="mto-follow-n">@count</span>
-                            </button>
-                            <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" OnClick="() => OpenScenariosAsync(spec, ids, d.Title)" data-testid="mto-drill-open">Åpne i Finn og forstå</Button>
+                            </Button>
+                            <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …" OnClick="() => OpenScenariosAsync(spec, ids, d.Title)" data-testid="mto-drill-open">Åpne i Finn og forstå</Button>
                         </div>
                         @if (open)
                         {
@@ -840,7 +978,7 @@
                                             <span class="mto-follow-title">@one.Scenario.Title</span>
                                             <span class="mt-muted msb-small">@O.ScenarioLabel(one.Scenario)@(samePriority ? "" : $" · {one.Scenario.Priority ?? "prioritet ikke oppgitt"}")@(one.Scenario.Preparation is { } prep ? $" · {ScenarioPreparationEngine.Label(prep)}" : "")@(one.Covered ? " · har testtilfelle" : one.Removed ? " · fjernet fra testplanen med begrunnelse" : "")</span>
                                         </span>
-                                        <Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" OnClick="() => OpenScenariosAsync(spec, new[] { one.Scenario.Identity }, one.Scenario.Title)" data-testid="mto-drill-scenario" aria-label="@($"Åpne «{one.Scenario.Title}» i Finn og forstå")">Åpne</Button>
+                                        <Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …" OnClick="() => OpenScenariosAsync(spec, new[] { one.Scenario.Identity }, one.Scenario.Title)" data-testid="mto-drill-scenario" aria-label="@($"Åpne «{one.Scenario.Title}» i Finn og forstå")">Åpne</Button>
                                     </li>
                                 }
                             </ul>
@@ -852,8 +990,8 @@
             @if (groups.Count > FollowGroupsPerPage)
             {
                 <nav class="mto-follow-pagination" aria-label="Sider med spesifikasjonsgrupper">
-                    <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_followGroupPage == 0)" OnClick="() => ChangeFollowPage(-1)" data-testid="mto-follow-prev">Forrige</Button>
-                    <Button Size="UiSize.Sm" Disabled="@((_followGroupPage + 1) * FollowGroupsPerPage >= groups.Count)" OnClick="() => ChangeFollowPage(1)" data-testid="mto-follow-next">Neste</Button>
+                    <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_followGroupPage == 0)" DisabledReason="Dette er første side." OnClick="() => ChangeFollowPage(-1)" data-testid="mto-follow-prev">Forrige</Button>
+                    <Button Size="UiSize.Sm" Disabled="@((_followGroupPage + 1) * FollowGroupsPerPage >= groups.Count)" DisabledReason="Dette er siste side." OnClick="() => ChangeFollowPage(1)" data-testid="mto-follow-next">Neste</Button>
                 </nav>
             }
         }
@@ -864,13 +1002,13 @@
             var storyLimit = _followLimit.GetValueOrDefault(storyGroupKey, DrillItemsPerGroup * 3);
             <div class="mto-drill-group" data-testid="mto-drill-group" data-spec="@first.SpecificationPath">
                 <div class="mto-drill-group-h"><span><b>@first.Module</b> / @O.SpecName(first.SpecificationPath) · @count brukerhistorie@(count == 1 ? "" : "r")</span>
-                    <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" OnClick="() => OpenStoriesAsync(first.Module, first.SpecificationPath, null, d.StoryStatus)" data-testid="mto-drill-open">
+                    <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …" OnClick="() => OpenStoriesAsync(first.Module, first.SpecificationPath, null, d.StoryStatus)" data-testid="mto-drill-open">
                         Åpne i Finn og forstå</Button></div>
                 <ul class="mto-drill-list">
                     @foreach (var st in g.OrderBy(x => x.StoryId, StringComparer.Ordinal).ThenBy(x => x.StoryKey, StringComparer.Ordinal).Take(storyLimit))
                     {
                         var story = st;
-                        <li><Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" OnClick="() => OpenStoriesAsync(story.Module, story.SpecificationPath, story.StoryKey, null)" data-testid="mto-drill-story">
+                        <li><Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …" OnClick="() => OpenStoriesAsync(story.Module, story.SpecificationPath, story.StoryKey, null)" data-testid="mto-drill-story">
                             @story.StoryId @story.Title</Button>
                             <span class="mt-muted msb-small">@(story.Eligible > 0 ? $"{story.Completed} av {story.Eligible} oppgaver fullført" : "ingen oppgaver i tasks.md")</span></li>
                     }
@@ -925,15 +1063,18 @@
         var declared = O.TileDeclared(slice, t);
         var metric = $"{DashboardKpiTiles.DimensionLabel(t.Dimension)} · {DashboardKpiTiles.MetricLabel(t.Dimension, t.Metric)}";
         <div class="mto-kpi is-core mto-tile" data-testid="mto-tile" data-tile="@t.Id" data-dimension="@t.Dimension" data-metric="@t.Metric">
-            <button type="button" class="mto-tile-open" disabled="@(_draft is not null || count is null or 0)" @onclick="() => OpenTileAsync(slice, t)" title="@title" aria-label="@($"{title}: {(count?.ToString() ?? "ikke tilgjengelig")} ({metric}). Åpne i Finn og forstå")" data-testid="mto-tile-open">
-                <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span><span class="mto-tile-title" data-testid="mto-tile-title">@title</span></span>
+            <Button Variant="ButtonVariant.Plain" Class="mto-tile-open" Disabled="@(_draft is not null || count is null or 0)" OnClick="() => OpenTileAsync(slice, t)" Title="@title"
+                    DisabledReason="@(_draft is not null ? "Ikke mens oversikten tilpasses." : "Ingen scenarioer å åpne.")"
+                    AriaLabel="@($"{title}: {(count?.ToString() ?? "ikke tilgjengelig")} ({metric}). Åpne i Finn og forstå")" data-testid="mto-tile-open">
+                @* The tile's name is the Metric's label; kept here for the button's own text (screen readers read the aria-label). *@
+                <span class="mto-kpi-k ui-visually-hidden"><span class="mto-tile-title" data-testid="mto-tile-title">@title</span></span>
                 <span class="mto-kpi-v" data-testid="mto-tile-count">@(count?.ToString("N0", Nb) ?? "—")</span>
                 <Tag Color="UiColor.Neutral" Class="mto-tile-badge" data-testid="mto-tile-metric">@metric</Tag>
                 @if (explain)
                 {
                     <span class="mto-kpi-e" data-explain="true" data-testid="mto-tile-explain">@TileExplain(t, slice, count, declared)</span>
                 }
-            </button>
+            </Button>
         </div>
     };
 
@@ -1089,10 +1230,10 @@
         <section class="mto-custom" role="region" aria-labelledby="mto-custom-h" data-testid="mto-custom">
             <div class="mto-custom-bar">
                 <h2 class="mto-custom-h" id="mto-custom-h">Tilpass testoversikten</h2>
-                <span class="msb-status msb-tone-@(DraftDirty ? "warn" : "muted")" role="status" data-testid="mto-custom-state">@(DraftDirty ? "Ulagrede endringer" : "Ingen endringer")</span>
+                <Tag Color="@(DraftDirty ? UiColor.Warning : UiColor.Neutral)" role="status" data-testid="mto-custom-state">@(DraftDirty ? "Ulagrede endringer" : "Ingen endringer")</Tag>
                 <span class="mto-custom-actions">
-                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_tileBusy" OnClick="SaveCustomizeAsync" data-testid="mto-custom-save">Ferdig</Button>
-                    <Button Size="UiSize.Sm" Disabled="@_tileBusy" OnClick="CancelCustomize" data-testid="mto-custom-cancel">Avbryt</Button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_tileBusy" DisabledReason="Lagrer oppsettet …" OnClick="SaveCustomizeAsync" data-testid="mto-custom-save">Ferdig</Button>
+                    <Button Size="UiSize.Sm" Disabled="@_tileBusy" DisabledReason="Lagrer oppsettet …" OnClick="CancelCustomize" data-testid="mto-custom-cancel">Avbryt</Button>
                     @if (_resetAsk)
                     {
                         <span class="mto-custom-confirm" role="group" aria-label="Bekreft tilbakestilling" data-testid="mto-custom-reset-confirm">
@@ -1104,21 +1245,19 @@
                     else { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _resetAsk = true" data-testid="mto-custom-reset">Tilbakestill standardoppsett</Button> }
                 </span>
             </div>
-            <p class="mt-muted msb-small mto-custom-note">Velg hvilke fliser som vises og i hvilken rekkefølge. Bare visningen endres — tallene, scenarioene, testtilfellene og testplanene er de samme.
-                Oppsettet gjelder for denne BirkNext-installasjonen (det finnes ingen egne brukerprofiler her). Lagres når du trykker «Ferdig».</p>
+            <p class="mt-muted msb-small mto-custom-note" title="Oppsettet gjelder for denne BirkNext-installasjonen (det finnes ingen egne brukerprofiler her).">Velg hvilke fliser som vises og i hvilken rekkefølge. Tallene endres ikke. Lagres med «Ferdig».</p>
             @if (_leaveAsk)
             {
                 <div class="msb-callout is-warn mto-custom-leave" role="alertdialog" aria-label="Ulagrede endringer i oppsettet" data-testid="mto-custom-leave">
                     <strong>Du har ulagrede endringer i oppsettet.</strong> Vil du lagre dem før du går videre?
                     <span class="mto-custom-leave-actions">
-                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_tileBusy" OnClick="SaveAndLeaveAsync" data-testid="mto-custom-leave-save">Lagre og gå videre</Button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_tileBusy" DisabledReason="Lagrer oppsettet …" OnClick="SaveAndLeaveAsync" data-testid="mto-custom-leave-save">Lagre og gå videre</Button>
                         <Button Size="UiSize.Sm" OnClick="DiscardAndLeave" data-testid="mto-custom-leave-discard">Forkast og gå videre</Button>
                         <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => { _leaveAsk = false; _leaveTarget = null; }" data-testid="mto-custom-leave-stay">Bli her</Button>
                     </span>
                 </div>
             }
-            <details class="mto-custom-catalog" open data-testid="mto-custom-catalog">
-                <summary>Tilgjengelige fliser</summary>
+            <Details Class="mto-custom-catalog" Summary="Tilgjengelige fliser" Open="@_catalogOpen" OpenChanged="v => _catalogOpen = v" data-testid="mto-custom-catalog">
                 <div class="mto-custom-groups">
                     @foreach (var group in ManualTestingDashboard.Widgets.Where(w => w.Group != ManualTestingDashboard.Display).GroupBy(w => w.Group))
                     {
@@ -1126,10 +1265,8 @@
                             @foreach (var w in group)
                             {
                                 var wid = w.Id;
-                                <label class="mto-custom-item" data-testid="mto-custom-widget" data-widget="@wid">
-                                    <input type="checkbox" checked="@d.IsOn(wid)" @onchange="e => SetShown(wid, e.Value is true)" />
-                                    <span><strong>@w.Title</strong><span class="mt-muted msb-small">@w.Description</span></span>
-                                </label>
+                                <Checkbox Class="mto-custom-item" Label="@w.Title" Description="@w.Description" Checked="@d.IsOn(wid)" CheckedChanged="v => SetShown(wid, v)"
+                                          data-testid="mto-custom-widget" data-widget="@wid" />
                             }
                         </fieldset>
                     }
@@ -1138,26 +1275,24 @@
                         {
                             var tile = t;
                             <div class="mto-custom-item" data-testid="mto-custom-tile" data-tile="@tile.Id">
-                                <label><input type="checkbox" checked="@tile.Visible" @onchange="e => SetShown(tile.Id, e.Value is true)" />
-                                    <strong>@DashboardKpiTiles.DisplayTitle(tile)</strong> <span class="mt-muted msb-small">@DashboardKpiTiles.DimensionLabel(tile.Dimension) / @DashboardKpiTiles.MetricLabel(tile.Dimension, tile.Metric)</span></label>
+                                <Checkbox Label="@DashboardKpiTiles.DisplayTitle(tile)" Description="@($"{DashboardKpiTiles.DimensionLabel(tile.Dimension)} / {DashboardKpiTiles.MetricLabel(tile.Dimension, tile.Metric)}")"
+                                          Checked="@tile.Visible" CheckedChanged="v => SetShown(tile.Id, v)" />
                                 <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => EditTile(tile)" data-testid="mto-custom-tile-edit">Rediger</Button>
                                 <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => RemoveDraftTile(tile)" data-testid="mto-custom-tile-remove">Fjern</Button>
                             </div>
                         }
-                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(d.EffectiveTiles.Count >= DashboardKpiTiles.MaxTiles)" OnClick="() => EditTile(null)" data-testid="mto-custom-tile-add">Legg til nøkkeltall</Button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(d.EffectiveTiles.Count >= DashboardKpiTiles.MaxTiles)" DisabledReason="@($"Høyst {DashboardKpiTiles.MaxTiles} egne nøkkeltall.")" OnClick="() => EditTile(null)" data-testid="mto-custom-tile-add">Legg til nøkkeltall</Button>
                     </fieldset>
                     <fieldset class="mto-custom-group" data-testid="mto-custom-group" data-group="@ManualTestingDashboard.Display"><legend>@ManualTestingDashboard.Display</legend>
                         @foreach (var w in ManualTestingDashboard.Widgets.Where(w => w.Group == ManualTestingDashboard.Display))
                         {
                             var wid = w.Id;
-                            <label class="mto-custom-item" data-testid="mto-custom-widget" data-widget="@wid">
-                                <input type="checkbox" checked="@d.IsOn(wid)" @onchange="e => SetShown(wid, e.Value is true)" />
-                                <span><strong>@w.Title</strong><span class="mt-muted msb-small">@w.Description</span></span>
-                            </label>
+                            <Checkbox Class="mto-custom-item" Label="@w.Title" Description="@w.Description" Checked="@d.IsOn(wid)" CheckedChanged="v => SetShown(wid, v)"
+                                      data-testid="mto-custom-widget" data-widget="@wid" />
                         }
                     </fieldset>
                 </div>
-            </details>
+            </Details>
         </section>
     };
 
@@ -1173,7 +1308,8 @@
                 var basis = O.BasisOf(slice);
                 <div class="mto-kpi is-core mto-basis" data-testid="mto-kpi" data-widget="metric.scenarios">
                     @* The card holds buttons (one per unit), so it cannot itself be a link; its title keeps the old card link to Finn og forstå. *@
-                    <a class="mto-kpi-k" href="@M.DiscoverRoute" data-testid="mto-basis-link"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Testgrunnlag</a>
+                    @* 2026-12-15: «Testgrunnlag» is the Metric's label; the old card link to Finn og forstå stays as a small link. *@
+                    <a class="mto-basis-link msb-small" href="@M.DiscoverRoute" title="Åpne testgrunnlaget i Finn og forstå" data-testid="mto-basis-link">Se i Finn og forstå</a>
                     @if (basis.Total is not { } total)
                     {
                         <span class="mto-kpi-v">—</span>
@@ -1201,8 +1337,7 @@
                     @* 2026-12-01: no test cases in the scope yet — one card says so, with «Godkjente» and «Klar til testing» as its figures (same values,
                        their own widget ids), instead of three zero tiles side by side. *@
                     <div class="mto-kpi is-core mto-kpi-empty" data-testid="mto-kpi" data-widget="metric.testCases">
-                        <a class="mto-kpi-k" href="@M.PlanRoute"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</a>
-                        <span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
+                        <a class="mto-kpi-v ui-dashboard-tile-link" href="@M.PlanRoute" title="Åpne testtilfellene i Planlegg og klargjør">@fig.Cases.ToString("N0", Nb)</a>
                         <span class="mto-kpi-e" data-testid="mto-kpi-empty-note">Ingen testtilfeller ennå. Lag dem fra scenarioene i Finn og forstå.</span>
                         <span class="mto-kpi-sub msb-small">
                             @if (On("metric.approved")) { <span class="mto-kpi mto-kpi-inline" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-v">@fig.Approved</span> godkjent</span> }
@@ -1215,7 +1350,7 @@
                 {
                     @* 2026-12-02: «Testtilfeller» says what the prepared cases are ready for, from the stored cases of the active plans only. *@
                     var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
-                    <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
+                    <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
                         @* 2026-12-07 (noise: «0 godkjent · 0 klare til kjøring · 0 venter på svar · 0 kjørt»): a part that is 0 is not shown (kept in the
                            page for its figure value; the separators come from CSS between the parts that show). Nothing yet → one plain sentence. *@
                         <span class="mto-kpi-e mto-parts" data-testid="mto-cases-parts">@if (foldCases && On("metric.approved")) { <span class="mto-part @Zero(fig.Approved)" data-testid="mto-cases-approved" data-value="@fig.Approved">@fig.Approved.ToString("N0", Nb) godkjent</span> }@if (!foldCases || On("metric.ready")) { <span class="mto-part @Zero(fig.Ready)" data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span> }<span class="mto-part @Zero(fig.NeedsClarification)" data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span class="mto-part @Zero(executed)" data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span>@if (fig.Cases > 0 && fig.Approved == 0 && fig.Ready == 0 && fig.NeedsClarification == 0 && executed == 0) { <span class="mto-part" data-testid="mto-cases-none-yet">Ingen er godkjent eller kjørt ennå</span> }</span>
@@ -1226,12 +1361,12 @@
                 @E2ECard(e2e)
                 break;
             case "metric.approved":
-                <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-k"><span class="mto-kpi-icon is-approved" aria-hidden="true"></span>Godkjente</span><span class="mto-kpi-v">@fig.Approved.ToString("N0", Nb)</span>
+                <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-v">@fig.Approved.ToString("N0", Nb)</span>
                     @if (fig.Cases > 0) { @Meter(fig.Approved, fig.Cases, "godkjent") }
                     @if (explain) { <span class="mto-kpi-e" data-explain="true">@fig.Approved av @fig.Cases testtilfeller</span> }</div>
                 break;
             case "metric.ready":
-                <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.ready"><span class="mto-kpi-k"><span class="mto-kpi-icon is-ready" aria-hidden="true"></span>Klar til testing</span><span class="mto-kpi-v">@fig.Ready.ToString("N0", Nb)</span>
+                <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.ready"><span class="mto-kpi-v">@fig.Ready.ToString("N0", Nb)</span>
                     @if (fig.Cases > 0) { @Meter(fig.Ready, fig.Cases, "klare til kjøring") }
                     @if (explain) { <span class="mto-kpi-e" data-explain="true">@fig.Ready av @fig.Cases · godkjent er ikke det samme som klar</span> }</div>
                 break;
@@ -1261,18 +1396,18 @@
             @PlanName(draft)
             <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
                 <legend class="mtp-field"><span>Hvordan vil du starte?</span></legend>
-                <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.FromTemplate)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromTemplate" data-testid="mt-new-plan-from-template" />
+                <label class="adx-check"><Radio Name="mt-new-plan-method" Checked="@(draft.Method == NewPlanMethod.FromTemplate)" Disabled="@_creating" OnChange="() => draft.Method = NewPlanMethod.FromTemplate" TestId="mt-new-plan-from-template" />
                     <span><strong>Fra mal</strong> <span class="mt-muted msb-small">Opprett en testplan med ferdige testgrupper. Legg til testtilfeller selv.</span></span></label>
-                <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.Empty)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Empty" data-testid="mt-new-plan-empty" />
+                <label class="adx-check"><Radio Name="mt-new-plan-method" Checked="@(draft.Method == NewPlanMethod.Empty)" Disabled="@_creating" OnChange="() => draft.Method = NewPlanMethod.Empty" TestId="mt-new-plan-empty" />
                     <span><strong>Helt tom testplan</strong> <span class="mt-muted msb-small">Start uten testgrupper eller testtilfeller.</span></span></label>
             </fieldset>
             @if (draft.Method == NewPlanMethod.FromTemplate)
             {
                 var template = Templates.FirstOrDefault(t => t.Id == draft.TemplateId) ?? Templates.FirstOrDefault();
                 <label class="mtp-field" for="mt-new-plan-template"><span>Mal</span></label>
-                <select id="mt-new-plan-template" class="form-select form-select-sm" disabled="@_creating" @onchange="e => draft.TemplateId = e.Value?.ToString() ?? TestPlanTemplateRules.StandardId" data-testid="mt-new-plan-template">
+                <Select id="mt-new-plan-template" Class="form-select form-select-sm" Value="@template?.Id" Disabled="@_creating" OnChange="e => draft.TemplateId = e.Value?.ToString() ?? TestPlanTemplateRules.StandardId" TestId="mt-new-plan-template">
                     @foreach (var t in Templates) { <option value="@t.Id" selected="@(t.Id == template?.Id)">@t.Name@(t.BuiltIn ? "" : " (egen mal)")</option> }
-                </select>
+                </Select>
                 @if (template is not null)
                 {
                     <div class="mt-new-plan-preview" data-testid="mt-new-plan-template-preview">
@@ -1306,9 +1441,9 @@
             {
                 <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
                     <legend class="mtp-field"><span>Scenarioer fra</span></legend>
-                    <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@(draft.Method == NewPlanMethod.Suggested)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Suggested" data-testid="mt-new-plan-suggested" />
+                    <label class="adx-check"><Radio Name="mt-suggest-source" Checked="@(draft.Method == NewPlanMethod.Suggested)" Disabled="@_creating" OnChange="() => draft.Method = NewPlanMethod.Suggested" TestId="mt-new-plan-suggested" />
                         <span><strong>Kilder du velger her</strong> <span class="mt-muted msb-small">Moduler, testpakker, systemguider eller UI-sider.</span></span></label>
-                    <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@draft.WithSelection" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromSelection" data-testid="mt-new-plan-selection" />
+                    <label class="adx-check"><Radio Name="mt-suggest-source" Checked="@draft.WithSelection" Disabled="@_creating" OnChange="() => draft.Method = NewPlanMethod.FromSelection" TestId="mt-new-plan-selection" />
                         <span><strong>Scenarioene du valgte i Finn og forstå</strong> <span class="mt-muted msb-small">@SelectedScenarios().Count scenario@(SelectedScenarios().Count == 1 ? "" : "er").</span></span></label>
                 </fieldset>
             }
@@ -1317,15 +1452,15 @@
                 <BirkNext.Web.Components.ManualTesting.SuggestedPlanPanel ProjectKey="@suggestKey" Disabled="_creating" OfferE2EFocus="false" OnChanged="s => OnSuggestion(draft, s)" />
             }
             <label class="mtp-field" for="mt-new-plan-structure"><span>Testplanstruktur</span></label>
-            <select id="mt-new-plan-structure" class="form-select form-select-sm mt-new-plan-structure" disabled="@_creating" @onchange="e => draft.Structure = e.Value?.ToString() ?? PlanStructureTemplates.Default" data-testid="mt-new-plan-structure">
+            <Select id="mt-new-plan-structure" Class="form-select form-select-sm mt-new-plan-structure" Value="@draft.Structure" Disabled="@_creating" OnChange="e => draft.Structure = e.Value?.ToString() ?? PlanStructureTemplates.Default" TestId="mt-new-plan-structure">
                 @if (_groupingStructure is { } gk)
                 {
                     @* «Bruk gruppering som testplanstruktur» (2026-11-26): the grouping the tester chose in Finn og forstå, as real suites of the NEW plan. *@
                     <option value="@gk" selected="@(draft.Structure == gk)" data-testid="mt-new-plan-structure-grouping">Bruk grupperingen fra Finn og forstå: @PlanStructureTemplates.Label(gk)</option>
                 }
                 @foreach (var (key, label, _) in PlanStructureTemplates.All) { <option value="@key" selected="@(draft.Structure == key)">@label</option> }
-            </select>
-            <label class="adx-check" data-testid="mt-new-plan-scenario-only-label"><input type="checkbox" checked="@draft.ScenarioOnly" disabled="@_creating" @onchange="e => draft.ScenarioOnly = e.Value is true" data-testid="mt-new-plan-scenario-only" />
+            </Select>
+            <label class="adx-check" data-testid="mt-new-plan-scenario-only-label"><Checkbox Checked="@draft.ScenarioOnly" Disabled="@_creating" OnChange="e => draft.ScenarioOnly = e.Value is true" TestId="mt-new-plan-scenario-only" />
                 <span><strong>Legg til scenarioene uten testtilfeller</strong> <span class="mt-muted msb-small">Scenarioene planlegges nå; testtilfeller kan forberedes senere i Planlegg og klargjør. Ingenting markeres som klart til kjøring.</span></span></label>
             @if (!draft.WithSelection)
             {
@@ -1361,8 +1496,8 @@
     private RenderFragment PlanName(NewPlanDraft draft) => __builder =>
     {
         <label class="mtp-field" for="mt-new-plan-name"><span>Navn</span></label>
-        <input id="mt-new-plan-name" class="form-control mt-new-plan-name" maxlength="200" value="@draft.Name" @oninput="e => { draft.Name = e.Value?.ToString() ?? string.Empty; draft.NameEdited = true; }"
-               disabled="@_creating" aria-describedby="mt-new-plan-help" data-testid="mt-new-plan-name" />
+        <TextInput id="mt-new-plan-name" Class="form-control mt-new-plan-name" maxlength="200" Value="@draft.Name" OnInput="e => { draft.Name = e.Value?.ToString() ?? string.Empty; draft.NameEdited = true; }"
+               Disabled="@_creating" aria-describedby="mt-new-plan-help" TestId="mt-new-plan-name" />
         <span id="mt-new-plan-help" class="mt-muted msb-small">Foreslått navn med dato og klokkeslett. Du kan skrive et eget navn.</span>
     };
 
@@ -1372,8 +1507,8 @@
         var blocked = _creating || string.IsNullOrWhiteSpace(draft.Name) || draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { Included.Count: 0 };
         @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
         <div class="mt-new-plan-actions">
-            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@blocked" OnClick="() => CreateAsync(draft)" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : label)</Button>
-            <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_creating" OnClick="CloseMode" data-testid="mt-new-plan-cancel">Avbryt</Button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@blocked" DisabledReason="@(_creating ? "Testplanen opprettes …" : string.IsNullOrWhiteSpace(draft.Name) ? "Gi testplanen et navn." : "Valget tar ingen scenarioer.")" OnClick="() => CreateAsync(draft)" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : label)</Button>
+            <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_creating" DisabledReason="Testplanen opprettes …" OnClick="CloseMode" data-testid="mt-new-plan-cancel">Avbryt</Button>
         </div>
     };
 
@@ -1388,10 +1523,10 @@
             <h2 id="mt-e2e-h" class="msb-h">Lag E2E-testplan</h2>
             <p class="mt-muted msb-small">Tester en sammenhengende forretningsprosess fra start til forventet resultat. Planen lages som utkast: ingenting godkjennes eller kjøres.</p>
             <label class="mtp-field" for="mt-e2e-scope"><span>Omfang</span></label>
-            <select id="mt-e2e-scope" class="form-select form-select-sm" disabled="@(_creating || _e2eLoading)" @onchange="e => ChooseE2EScopeAsync(e.Value?.ToString())" data-testid="mt-e2e-scope">
+            <Select id="mt-e2e-scope" Class="form-select form-select-sm" Value="@(_e2eScope ?? "")" Disabled="@(_creating || _e2eLoading)" OnChange="e => ChooseE2EScopeAsync(e.Value?.ToString())" TestId="mt-e2e-scope">
                 <option value="" selected="@(_e2eScope is null)">Hele prosjektet (alle moduler)</option>
                 @foreach (var p in E2EScopes) { <option value="@p.Id" selected="@(_e2eScope == p.Id)">@p.Label</option> }
-            </select>
+            </Select>
             @if (_e2eScope is not null) { <span class="mt-muted msb-small" data-testid="mt-e2e-scope-note">Flytene som går gjennom det valgte omfanget.</span> }
             <fieldset class="mt-e2e-methods" data-testid="mt-e2e-methods" disabled="@_creating">
                 <legend class="mtp-field"><span>Testmetode</span></legend>
@@ -1399,7 +1534,7 @@
                 {
                     var count = E2EPanelCount(m);
                     <label class="mt-e2e-method@(_e2eMethod == m ? " is-chosen" : "")" data-testid="mt-e2e-method" data-method="@m">
-                        <input type="radio" name="mt-e2e-method" checked="@(_e2eMethod == m)" @onchange="() => ChooseE2EMethodAsync(m)" data-testid="mt-e2e-method-input" />
+                        <Radio Name="mt-e2e-method" Checked="@(_e2eMethod == m)" OnChange="() => ChooseE2EMethodAsync(m)" TestId="mt-e2e-method-input" />
                         <span class="mt-e2e-method-text"><strong>@E2EMethodLabel(m)</strong> <span class="mt-muted msb-small">@E2EMethodExplain(m)</span></span>
                         <span class="mt-e2e-count" data-testid="mt-e2e-count" data-method="@m" data-included="@count?.Included">@E2ECountText(count)</span>
                     </label>
@@ -1407,9 +1542,9 @@
             </fieldset>
             <fieldset class="mt-e2e-policy" disabled="@_creating" data-testid="mt-e2e-policy">
                 <legend class="mtp-field"><span>Hva tas med</span></legend>
-                <label class="adx-check"><input type="checkbox" checked="@_e2eCandidates" @onchange="e => E2ECandidatesAsync(e.Value is true)" data-testid="mt-e2e-candidates" />
+                <label class="adx-check"><Checkbox Checked="@_e2eCandidates" OnChange="e => E2ECandidatesAsync(e.Value is true)" TestId="mt-e2e-candidates" />
                     <span>E2E-kandidater <span class="mt-muted msb-small">(erklært eller antydet, ikke kildebekreftet; de forblir kandidater)</span></span></label>
-                <label class="adx-check"><input type="checkbox" checked="@_e2eSkipPlanned" @onchange="e => SkipPlannedE2EAsync(e.Value is true)" data-testid="mt-e2e-skip-planned" />
+                <label class="adx-check"><Checkbox Checked="@_e2eSkipPlanned" OnChange="e => SkipPlannedE2EAsync(e.Value is true)" TestId="mt-e2e-skip-planned" />
                     <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer, men aldri to ganger i samme plan)</span></span></label>
             </fieldset>
             @if (_e2ePreview is { Limit: > 0 } lp)
@@ -1420,9 +1555,9 @@
             @if (_e2ePreviewError is { } previewError) { <p class="mt-alert" role="alert" data-testid="mt-e2e-preview-error">@previewError</p> }
             <div class="mt-e2e-panel-actions">
                 @{ var chosen = _e2ePreview?.Included.Count ?? 0; }
-                <Button Variant="ButtonVariant.Primary" Disabled="@(!E2ECanCreate)" OnClick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
+                <Button Variant="ButtonVariant.Primary" Disabled="@(!E2ECanCreate)" DisabledReason="@(_creating || _e2eRunning ? "Testplanen opprettes …" : _e2eLoading ? "Teller scenarioene …" : "Valget tar ingen scenarioer ennå.")" OnClick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
                     @(_e2eRunning ? "Lager E2E-testplan …" : _e2eLoading ? "Teller …" : $"Opprett E2E-testplan ({E2EMethodLabel(_e2eMethod)}, {chosen} scenario{(chosen == 1 ? "" : "er")})")</Button>
-                <Button Variant="ButtonVariant.Link" Disabled="@_creating" OnClick="CloseMode" data-testid="mt-e2e-cancel">Avbryt</Button>
+                <Button Variant="ButtonVariant.Link" Disabled="@_creating" DisabledReason="Testplanen opprettes …" OnClick="CloseMode" data-testid="mt-e2e-cancel">Avbryt</Button>
                 @if (!_e2eLoading && _e2ePreview is { Included.Count: 0 }) { <span class="mt-muted msb-small" data-testid="mt-e2e-none">Valget tar ingen scenarioer: ingenting å opprette.</span> }
             </div>
         </section>
@@ -1440,7 +1575,6 @@
         var flows = F(TechnicalTestingDashboard.ManualE2EFlows);
         var cases = F(TechnicalTestingDashboard.ManualE2ECases);
         <div class="mto-kpi is-core mto-kpi-e2e @(F(TechnicalTestingDashboard.ManualE2EFlows) is { Value: 0 } ? "is-empty" : null)" data-testid="mto-kpi" data-widget="metric.e2e">
-            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuell ende-til-ende-testing (E2E)</span>
             @if (e2e is null)
             {
                 @E2EScope()
@@ -1472,8 +1606,8 @@
                             </div>
                         }
                         @* 2026-12-04: the rest behind «Se detaljer», collapsed by default — the card made every key-figure card in the row as tall as itself. *@
-                        <details class="mto-e2e-details" data-testid="mto-e2e-details">
-                        <summary class="mto-e2e-more" data-testid="mto-e2e-more">Se detaljer</summary>
+                        <Details Quiet="true" Class="mto-e2e-details" SummaryClass="mto-e2e-more" SummaryTestId="mto-e2e-more" Summary="Se detaljer" Open="@_e2eDetailsOpen"
+                                 OpenChanged="v => _e2eDetailsOpen = v" data-testid="mto-e2e-details">
                         @E2EScope()
                         <span class="mto-kpi-e mto-e2e-line" data-testid="mto-e2e-scenarios" data-value="@scenarios">@($"{scenarios} manuell{(scenarios == 1 ? "" : "e")} E2E-scenario{(scenarios == 1 ? "" : "er")}: ")@E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftet", "kildebekreftede")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "E2E-kandidat", "E2E-kandidater")</span>
                         @if (cases is { Value: > 0 })
@@ -1489,11 +1623,11 @@
                         @* 2026-12-02: the plan action whenever the scope has manual E2E scenarios; it always covers the whole project (said on the button). *@
                         @if (scenarios > 0 && CanWrite)
                         {
-                            <button type="button" class="mto-e2e-cta" disabled="@_creating" @onclick="CreateE2EFromOverviewAsync" data-testid="mto-e2e-cta"
-                                    title="Lager en testplan med alle ende-til-ende-flytene i prosjektet, uansett valgt modul, som ikke allerede er i en aktiv testplan (Testplaner).">@E2EPlanLabel</button>
+                            <Button Size="UiSize.Sm" Class="mto-e2e-cta" Disabled="@_creating" DisabledReason="Testplanen lages …" OnClick="CreateE2EFromOverviewAsync" data-testid="mto-e2e-cta"
+                                    Title="Lager en testplan med alle ende-til-ende-flytene i prosjektet, uansett valgt modul, som ikke allerede er i en aktiv testplan (Testplaner).">@E2EPlanLabel</Button>
                             @if (E2ETileReachText is { } tileReach) { <span class="mto-kpi-e mto-e2e-reach" data-testid="mto-e2e-reach">@tileReach</span> }
                         }
-                        </details>
+                        </Details>
                     }
                 </div>
             }
@@ -1521,7 +1655,7 @@
         <li class="mto-basis-part" data-testid="mto-basis-part" data-key="@key" data-value="@value">
             @if (value > 0)
             {
-                <Button Variant="ButtonVariant.Link" Class="mto-basis-open" Disabled="@(_drillBusy || _draft is not null)" OnClick="@(() => OpenInDiscoverAsync(slice, "basis", key))" aria-label="@($"{value} {(value == 1 ? one : many)}. Åpne i Finn og forstå")" data-testid="mto-basis-open">@value.ToString("N0", Nb)</Button>
+                <Button Variant="ButtonVariant.Link" Class="mto-basis-open" Disabled="@(_drillBusy || _draft is not null)" DisabledReason="@(_draft is not null ? "Ikke mens oversikten tilpasses." : "Åpner en annen liste …")" OnClick="@(() => OpenInDiscoverAsync(slice, "basis", key))" aria-label="@($"{value} {(value == 1 ? one : many)}. Åpne i Finn og forstå")" data-testid="mto-basis-open">@value.ToString("N0", Nb)</Button>
             }
             else { <span class="mto-basis-zero">0</span> }
             <span>@(" " + (value == 1 ? one : many))</span>
@@ -1533,7 +1667,7 @@
     {
         if (value is > 0)
         {
-            <Button Variant="ButtonVariant.Link" Class="mto-row-count-open" Disabled="@(_drillBusy || _draft is not null)" OnClick="@(() => OpenInDiscoverAsync(slice, chart, row.Key))" aria-label="@($"{value} {what} i {row.Label}. Åpne i Finn og forstå")" data-testid="mto-row-count-open" data-chart="@chart">@value.Value</Button>
+            <Button Variant="ButtonVariant.Link" Class="mto-row-count-open" Disabled="@(_drillBusy || _draft is not null)" DisabledReason="@(_draft is not null ? "Ikke mens oversikten tilpasses." : "Åpner en annen liste …")" OnClick="@(() => OpenInDiscoverAsync(slice, chart, row.Key))" aria-label="@($"{value} {what} i {row.Label}. Åpne i Finn og forstå")" data-testid="mto-row-count-open" data-chart="@chart">@value.Value</Button>
         }
         else { @(value?.ToString() ?? "—") }
     };
@@ -1543,7 +1677,7 @@
         if (f is null) return;
         var label = f.Value == 1 ? one : many;
         <span class="mto-e2e-figure@(big ? " is-big" : "")" data-testid="mto-e2e-figure" data-key="@f.Key" data-value="@f.Value" title="@f.Label">
-            @if (f.Value > 0) { <button type="button" class="msb-link mto-e2e-v@(big ? " mto-kpi-v" : "")" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" @onclick="() => OpenManualE2EAsync(f)" aria-label="@($"{f.Value} {f.Label}")">@f.Value</button> }
+            @if (f.Value > 0) { <Button Variant="ButtonVariant.Link" Class="@($"msb-link mto-e2e-v{(big ? " mto-kpi-v" : "")}")" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" OnClick="() => OpenManualE2EAsync(f)" AriaLabel="@($"{f.Value} {f.Label}")">@f.Value</Button> }
             else { <span class="mto-e2e-v@(big ? " mto-kpi-v" : "")">0</span> }
             @* 2026-12-03: the separating space belongs to the label's text. Blazor drops whitespace-only text between two elements, and the E2E card's
                lines show a figure inline (no flex gap): «2kildebekreftede», «0klare» on M2LB. *@
@@ -1562,8 +1696,10 @@
     private RenderFragment Kpi(string id, string title, int? value, string explanation, bool explain) => __builder =>
     {
         if (!On(id)) return;
-        <div class="mto-kpi" data-testid="mto-kpi" data-widget="@id"><span class="mto-kpi-k">@title</span><span class="mto-kpi-v">@(value?.ToString() ?? "—")</span>
-            @if (explain) { <span class="mto-kpi-e" data-explain="true">@(value is null ? "Ikke tilgjengelig for denne importen" : explanation)</span> }</div>
+        <Metric Label="@title" Help="@explanation" Class="mto-kpi ui-dashboard-tile ui-color-neutral" data-testid="mto-kpi" data-widget="@id" data-key="@id" data-count="@value">
+            <span class="mto-kpi-v">@(value?.ToString() ?? "—")</span>
+            @if (explain) { <span class="mto-kpi-e" data-explain="true">@(value is null ? "Ikke tilgjengelig for denne importen" : explanation)</span> }
+        </Metric>
     };
 
     private async Task OpenScenariosAsync(OverviewSpecification spec, IReadOnlyCollection<string> identities, string label)
@@ -1608,7 +1744,7 @@
         <section class="mto-card @(wide ? "is-wide" : null)" data-testid="mto-widget" data-widget="@id">
             <h3 class="mto-card-h">@title</h3>
             <p class="mt-muted msb-small mto-card-note">@note</p>
-            <BirkNext.Web.Components.DashboardBarChart Bars="shown" TestId="mto-bar" Label="@title" Percent="percent" Empty="@(empty ?? "Ingen data i utvalget.")"
+            <BarChart Bars="@BarItems(shown)" TestId="mto-bar" Label="@title" Percent="percent" Empty="@(empty ?? "Ingen data i utvalget.")" Language="nb"
                 OnSelect="key => ToggleDrill(id, key)" SelectedKey="@(_drill is { } d && d.Chart == id ? d.Key : null)" />
             @if (limit > 0 && bars.Count > limit)
             {
@@ -1616,6 +1752,20 @@
                     @(all ? $"Vis de {limit} første" : $"Vis alle ({bars.Count})")</Button>
             }
         </section>
+    };
+
+    /// <summary>2026-12-15: the presentation's bars as kit <see cref="BarChartItem"/>s (the app's DashboardBarChart moved into the kit).</summary>
+    private static IReadOnlyList<BarChartItem> BarItems(IReadOnlyList<DeliveryBar> bars) =>
+        [.. bars.Select(b => new BarChartItem(b.Key, b.Label, b.Value, ToneColor(b.Tone), b.Info) { ValueText = b.ValueText })];
+
+    private static UiColor ToneColor(DeliveryDashboardTone tone) => tone switch
+    {
+        DeliveryDashboardTone.Ready => UiColor.Success,
+        DeliveryDashboardTone.Progress => UiColor.Info,
+        DeliveryDashboardTone.Change => UiColor.Brand1,
+        DeliveryDashboardTone.Review => UiColor.Warning,
+        DeliveryDashboardTone.Blocker => UiColor.Danger,
+        _ => UiColor.Neutral,
     };
 
     // ── Testoversikt v2 (2026-11-26): action rows, plan execution bar, table sorting ─────────────────────────────────────────────────────
@@ -1636,11 +1786,11 @@
                     var bar = b;
                     <li data-testid="mto-bar" data-key="@b.Key">
                         @* V12 (2026-11-27): opens Planlegg og klargjør with exactly these test cases (no inline list). *@
-                        <button type="button" class="mto-action-item" disabled="@_drillBusy"
-                                aria-label="@($"{b.Label}: {b.Value}. {b.Info}. Åpne i Planlegg og klargjør.")" title="@b.Info" @onclick="@(() => OpenInDiscoverAsync(slice, id, bar.Key))" data-testid="mto-bar-open" data-destination="plan">
+                        <Button Variant="ButtonVariant.Plain" Class="mto-action-item" Disabled="@_drillBusy" DisabledReason="Åpner en annen liste …"
+                                AriaLabel="@($"{b.Label}: {b.Value}. {b.Info}. Åpne i Planlegg og klargjør.")" Title="@b.Info" OnClick="@(() => OpenInDiscoverAsync(slice, id, bar.Key))" data-testid="mto-bar-open" data-destination="plan">
                             <span class="mto-action-icon is-@icon is-@DeliveryDashboard.ToneClass(b.Tone)" aria-hidden="true"></span>
-                            <span class="mto-action-count">@b.Value</span><span class="mto-action-text">@b.Label</span><span class="mto-action-go" aria-hidden="true">›</span>
-                        </button>
+                            <span class="mto-action-count">@b.Value</span><span class="mto-action-text">@b.Label</span><Icon Name="IconName.ChevronRight" Class="mto-action-go" />
+                        </Button>
                     </li>
                 }
             </ul>
@@ -1731,7 +1881,7 @@
     }
 
     /// <summary>
-    /// Testoversikt's notice about the classification rules (2026-12-04 a tile; 2026-12-13 a one-block kit Alert under «Neste steg», user: «What is
+    /// Testoversikt's notice about the classification rules (2026-12-04 a tile; 2026-12-13 a one-block kit Alert under the recommended step, user: «What is
     /// this orange box?»). It is a configuration notice, not a key figure: it says in plain words what the rules do for the tester and what needs a
     /// look (a module new since the rules were saved without a rule, a module that is gone, rules that match nothing), with the link to the rules
     /// (System Settings → Test Planning → Scenario classification). Nothing to act on → no notice (the rules' figures are in System Settings); while
@@ -1770,7 +1920,7 @@
                     <span class="mto-rules-note" data-testid="mto-rules-no-match" title="@string.Join("\n", st.RulesWithoutMatch)"> @(st.RulesWithoutMatch.Count == 1 ? "1 regel treffer ingen spesifikasjon — sjekk den." : $"{st.RulesWithoutMatch.Count} regler treffer ingen spesifikasjon — sjekk dem.")</span>
                 }
             }
-            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@rulesHref" Class="mto-rules-go" Title="Åpner klassifiseringsreglene i System Settings." data-testid="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene") →</Button>
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@rulesHref" IconAfter="IconName.ArrowRight" Class="mto-rules-go" Title="Åpner klassifiseringsreglene i System Settings." data-testid="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene")</Button>
         </Alert>
     };
     /// <summary>2026-12-07: whether the module table shows the rows with nothing in them.</summary>

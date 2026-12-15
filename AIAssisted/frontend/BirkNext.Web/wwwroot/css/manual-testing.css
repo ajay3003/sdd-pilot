@@ -1170,28 +1170,6 @@ a.mto-kpi:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 
 .mtx-result { border: 0; padding: 0; margin: 0; display: grid; gap: .3rem; }
 
 /* ── Testoversikt v2 (2026-11-26): SVG bar charts, action rows, plan cards ───────────────────────────────────────────────────────────── */
-.dbc { margin: 0; }
-.dbc-grid { display: grid; grid-template-columns: minmax(9rem, 40%) minmax(0, 1fr); column-gap: .9rem; }
-.dbc-labels { display: grid; grid-template-rows: repeat(var(--dbc-rows), 2.1rem); }
-.dbc-row { display: flex; align-items: center; min-width: 0; }
-.dbc-row-btn { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; min-height: 1.9rem; padding: 0 .45rem; border: 0; border-radius: 7px;
-    background: transparent; color: inherit; font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
-.dbc-row-btn.is-static { cursor: default; }
-.dbc-row-btn:not(.is-static):hover, .dbc-row.is-selected .dbc-row-btn { background: color-mix(in srgb, var(--msb-accent) 8%, transparent); }
-.dbc-row-btn:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 1px; }
-.dbc-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dbc-value { font-weight: 700; font-variant-numeric: tabular-nums; }
-.dbc-plot { position: relative; padding-bottom: 1.3rem; }
-.dbc-svg { display: block; width: 100%; height: calc(var(--dbc-rows) * 2.1rem); overflow: visible; }
-.dbc-gridline { stroke: color-mix(in srgb, var(--msb-border) 85%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
-.dbc-bar { fill: var(--tone, var(--msb-accent)); opacity: .9; }
-.dbc-bar.is-selected { opacity: 1; stroke: var(--msb-accent); stroke-width: .4; }
-.dbc-axis { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; font-size: .74rem; color: var(--clr-text-muted, #57606a); font-variant-numeric: tabular-nums; }
-.dbc-tick { position: absolute; transform: translateX(-50%); }
-.dbc-tick:first-child { transform: none; }
-.dbc-tick:last-child { transform: translateX(-100%); }
-.dbc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.dbc-empty { margin: 0; color: var(--clr-text-muted, #57606a); font-size: .88rem; }
 
 /* KPI icons */
 .mto-kpi-k { display: inline-flex; align-items: center; gap: .4rem; }
