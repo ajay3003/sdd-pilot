@@ -27,4 +27,18 @@ public sealed class SourceControlController(ISourceControlConnections connection
         var (saved, error) = defaults.Save(request);
         return saved is null ? BadRequest(new { message = error }) : Ok(connections.Status());
     }
+
+    public sealed record CodeProviderRequest(SourceControlProvider Provider);
+
+    /// <summary>2026-12-15: where this project's code lives (Azure DevOps or GitHub). GitHub needs a saved GitHub connection. Changes nothing else.</summary>
+    [HttpPut("code-provider")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public ActionResult<SourceControlStatus> SetCodeProvider([FromBody] CodeProviderRequest request,
+        [FromServices] BirkNext.Api.Services.SourceControl.GitHub.GitHubConnectionStore gitHub)
+    {
+        if (request.Provider == SourceControlProvider.GitHub && gitHub.Get() is null)
+            return BadRequest(new { message = "Add the GitHub connection first (System Settings › Source control & work items › GitHub)." });
+        defaults.SetCodeProvider(request.Provider);
+        return Ok(connections.Status());
+    }
 }

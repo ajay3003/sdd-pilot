@@ -21,6 +21,10 @@ public interface ISourceControlConnections
 
     /// <summary>The same resolution for System Settings, with the saved defaults and the connections to choose from (names only).</summary>
     SourceControlStatus Status();
+
+    /// <summary>2026-12-15: where this project's code lives. <see cref="Resolve"/> stays the Azure DevOps connection (work items, Test Plans,
+    /// pipelines metadata); GitHub code is read through <see cref="GitHub.GitHubSourceControlConnections"/>.</summary>
+    SourceControlProvider CodeProvider => SourceControlProvider.AzureDevOps;
 }
 
 /// <summary>A resolved connection, or why there is none. «Not configured» is never a pass.</summary>
@@ -91,6 +95,18 @@ public sealed partial class SourceControlDefaultsStore
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    /// <summary>2026-12-15: where this project's code lives; the other defaults stay as they are.</summary>
+    public void SetCodeProvider(SourceControlProvider provider)
+    {
+        lock (_gate)
+        {
+            var current = Get() with { CodeProvider = provider == SourceControlProvider.GitHub ? SourceControlProvider.GitHub : null };
+            var temp = _path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(current, Json));
+            File.Move(temp, _path, overwrite: true);
+        }
+    }
+
     /// <summary>Validates and saves; empty values mean «use the default». Returns the saved values or why they were refused.</summary>
     public (SourceControlDefaults? Saved, string? Error) Save(SourceControlDefaults defaults)
     {
@@ -98,6 +114,13 @@ public sealed partial class SourceControlDefaultsStore
         {
             ConnectionId = defaults.ConnectionId, Project = Clean(defaults.Project), Repository = Clean(defaults.Repository),
             Branch = Clean(defaults.Branch)?.Replace("refs/heads/", "", StringComparison.Ordinal),
+            // Null keeps the saved choice (the «Work items and code» card does not send it); Azure DevOps clears it; GitHub sets it.
+            CodeProvider = defaults.CodeProvider switch
+            {
+                SourceControlProvider.GitHub => SourceControlProvider.GitHub,
+                SourceControlProvider.AzureDevOps => null,
+                _ => Get().CodeProvider,
+            },
         };
         if (clean.Project is { } p && !NamePattern().IsMatch(p)) return (null, "Enter the Azure DevOps project name (no slashes, at most 128 characters).");
         if (clean.Repository is { } r && !NamePattern().IsMatch(r)) return (null, "Enter the repository name or id (no slashes, at most 128 characters).");
@@ -118,7 +141,7 @@ public sealed partial class SourceControlDefaultsStore
 /// the Test Plans default destination (when it uses the same connection). Reads local files only; never contacts Azure DevOps.
 /// </summary>
 public sealed class AzureDevOpsSourceControlConnections(AzureDevOpsConnectionStore connections, AzureDevOpsTestPlanSettingsStore testPlans,
-    SourceControlDefaultsStore defaults, Func<string, Uri>? baseUri = null) : ISourceControlConnections
+    SourceControlDefaultsStore defaults, Func<string, Uri>? baseUri = null, GitHub.GitHubConnectionStore? gitHub = null) : ISourceControlConnections
 {
     public const string NoConnection = "Not configured: add the organization in System Settings › Azure DevOps.";
     public const string NoProject = "Not configured: choose the Azure DevOps project in System Settings › Azure DevOps › Connection (Work items and code), or save a Test Plans default destination.";
@@ -132,6 +155,10 @@ public sealed class AzureDevOpsSourceControlConnections(AzureDevOpsConnectionSto
 
     public SourceControlResolution Resolve(string? project = null) => Build(project).Resolution;
 
+    /// <summary>Where this project's code lives: GitHub only when chosen AND a GitHub connection is saved (never a half-configured switch).</summary>
+    public SourceControlProvider CodeProvider =>
+        defaults.Get().CodeProvider is SourceControlProvider.GitHub && gitHub?.Get() is not null ? SourceControlProvider.GitHub : SourceControlProvider.AzureDevOps;
+
     public SourceControlStatus Status()
     {
         var (resolution, saved, choices, chosen, origin) = Build(null);
@@ -142,6 +169,8 @@ public sealed class AzureDevOpsSourceControlConnections(AzureDevOpsConnectionSto
             Project = a?.Project ?? origin.Project, ProjectOrigin = a?.ProjectOrigin ?? origin.Origin, Repository = Clean(saved.Repository),
             Branch = Clean(saved.Branch) ?? "main", Reason = resolution.Reason, Defaults = saved,
             Connections = [.. choices.Select(c => new SourceControlConnectionChoice(c.Id, SourceControlProvider.AzureDevOps, c.DisplayName, c.Organization, c.CredentialConfigured))],
+            // 2026-12-15: the second provider. Names only; whether GitHub answers is checked only by an explicit validation.
+            CodeProvider = CodeProvider, GitHub = gitHub?.Get(),
         };
     }
 
