@@ -739,3 +739,58 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-readiness-more .ui-details-body { display: grid; gap: var(--ui-space-1); }
 .ui-readiness-tip { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
 .ui-readiness-codes { display: flex; flex-wrap: wrap; gap: var(--ui-space-1); }
+
+/* ── DashboardPage (2026-12-15): the template of every dashboard and overview (ui-rules.md rule 0; dashboard-inventory.md) ── */
+.ui-dashboard-page { display: flex; flex-direction: column; gap: var(--ui-space-3); min-width: 0; }
+.ui-dashboard-heading { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-title { margin: 0; font-size: var(--ui-font-size-lg, 1.25rem); }
+.ui-dashboard-badges, .ui-dashboard-scope { display: inline-flex; align-items: center; gap: var(--ui-space-1); flex-wrap: wrap; }
+.ui-dashboard-badges:empty { display: none; }
+.ui-dashboard-meta { display: inline-flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-updated { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm, 0.8125rem); font-variant-numeric: tabular-nums; }
+.ui-dashboard-purpose { display: flex; align-items: baseline; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-lead { margin: 0; max-width: 64rem; color: var(--ui-color-neutral-text-subtle); }
+.ui-dashboard-filters { display: flex; align-items: flex-end; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-kpis { display: flex; flex-direction: column; gap: var(--ui-space-2); }
+.ui-dashboard-tile { border-left: 4px solid var(--ui-c-base, var(--ui-color-neutral-border-default)); min-height: 4.25rem; }
+.ui-dashboard-tile.ui-color-neutral { border-left-color: var(--ui-color-neutral-border-default); }
+.ui-dashboard-tile-link { color: inherit; text-decoration: none; font: inherit; }
+.ui-dashboard-tile-link:hover { text-decoration: underline; }
+.ui-dashboard-tile-link:focus-visible { outline: none; box-shadow: var(--ui-focus-ring); border-radius: var(--ui-radius-sm); }
+.ui-dashboard-status { display: flex; flex-direction: column; gap: var(--ui-space-2); }
+.ui-dashboard-attention { display: flex; flex-direction: column; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-color-warning-border-subtle); border-radius: var(--ui-radius-md); background: var(--ui-color-warning-surface-tinted); }
+.ui-dashboard-section-head { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-section-title { margin: 0; font-size: var(--ui-font-size-md, 1rem); display: inline-flex; align-items: center; gap: var(--ui-space-2); }
+.ui-dashboard-all { font-weight: 600; }
+.ui-dashboard-attention-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ui-space-1); }
+.ui-dashboard-attention-item { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-dashboard-attention-title { font-weight: 600; overflow-wrap: anywhere; }
+.ui-dashboard-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); }
+.ui-dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--ui-space-3); align-items: start; }
+.ui-dashboard-grid > * { min-width: 0; margin: 0; }
+.ui-dashboard-section-wide { grid-column: 1 / -1; }
+.ui-dashboard-section .ui-card-header { align-items: center; }
+.ui-dashboard-section-count { margin-inline-start: var(--ui-space-1); }
+
+/* ── BarChart (2026-12-15; moved from the app's DashboardBarChart): SVG bars with labels and values outside the plot ── */
+.ui-barchart { margin: 0; }
+.ui-barchart-grid { display: grid; grid-template-columns: minmax(9rem, 40%) minmax(0, 1fr); column-gap: var(--ui-space-3); }
+.ui-barchart-labels { display: grid; grid-template-rows: repeat(var(--ui-barchart-rows), 2.1rem); }
+.ui-barchart-row { display: flex; align-items: center; min-width: 0; }
+.ui-barchart-row-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); width: 100%; min-height: 1.9rem; padding: 0 var(--ui-space-2); border: 0; border-radius: var(--ui-radius-sm);
+    background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ui-barchart-row-btn.is-static { cursor: default; }
+.ui-barchart-row-btn:not(.is-static):hover, .ui-barchart-row.is-selected .ui-barchart-row-btn { background: var(--ui-color-accent-surface-tinted); }
+.ui-barchart-row-btn:focus-visible { outline: none; box-shadow: var(--ui-focus-ring); }
+.ui-barchart-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-barchart-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui-barchart-plot { position: relative; padding-bottom: 1.3rem; }
+.ui-barchart-svg { display: block; width: 100%; height: calc(var(--ui-barchart-rows) * 2.1rem); overflow: visible; }
+.ui-barchart-gridline { stroke: var(--ui-color-neutral-border-subtle); stroke-width: 1; stroke-dasharray: 3 3; }
+.ui-barchart-bar { fill: var(--ui-c-base, var(--ui-color-accent-base-default)); opacity: .9; }
+.ui-barchart-bar.is-selected { opacity: 1; stroke: var(--ui-color-accent-border-strong); stroke-width: .4; }
+.ui-barchart-axis { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; font-size: var(--ui-font-size-sm, 0.8125rem); color: var(--ui-color-neutral-text-subtle); font-variant-numeric: tabular-nums; }
+.ui-barchart-tick { position: absolute; transform: translateX(-50%); }
+.ui-barchart-tick:first-child { transform: none; }
+.ui-barchart-tick:last-child { transform: translateX(-100%); }
+.ui-barchart-empty { margin: 0; color: var(--ui-color-neutral-text-subtle); }

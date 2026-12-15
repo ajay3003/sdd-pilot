@@ -2,7 +2,7 @@
    ReadinessPill). The app's PageHeader renders its title through this row, so every page that shows a status shows it in the same place.
    Status sits outside the h1, so the heading's accessible name stays the title. *@
 <div class="@UiClass.Join("ui-page-title-row", Class)" data-ui-page-title-row @attributes="AdditionalAttributes">
-    <h1 class="@UiClass.Join("ui-page-title", HeadingClass)">@Title</h1>
+    <h1 class="@UiClass.Join("ui-page-title", HeadingClass)" data-testid="@HeadingTestId">@Title</h1>
     @TitleContent
     @if (Status is not null)
     {
@@ -18,6 +18,8 @@
     [Parameter] public RenderFragment? Status { get; set; }
     /// <summary>The page's own class on the h1 (kept for its styles and tests).</summary>
     [Parameter] public string? HeadingClass { get; set; }
+    /// <summary>The h1's test id (kept when a page moves onto a kit page template).</summary>
+    [Parameter] public string? HeadingTestId { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 }

@@ -1,0 +1,307 @@
+@* 2026-12-15 (user: «Similarly, dashboards like Testoversikt etc. should have a common template in BirkNext.ui»): the kit page template for every
+   dashboard and overview page. Rules: AIAssisted/docs/ui-rules.md (rule 0); inventory: AIAssisted/docs/dashboard-inventory.md. Fixed layout, so a
+   dashboard cannot break the rules:
+     1. title row: the generic title, scope badges (never the project or the test environment: the header ContextBar owns them), «Updated …» and
+        a refresh icon button (Status side);
+     2. purpose: one line (at most 15 words, a DEBUG check) and the «How it works / Slik gjør du» guide link; then the page's «(filter)» pickers;
+     3. the KPI row: kit Metric tiles (a number, a label of at most 3 words, a kit tone, a tooltip with how it is counted, a click-through to the
+        filtered detail list). While loading, the tiles keep their size (skeletons) and the state is set once. Configurable tiles plug in (Kpis);
+     4. the status row: kit StatusBar(s) (Bestått green, Feilet red, Blokkert orange, Ikke kjørt grey, Uten testtilfelle neutral);
+     5. «Trenger oppmerksomhet / Needs attention»: at most 5 items (title + badge + one action) and «Vis alle / Show all»;
+     6. the sections: kit DashboardSection cards in a responsive grid, each with a «Vis alle / Show all» link, long ones folded;
+     7. Empty (the first use: a kit EmptyState with one line and the first action) replaces 3–6.
+   The tiles, the status bars and the sections are built by the page from ONE data model, so a tile is never greener than the list it opens
+   (DashboardPageTests G-DB3 compares them for every migrated dashboard with a render fixture). *@
+<div class="@UiClass.Join("ui-dashboard-page", Embedded ? "ui-dashboard-page-embedded" : null, Class)" data-ui-dashboard-page aria-busy="@(Loading ? "true" : "false")"
+     data-testid="@Part("page")" @attributes="AdditionalAttributes">
+    @Navigation
+    @if (Embedded)
+    {
+        <div class="ui-dashboard-heading" data-ui-page-title-row>
+            <h2 class="ui-dashboard-title" data-testid="@TitleTestId">@Title</h2>
+            @TitleBadges
+            <div class="ui-page-title-status" data-ui-page-status>@TitleStatus</div>
+        </div>
+    }
+    else
+    {
+        <PageTitleRow Title="@Title" HeadingTestId="@TitleTestId">
+            <TitleContent>@TitleBadges</TitleContent>
+            <Status>@TitleStatus</Status>
+        </PageTitleRow>
+    }
+
+    @if (Purpose is { Length: > 0 } || GuideHref is { Length: > 0 })
+    {
+        <div class="ui-dashboard-purpose" data-testid="@Part("guide")">
+            @if (Purpose is { Length: > 0 } purpose) { <p class="ui-dashboard-lead" data-testid="@(LeadTestId ?? Part("lead"))">@purpose</p> }
+            @if (GuideHref is { Length: > 0 } guide)
+            {
+                <GuideLink Href="@guide" Title="@(GuideTitle ?? T("How this overview works, step by step (user guide)"))" Text="@(GuideText ?? T("How it works"))"
+                           data-testid="@Part("guide-link")" />
+            }
+        </div>
+    }
+
+    @Notices
+    @if (Filters is not null) { <div class="ui-dashboard-filters" data-ui-slot="filters">@Filters</div> }
+
+    @if (Error is { Length: > 0 } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" data-testid="@Part("error")">
+            @error
+            @if (OnRefresh.HasDelegate) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.ArrowCirclepath" OnClick="RefreshAsync" data-testid="@Part("retry")">@T("Try again")</Button> }
+        </Alert>
+    }
+    else if (Empty is not null && !Loading)
+    {
+        <div class="ui-dashboard-empty" data-ui-slot="empty">@Empty</div>
+    }
+    else
+    {
+        @if (Tiles is not null || Kpis is not null || Loading)
+        {
+            <div class="ui-dashboard-kpis" data-ui-slot="kpis">
+                @if (Kpis is not null && !Loading) { @Kpis }
+                else
+                {
+                    <MetricGroup Label="@(KpiLabel ?? T("Key figures"))" Class="ui-dashboard-tiles" data-testid="@Part("kpis")">
+                        @if (Loading && (Tiles is not { Count: > 0 }))
+                        {
+                            @for (var i = 0; i < SkeletonTiles; i++)
+                            {
+                                <Metric Label="@T("Loading …")" Class="ui-dashboard-tile is-loading" data-testid="@Part("tile-loading")"><Skeleton Width="3rem" Height="1.375rem" /></Metric>
+                            }
+                        }
+                        else
+                        {
+                            @foreach (var tile in Tiles ?? [])
+                            {
+                                @TileView(tile)
+                            }
+                        }
+                    </MetricGroup>
+                }
+                @KpiTools
+            </div>
+        }
+        @if (Loading && LoadingContent is not null) { @LoadingContent }
+        @if (!Loading)
+        {
+            @if (Status is not null) { <div class="ui-dashboard-status" data-ui-slot="status" data-testid="@Part("status")">@Status</div> }
+            @if (Attention is not null) { @AttentionView(Attention) }
+            @if (Sections is not null) { <div class="ui-dashboard-grid" data-ui-slot="sections">@Sections</div> }
+            @ChildContent
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The purpose line's word limit (rule 3, the text budget).</summary>
+    public const int PurposeMaxWords = 15;
+    /// <summary>A tile's label: at most three words (a DEBUG check).</summary>
+    public const int TileLabelMaxWords = 3;
+    /// <summary>The «Needs attention» list shows at most this many items; «Show all» leads to the rest.</summary>
+    public const int AttentionMax = 5;
+
+    /// <summary>The generic title (rule 5: no project or product names).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>Scope badges beside the title (e.g. «Hele prosjektet», a module); never the project or the test environment (the ContextBar).</summary>
+    [Parameter] public IReadOnlyList<string>? Scope { get; set; }
+    [Parameter] public string? ScopeTip { get; set; }
+    /// <summary>More beside the title (evidence tags).</summary>
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>When the figures were read; «Updated 14:02» in the title row.</summary>
+    [Parameter] public DateTimeOffset? UpdatedAt { get; set; }
+    /// <summary>Reads the figures again (the refresh icon button in the title row).</summary>
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public bool Refreshing { get; set; }
+    /// <summary>Other title-row actions (e.g. «Tilpass»), at the right.</summary>
+    [Parameter] public RenderFragment? TitleActions { get; set; }
+    /// <summary>Above the title row: a workspace's stage navigation.</summary>
+    [Parameter] public RenderFragment? Navigation { get; set; }
+    /// <summary>A dashboard inside another page (h2 instead of the page's h1).</summary>
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public string? TitleTestId { get; set; }
+
+    /// <summary>What the overview is for a tester, in one line of at most <see cref="PurposeMaxWords"/> words.</summary>
+    [Parameter] public string? Purpose { get; set; }
+    [Parameter] public string? LeadTestId { get; set; }
+    /// <summary>The user guide part for this overview («/user-guide#…»).</summary>
+    [Parameter] public string? GuideHref { get; set; }
+    [Parameter] public string? GuideTitle { get; set; }
+    [Parameter] public string? GuideText { get; set; }
+    /// <summary>Notices that concern the whole page (an environment bound elsewhere), below the purpose.</summary>
+    [Parameter] public RenderFragment? Notices { get; set; }
+    /// <summary>The page's «(filter)» pickers (module, period), above the figures.</summary>
+    [Parameter] public RenderFragment? Filters { get; set; }
+
+    /// <summary>The KPI tiles, from the page's one data model.</summary>
+    [Parameter] public IReadOnlyList<DashboardTile>? Tiles { get; set; }
+    /// <summary>The page's own KPI row instead of <see cref="Tiles"/> (configurable tiles); still kit Metric tiles.</summary>
+    [Parameter] public RenderFragment? Kpis { get; set; }
+    /// <summary>After the tiles: the tile editor or «Tilpass».</summary>
+    [Parameter] public RenderFragment? KpiTools { get; set; }
+    [Parameter] public string? KpiLabel { get; set; }
+    /// <summary>Opens a tile marked <see cref="DashboardTile.Clickable"/>.</summary>
+    [Parameter] public EventCallback<DashboardTile> OnTileClick { get; set; }
+    /// <summary>How many skeleton tiles stand in while nothing is known yet (the row keeps its height).</summary>
+    [Parameter] public int SkeletonTiles { get; set; } = 4;
+
+    /// <summary>The status row: kit StatusBar(s); the numbers in their tooltip and accessible name.</summary>
+    [Parameter] public RenderFragment? Status { get; set; }
+
+    /// <summary>«Needs attention»: at most <see cref="AttentionMax"/> are shown. Null: no such section on this page.</summary>
+    [Parameter] public IReadOnlyList<DashboardAttention>? Attention { get; set; }
+    [Parameter] public string? AttentionAllHref { get; set; }
+    [Parameter] public EventCallback<DashboardAttention> OnAttention { get; set; }
+    [Parameter] public string? AttentionTitle { get; set; }
+
+    /// <summary>The sections: kit DashboardSection cards, laid out in a responsive grid.</summary>
+    [Parameter] public RenderFragment? Sections { get; set; }
+    /// <summary>The first use: a kit EmptyState with one line and the first action; replaces the figures and the sections.</summary>
+    [Parameter] public RenderFragment? Empty { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    /// <summary>Below the skeleton tiles while loading (e.g. the page's progress steps).</summary>
+    [Parameter] public RenderFragment? LoadingContent { get; set; }
+    /// <summary>The figures could not be read: a warning with «Try again» (OnRefresh).</summary>
+    [Parameter] public string? Error { get; set; }
+    /// <summary>After the sections: editors and dialogs that belong to the page.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>«en» (tool pages, default) or «nb» (Manual and Technical Testing, Headless E2E).</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    /// <summary>Prefix of the test ids: «db» gives db-lead, db-guide-link, db-kpis, db-tile-&lt;key&gt;, db-status, db-attention, db-refresh, db-updated.</summary>
+    [Parameter] public string? TestIdPrefix { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    protected override void OnParametersSet()
+    {
+#if DEBUG
+        // Rule 3 (text budget), checked where the page is built: a longer purpose or tile label is a developer error, not a tester's problem.
+        if (Words(Purpose) > PurposeMaxWords)
+            throw new InvalidOperationException($"DashboardPage «{Title}»: the purpose has {Words(Purpose)} words; at most {PurposeMaxWords} (AIAssisted/docs/ui-rules.md rule 3). Move the rest to the user guide.");
+        if (Tiles?.FirstOrDefault(t => Words(t.Label) > TileLabelMaxWords) is { } longTile)
+            throw new InvalidOperationException($"DashboardPage «{Title}»: the tile «{longTile.Label}» has {Words(longTile.Label)} words; at most {TileLabelMaxWords}. Put the explanation in Help (the tooltip).");
+#endif
+    }
+
+    /// <summary>Words as the text budget counts them.</summary>
+    public static int Words(string? text) => string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    private string? Part(string part) => TestIdPrefix is { Length: > 0 } prefix ? $"{prefix}-{part}" : null;
+
+    private Task RefreshAsync() => OnRefresh.InvokeAsync();
+
+    private RenderFragment TitleBadges => __builder =>
+    {
+        <span class="ui-dashboard-badges">
+            @if (Scope is { Count: > 0 } scope)
+            {
+                <span class="ui-dashboard-scope" data-testid="@Part("scope")">
+                    @foreach (var badge in scope)
+                    {
+                        <Tag Text="@badge" Variant="TagVariant.Outline" Title="@(ScopeTip ?? T("What the figures cover"))" data-ui-scope="@badge" />
+                    }
+                </span>
+            }
+            @TitleContent
+        </span>
+    };
+
+    private RenderFragment TitleStatus => __builder =>
+    {
+        <span class="ui-dashboard-meta">
+            @if (UpdatedAt is { } at)
+            {
+                <span class="ui-dashboard-updated" title="@at.ToLocalTime().ToString("g", Culture)" data-testid="@Part("updated")">@T("Updated") @at.ToLocalTime().ToString("HH:mm", Culture)</span>
+            }
+            @if (OnRefresh.HasDelegate)
+            {
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" AriaLabel="@T("Refresh the figures")" Title="@T("Read the figures again")"
+                        Busy="@Refreshing" Disabled="@Refreshing" DisabledReason="@T("Reading the figures …")" OnClick="RefreshAsync" data-testid="@Part("refresh")" />
+            }
+            @TitleActions
+        </span>
+    };
+
+    private RenderFragment TileView(DashboardTile tile) => __builder =>
+    {
+        <Metric Label="@tile.Label" Help="@tile.Help" Class="@UiClass.Join("ui-dashboard-tile", $"ui-color-{UiClass.Color(tile.Tone)}", tile.Value is null ? "is-loading" : null)"
+                data-testid="@Part($"tile-{tile.Key}")" data-key="@tile.Key" data-count="@tile.Value" data-tone="@UiClass.Color(tile.Tone)">
+            @if (tile.Value is null) { <Skeleton Width="3rem" Height="1.375rem" /> }
+            else if (tile.Clickable && OnTileClick.HasDelegate)
+            {
+                <Button Variant="ButtonVariant.Link" Class="ui-dashboard-tile-link" Title="@(tile.Help ?? T("Show the list behind the number"))" OnClick="() => OnTileClick.InvokeAsync(tile)"
+                        data-testid="@Part($"tile-{tile.Key}-open")">@(tile.ValueText ?? tile.Value.ToString())</Button>
+            }
+            else if (tile.Href is { Length: > 0 } href)
+            {
+                <a class="ui-dashboard-tile-link" href="@href" title="@(tile.Help ?? T("Show the list behind the number"))" data-testid="@Part($"tile-{tile.Key}-open")">@(tile.ValueText ?? tile.Value.ToString())</a>
+            }
+            else { @(tile.ValueText ?? tile.Value.ToString()) }
+        </Metric>
+    };
+
+    private RenderFragment AttentionView(IReadOnlyList<DashboardAttention> items) => __builder =>
+    {
+        <section class="ui-dashboard-attention" aria-labelledby="@AttentionHeadingId" data-testid="@Part("attention")" data-count="@items.Count">
+            <div class="ui-dashboard-section-head">
+                <h2 id="@AttentionHeadingId" class="ui-dashboard-section-title">@(AttentionTitle ?? T("Needs attention")) <Badge Count="@items.Count" Color="@(items.Count == 0 ? UiColor.Neutral : UiColor.Warning)" Tinted="true" Label="@($"{items.Count} {T("items")}")" /></h2>
+                @if (items.Count > AttentionMax && AttentionAllHref is { Length: > 0 } all)
+                {
+                    <a class="ui-dashboard-all" href="@all" data-testid="@Part("attention-all")">@T("Show all") (@items.Count)</a>
+                }
+            </div>
+            @if (items.Count == 0)
+            {
+                <p class="ui-dashboard-muted" data-testid="@Part("attention-none")">@T("Nothing needs attention right now.")</p>
+            }
+            else
+            {
+                <ul class="ui-dashboard-attention-list">
+                    @foreach (var item in items.Take(AttentionMax))
+                    {
+                        <li class="ui-dashboard-attention-item" data-testid="@Part("attention-item")" data-key="@item.Key">
+                            <span class="ui-dashboard-attention-title">@item.Title</span>
+                            <Tag Text="@item.Badge" Color="@item.BadgeTone" Title="@item.BadgeHelp" />
+                            @if (item.ActionHref is { Length: > 0 } href)
+                            {
+                                <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="@Part("attention-action")">@item.ActionText</Button>
+                            }
+                            else if (OnAttention.HasDelegate)
+                            {
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => OnAttention.InvokeAsync(item)" data-testid="@Part("attention-action")">@item.ActionText</Button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    };
+
+    private string AttentionHeadingId => $"{TestIdPrefix ?? "ui-dashboard"}-attention-h";
+
+    private System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(Language == "nb" ? "nb-NO" : "en-GB");
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "How it works" => "Slik gjør du",
+        "How this overview works, step by step (user guide)" => "Slik bruker du oversikten, steg for steg (brukerveiledningen)",
+        "Loading …" => "Laster …",
+        "Key figures" => "Nøkkeltall",
+        "Updated" => "Oppdatert",
+        "Refresh the figures" => "Oppdater tallene",
+        "Read the figures again" => "Les tallene på nytt",
+        "Reading the figures …" => "Leser tallene …",
+        "Try again" => "Prøv igjen",
+        "What the figures cover" => "Hva tallene gjelder",
+        "Show the list behind the number" => "Vis listen bak tallet",
+        "Needs attention" => "Trenger oppmerksomhet",
+        "Show all" => "Vis alle",
+        "items" => "punkter",
+        "Nothing needs attention right now." => "Ingenting trenger oppmerksomhet nå.",
+        _ => en,
+    };
+}

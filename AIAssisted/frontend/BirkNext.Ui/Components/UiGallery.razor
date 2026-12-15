@@ -267,6 +267,29 @@
         <ExplorerPage Title="Unsupported format" Embedded="true" ImportState="ExplorerImportState.NotSupported" StateReason="This explorer reads Markdown specifications." FixText="Open Project Sources" FixHref="project-import" />
     </Card>
 
+    <Card Title="DashboardPage" Icon="IconName.BarChart" Description="The dashboard template: title with scope badges, «Updated» and refresh; one purpose line; the KPI tiles (number, short label, tone, tooltip, click-through); the status bars; at most 5 «needs attention» items; the sections in a grid; the empty state for the first use." data-ui-component="DashboardPage">
+        <DashboardPage Title="Example overview" Scope="@(["Whole project"])" Purpose="What is tested, what failed and what to do next." GuideHref="#dashboards" TestIdPrefix="gallery-db"
+                       UpdatedAt="@_galleryChecked" OnRefresh="() => { }" Tiles="@_galleryTiles" Attention="@_galleryAttention" AttentionAllHref="#">
+            <Status><StatusBar Segments="@_statusSegments" Label="Test cases" EmptyText="No test cases yet." Legend="true" /></Status>
+            <Sections>
+                <DashboardSection Title="Recent runs" Count="3" AllHref="#" TestId="gallery-db-runs"><p>Run 3 · 13.12 14:02 · 2 failed</p></DashboardSection>
+                <DashboardSection Title="Modules" Count="12" AllHref="#" Folded="true" FoldSummary="Show 12 modules"><p>Barnehage · Skole · Person</p></DashboardSection>
+            </Sections>
+        </DashboardPage>
+        <DashboardPage Title="Loading overview" Embedded="true" Loading="true" SkeletonTiles="3" />
+        <DashboardPage Title="Empty overview" Embedded="true" Language="nb">
+            <Empty><EmptyState Icon="IconName.Inbox" Title="Ingen testplaner ennå" Message="Lag den første testplanen for å se tallene her."><Actions><Button Variant="ButtonVariant.Primary">Ny testplan</Button></Actions></EmptyState></Empty>
+        </DashboardPage>
+    </Card>
+
+    <Card Title="DashboardSection" Icon="IconName.Layers" Description="One section of a dashboard: a card with a heading, a count, «Show all» to the detail page, and content; long sections folded." data-ui-component="DashboardSection">
+        <DashboardSection Title="User stories" Count="4" AllHref="#"><p>US 101 · 3 of 4 passed</p></DashboardSection>
+    </Card>
+
+    <Card Title="BarChart" Icon="IconName.BarChart" Description="A horizontal bar chart: labels and values outside the plot, kit tones, rows as drill-down buttons, a hidden table as the text alternative." data-ui-component="BarChart">
+        <BarChart Bars="@_galleryBars" Label="Test cases per module" TestId="gallery-bar" OnSelect="_ => { }" />
+    </Card>
+
     <Card Title="Tree" Icon="IconName.Branching" Description="An explorer's navigation tree (WAI-ARIA tree): TreeItem rows nested by level, a chevron button for children, badges beside the label." data-ui-component="Tree">
         <Tree Label="Example tree">
             <TreeItem Text="Plan" Expanded="@_galleryTreeOpen" ExpandedChanged="v => _galleryTreeOpen = v">
@@ -531,6 +554,24 @@
     private bool _toast;
     private readonly ReadinessAnchor _galleryAnchor = new();
     private static readonly DateTimeOffset _galleryChecked = new(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);
+    private static readonly IReadOnlyList<DashboardTile> _galleryTiles =
+    [
+        new("cases", "Test cases", 42, UiColor.Accent, "Every test case in the project's testplans.", "#"),
+        new("passed", "Passed", 30, UiColor.Success, "Test cases whose latest result is passed.", "#"),
+        new("failed", "Failed", 4, UiColor.Danger, "Test cases whose latest result is failed.", "#"),
+        new("unknown", "Not counted", null, UiColor.Neutral, "Still being read."),
+    ];
+    private static readonly IReadOnlyList<DashboardAttention> _galleryAttention =
+    [
+        new("a", "Login fails on QA", "Failed", UiColor.Danger, "Open", "#"),
+        new("b", "Testplan without steps", "Not ready", UiColor.Warning, "Add steps", "#"),
+    ];
+    private static readonly IReadOnlyList<BarChartItem> _galleryBars =
+    [
+        new("a", "Barnehage", 18, UiColor.Accent, "18 test cases"),
+        new("b", "Skole", 7, UiColor.Success, "7 test cases"),
+        new("c", "Person", 0, UiColor.Neutral, "No test cases"),
+    ];
     private static readonly ReadinessReport _galleryReady = ReadinessReport.From([], "Ready to run: the target, the engine and the sign-in are in place.", _galleryChecked);
     private static readonly ReadinessReport _galleryLimited = ReadinessReport.From([new("No sign-in: only public pages are reviewed", Blocking: false, "#", "Open Target Environment")], "Ready to run.", _galleryChecked, "Ready to run without sign-in: only public pages are reviewed.");
     private static readonly ReadinessReport _galleryNotReady = ReadinessReport.From([new("No target URL in the active Target Environment", FixHref: "#", FixLabel: "Configure target"), new("The k6 engine is not installed", FixHref: "#", FixLabel: "Open engines")], "Ready to run.", _galleryChecked, notReadyLine: "Cannot run yet: 2 things are missing.");

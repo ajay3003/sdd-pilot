@@ -1,0 +1,64 @@
+@* 2026-12-15 (DashboardPage): one section of a dashboard — a kit Card with a heading, an optional count, the «Vis alle / Show all» link to the
+   detail page, and its content. Long sections are folded (Folded: the body sits in a kit Details with a reported open state, so it never
+   flickers). Wide spans the whole row of the dashboard's grid. Domain-free. *@
+<Card Title="@Title" Icon="@Icon" HeadingLevel="@HeadingLevel" Compact="true" Id="@Id"
+      Class="@UiClass.Join("ui-dashboard-section", Wide ? "ui-dashboard-section-wide" : null, Class)" data-ui-dashboard-section data-testid="@TestId" @attributes="AdditionalAttributes">
+    <Header>
+        @if (Count is { } count) { <Badge Count="@count" Color="UiColor.Neutral" Tinted="true" Label="@(CountLabel ?? $"{count}")" Class="ui-dashboard-section-count" /> }
+        @HeaderContent
+    </Header>
+    <Actions>
+        @Actions
+        @if (AllHref is { Length: > 0 } all)
+        {
+            <Button Href="@all" Variant="ButtonVariant.Link" Size="UiSize.Sm" IconAfter="IconName.ArrowRight" Title="@AllTitle" data-testid="@(TestId is { Length: > 0 } id ? $"{id}-all" : null)">@(AllText ?? T("Show all"))</Button>
+        }
+        else if (OnAll.HasDelegate)
+        {
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" IconAfter="IconName.ArrowRight" Title="@AllTitle" OnClick="OnAll" data-testid="@(TestId is { Length: > 0 } id ? $"{id}-all" : null)">@(AllText ?? T("Show all"))</Button>
+        }
+    </Actions>
+    <ChildContent>
+        @if (Folded)
+        {
+            <Details Summary="@(FoldSummary ?? T("Show"))" Open="@_open" OpenChanged="v => _open = v" Quiet="true" SummaryTestId="@(TestId is { Length: > 0 } id ? $"{id}-fold" : null)">@ChildContent</Details>
+        }
+        else { @ChildContent }
+    </ChildContent>
+</Card>
+
+@code {
+    private bool _open;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public int HeadingLevel { get; set; } = 2;
+    /// <summary>How many items the section holds (from the page's one data model).</summary>
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public string? CountLabel { get; set; }
+    /// <summary>The detail page with every item («Vis alle / Show all»).</summary>
+    [Parameter] public string? AllHref { get; set; }
+    [Parameter] public EventCallback OnAll { get; set; }
+    [Parameter] public string? AllText { get; set; }
+    [Parameter] public string? AllTitle { get; set; }
+    /// <summary>Long content starts folded behind <see cref="FoldSummary"/>.</summary>
+    [Parameter] public bool Folded { get; set; }
+    [Parameter] public string? FoldSummary { get; set; }
+    /// <summary>Spans the whole row of the dashboard grid.</summary>
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string Language { get; set; } = "en";
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "Show all" => "Vis alle",
+        "Show" => "Vis",
+        _ => en,
+    };
+}
