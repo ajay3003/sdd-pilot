@@ -7,11 +7,11 @@
     badge per environment; then the topics and subscriptions declared outside the code (emulator config, Aspire) with their consumer, if any.
 *@
 <div class="mr-tab" data-testid="mr-broker">
-    <span class="mr-badges">
+    <BadgeRow>
         <Tag Text="@(Review.BrokerMatch.TerraformAvailable ? "Compared with Terraform" : "No Terraform to compare")" Color="@(Review.BrokerMatch.TerraformAvailable ? UiColor.Info : UiColor.Warning)"
              Title="@($"{Review.BrokerMatch.Note}{(Review.BrokerMatch.InfrastructureSource is { } infra ? $" Terraform from {infra}." : "")}")" data-testid="mr-broker-note" data-note="@Review.BrokerMatch.Note" />
         @foreach (var env in Review.BrokerMatch.Environments) { <Tag Text="@env" Variant="TagVariant.Outline" Title="An environment compared (never production)" data-testid="mr-broker-env" /> }
-    </span>
+    </BadgeRow>
     @if (Review.BrokerMatch.Rows.Count > 0)
     {
         <CheckList Label="Queues and topics in code and in Terraform">

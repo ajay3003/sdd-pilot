@@ -49,8 +49,7 @@ public sealed class MessagingGenericChecksTests
                 await using var tx = await _db.Database.BeginTransactionAsync(ct);
                 var user = await _db.Users.FindAsync(id);
                 user.Active = false;
-                {{(publishFirst ? "await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);\n        await _db.SaveChangesAsync(ct);" : "await _db.SaveChangesAsync(ct);\n        await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);")}}
-                await tx.CommitAsync(ct);
+                {{(publishFirst ? "await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);\n        await _db.SaveChangesAsync(ct);\n        await tx.CommitAsync(ct);" : "await _db.SaveChangesAsync(ct);\n        await tx.CommitAsync(ct);\n        await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);")}}
             }
         }
         """;
@@ -84,6 +83,20 @@ public sealed class MessagingGenericChecksTests
 
         evidence.PublishBeforeCommit.Should().BeEmpty();
         MessagingReviewBuilder.Build(Snapshot(evidence)).Findings.Should().NotContain(f => f.Kind == MessagingFindingKind.PublishBeforeCommit);
+    }
+
+    [Fact]
+    public void M_PBC_a_publish_after_the_save_but_before_the_transaction_commits_is_flagged()
+    {
+        // The message leaves before the transaction is committed: a rollback after it still loses the data the message announces.
+        var code = UserService(publishFirst: false).Replace(
+            "await tx.CommitAsync(ct);\n        await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);",
+            "await _publisher.PublishAsync(Topics.Users, new UserDeactivated(id), ct);\n        await tx.CommitAsync(ct);");
+        code.Should().Contain("ct);\n        await tx.CommitAsync(ct);\n    ", "the fixture was rearranged");
+
+        var evidence = MessagingSourceAnalyzer.Analyze(Service(code, new SourceFile(Dir + "Publisher.cs", Publisher)));
+
+        evidence.PublishBeforeCommit.Should().ContainSingle().Which.InTransaction.Should().BeTrue();
     }
 
     [Fact]

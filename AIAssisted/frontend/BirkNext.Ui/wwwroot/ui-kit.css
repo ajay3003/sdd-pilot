@@ -845,3 +845,6 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-source-picker .ui-menu-trigger { max-width: min(28rem, 100%); }
 .ui-source-picker .ui-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-source-picker.is-attention .ui-menu-trigger { border-color: var(--ui-color-warning-border-default); background: var(--ui-color-warning-surface-tinted); color: var(--ui-color-warning-text-default); }
+
+/* ── BadgeRow (2026-12-15): a wrapping row of Tags/Badges ── */
+.ui-badge-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1, 0.25rem); min-width: 0; }

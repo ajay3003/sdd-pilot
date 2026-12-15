@@ -14,7 +14,7 @@
     «Fra BirkNext» badge with its tooltip.
 *@
 <section class="mr-tab" aria-label="Testplans checked by Messaging Review" data-testid="mr-testplans">
-    <span class="mr-badges" data-testid="mr-tp-source">
+    <BadgeRow data-testid="mr-tp-source">
         @if (_view?.Run is { } run)
         {
             <Tag Text="@($"Stand-in run · {run.RanAt.ToLocalTime():dd.MM HH:mm}")" Icon="IconName.TestFlask" Color="UiColor.Info" Title="@($"Judged against the stand-in run of {run.ArchiveName}. {MessagingReviewText.StandInBasis}.")" />
@@ -27,7 +27,7 @@
         {
             <SeedTag Text="Fra BirkNext" Title="@seed" data-testid="mr-tp-seed" />
         }
-    </span>
+    </BadgeRow>
 
     @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="mr-tp-notice">@notice</Alert> }
 

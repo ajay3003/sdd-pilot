@@ -35,12 +35,12 @@
                 <Card Element="article" Compact="true" HeadingLevel="4" Title="@h.Class" Color="@MF.HandlerColor(h)" data-testid="mr-handler" data-handler="@h.Name"
                       data-configured="@(h.Policy.Configured ? "true" : "false")">
                     <Header>
-                        <span class="mr-badges">
+                        <BadgeRow>
                             <Tag Text="@policy.Text" Color="@policy.Color" Title="@policy.Tip" data-testid="@(h.Policy.Configured ? "mr-policy" : "mr-policy-default")" />
                             <Tag Text="@dead.Text" Color="@dead.Color" Title="@dead.Tip" data-testid="mr-dead-letter" />
                             <Tag Text="@outbox.Text" Color="@outbox.Color" Title="@outbox.Tip" data-testid="mr-outbox" />
                             <Tag Text="@twice.Text" Color="@twice.Color" Title="@twice.Tip" data-testid="mr-runs-twice" />
-                        </span>
+                        </BadgeRow>
                     </Header>
                     <ChildContent>
                         <span class="mr-line"><Tag Text="@h.MessageType" Variant="TagVariant.Outline" Title="The message it handles" /> <span class="mr-muted">@h.Service</span></span>

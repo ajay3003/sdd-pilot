@@ -50,12 +50,12 @@ public sealed class ReviewPageTests : BunitContext
 
     private static readonly Data Default = new(Findings, new ReviewCoverage(3, 3) { Unit = "routes" }, Edges);
 
-    private IRenderedComponent<ReviewPage> Page(Action<ComponentParameterCollectionBuilder<ReviewPage>>? more = null, Data? data = null) =>
+    private IRenderedComponent<ReviewPage> Page(Action<ComponentParameterCollectionBuilder<ReviewPage>>? more = null, Data? data = null, ReadinessReport? report = null) =>
         Render<ReviewPage>(p =>
         {
             p.Add(x => x.Title, "Example review").Add(x => x.TestIdPrefix, "rv").Add(x => x.Purpose, "Checks routes and timeouts before a release.")
              .Add(x => x.GuideHref, "/user-guide#reviews").Add(x => x.Evidence, ["YARP"]).Add(x => x.EvidenceLimits, ["Bicep"])
-             .Add(x => x.Report, ReadinessReport.From([], "Ready to run.", null))
+             .Add(x => x.Report, report ?? ReadinessReport.From([], "Ready to run.", null))
              .Add(x => x.DiagramNodes, Nodes).Add(x => x.DiagramEdges, (data ?? Default).Edges)
              .Add(x => x.Scope, Text("scope", "Environment filter"))
              .Add(x => x.Advanced, Text("advanced", "Threshold"))
@@ -99,8 +99,8 @@ public sealed class ReviewPageTests : BunitContext
         seen!.DisabledReason.Should().BeNull("a finding is a result, not a missing prerequisite: Check again stays enabled");
         seen.CanRun.Should().BeTrue();
 
-        var blocked = Page(p => p.Add(x => x.Report, ReadinessReport.From([new ReadinessNeed("No analysed source")], "Ready to run.", null))
-            .Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })));
+        var blocked = Page(p => p.Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })),
+            report: ReadinessReport.From([new ReadinessNeed("No analysed source")], "Ready to run.", null));
         seen!.DisabledReason.Should().Be("No analysed source", "a real prerequisite still disables the action");
         blocked.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
 

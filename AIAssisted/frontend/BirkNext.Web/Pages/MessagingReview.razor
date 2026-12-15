@@ -52,12 +52,12 @@ else
             }
             @if (review is { State: MessagingReviewText.Reviewed } r)
             {
-                <span class="mr-badges" data-testid="mr-standin-setup">
+                <BadgeRow data-testid="mr-standin-setup">
                     <Tag Text="Stand-in only, never QA" Icon="IconName.TestFlask" Color="UiColor.Info" Title="@($"{MessagingReviewText.NeverQa} {MessagingReviewText.StandInHonesty}")" data-testid="mr-never-qa" />
                     <Tag Text="@MF.Count(r.Handlers.Count, "handler")" Variant="TagVariant.Outline" Title="Message handlers found in the source" data-testid="mr-count-handlers" />
                     <Tag Text="@MF.Count(MessagingCheckIds.All.Count, "check")" Variant="TagVariant.Outline" Title="Delivery, outbox, dead-letter, retry and duplicate delivery" data-testid="mr-count-checks" />
                     <Tag Text="@($"{r.SendSites.Count(s => s.ChangesDatabase)} data-changing senders")" Variant="TagVariant.Outline" Title="Places that change data and send a message: the outbox check uses them" data-testid="mr-count-senders" />
-                </span>
+                </BadgeRow>
             }
         </div>
     </Scope>

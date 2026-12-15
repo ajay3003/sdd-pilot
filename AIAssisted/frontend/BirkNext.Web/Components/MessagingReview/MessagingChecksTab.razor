@@ -14,12 +14,12 @@
     }
     else
     {
-        <span class="mr-badges" data-testid="mr-run-summary" title="@($"{Run.Basis} · {Run.ArchiveName} · run {Run.RanAt.ToLocalTime():dd.MM.yyyy HH:mm}")">
+        <BadgeRow data-testid="mr-run-summary" title="@($"{Run.Basis} · {Run.ArchiveName} · run {Run.RanAt.ToLocalTime():dd.MM.yyyy HH:mm}")">
             <Tag Text="@Headline" Color="@(Run.Failed > 0 ? UiColor.Danger : Run.NotChecked > 0 || Run.Passed == 0 ? UiColor.Warning : UiColor.Success)" />
             <Tag Text="@($"{Run.Passed} passed")" Color="UiColor.Success" Variant="TagVariant.Outline" data-testid="mr-run-passed" />
             <Tag Text="@($"{Run.Failed} failed")" Color="@(Run.Failed > 0 ? UiColor.Danger : UiColor.Neutral)" Variant="TagVariant.Outline" data-testid="mr-run-failed" />
             <Tag Text="@($"{Run.NotChecked} not checked")" Variant="TagVariant.Outline" Title="No declared policy or nothing to check: never counted as passed" data-testid="mr-run-not-checked" />
-        </span>
+        </BadgeRow>
 
         <div class="mr-cards">
             @foreach (var check in Run.Checks)

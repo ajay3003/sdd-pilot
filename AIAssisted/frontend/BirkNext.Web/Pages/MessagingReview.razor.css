@@ -1,7 +1,6 @@
 /* Messaging Review (2026-12-15, kit ReviewPage): layout only — every control is a kit component. One readable content width; cards in a grid;
    nothing here may widen the page at 390 px. */
 .mr-page ::deep .mr-setup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2, 0.5rem); min-width: 0; }
-.mr-page ::deep .mr-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1, 0.25rem); min-width: 0; }
 .mr-page ::deep .mr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2, 0.5rem); }
 .mr-page ::deep .mr-tab { display: flex; flex-direction: column; gap: var(--ui-space-3, 0.75rem); min-width: 0; max-width: 72rem; }
 .mr-page ::deep .mr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: var(--ui-space-3, 0.75rem); min-width: 0; }

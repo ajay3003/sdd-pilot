@@ -430,6 +430,15 @@
         </div>
     </Card>
 
+    @* 2026-12-15: BadgeRow, a wrapping row of Tags/Badges instead of a page-local «…-badges» span. *@
+    <Card Title="BadgeRow" Icon="IconName.Tag" Description="A row of tags or badges that wraps on narrow screens." data-ui-component="BadgeRow">
+        <BadgeRow data-testid="ui-gallery-badge-row">
+            <Tag Text="Stand-in only" Color="UiColor.Info" Title="Never QA" />
+            <Tag Text="3 handlers" Variant="TagVariant.Outline" Title="Found in the source" />
+            <Tag Text="1 failed" Color="UiColor.Danger" Variant="TagVariant.Outline" Title="One check failed" />
+        </BadgeRow>
+    </Card>
+
     <Card Title="CodeChip" Icon="IconName.Code" Description="A variable, setting or path in monospace with a small copy button." data-ui-component="CodeChip">
         <p>Legg <CodeChip Text="E2E_TEST_PASSWORD" Title="Hemmelig verdi i variabelgruppen" TestId="ui-gallery-code-chip" /> inn som hemmelig verdi.</p>
     </Card>
