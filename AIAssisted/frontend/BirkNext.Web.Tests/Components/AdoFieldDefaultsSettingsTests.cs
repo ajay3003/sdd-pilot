@@ -10,7 +10,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Components;
 
 /// <summary>
-/// System Settings → Azure DevOps – Test Plans → Field defaults (2026-11-25): the selected project's field values for every transfer are set here,
+/// System Settings → Azure DevOps → Test Plans → Field defaults (2026-11-25): the selected project's field values for every transfer are set here,
 /// in English; saving keeps the remembered Azure DevOps ids and changes nothing in Azure DevOps. Manual Testing only shows them.
 /// </summary>
 public sealed class AdoFieldDefaultsSettingsTests : BunitContext
@@ -43,7 +43,7 @@ public sealed class AdoFieldDefaultsSettingsTests : BunitContext
         var cut = Render<AdoTestPlansSettingsCard>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=ats-f-area]"));
 
-        cut.Find("[data-testid=ats-fields] .gsx-panel-title").TextContent.Should().Be("Field defaults");
+        cut.Find("[data-testid=ats-fields] .ui-card-title").TextContent.Should().Be("Field defaults");
         cut.Find("[data-testid=ats-f-area]").GetAttribute("value").Should().Be(@"Library\Loans");
         cut.Find("[data-testid=ats-f-save]").HasAttribute("disabled").Should().BeTrue("nothing changed yet");
 

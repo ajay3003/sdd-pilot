@@ -5,7 +5,7 @@
    Not for one fact in a sentence (FactRow) or for checks with a status (CheckRow). Test ids: data-term on each entry.
    2026-12-15 (Headless E2E layout): an entry's TermNote is a quiet line under the term (what a technical key means: «child.birkId» over
    «Testbarnets BirkId»), so the term column stays narrow and never wraps a key and its explanation over three lines; TermMono writes the term
-   in monospace (keys, variable names) and breaks it only after a dot. WideTerms gives the term column more room (16rem) for lists whose
+   in monospace (keys, variable names) and breaks it only after a dot. 2026-12-15: an entry's TestId lands on its value (data-testid). WideTerms gives the term column more room (16rem) for lists whose
    terms are short phrases. Plain values and terms wrap between words (an e-mail is never split); only Mono values (hashes) wrap anywhere. *@
 @if (Entries.Count > 0)
 {
@@ -21,7 +21,7 @@
                 {
                     <dt class="ui-description-list-term">@entry.Term</dt>
                 }
-                <dd class="@UiClass.Join("ui-description-list-value", entry.Mono ? "ui-description-list-mono" : null)" title="@entry.Tooltip">@entry.Value</dd>
+                <dd class="@UiClass.Join("ui-description-list-value", entry.Mono ? "ui-description-list-mono" : null)" title="@entry.Tooltip" data-testid="@entry.TestId">@entry.Value</dd>
             </div>
         }
     </dl>
@@ -29,8 +29,8 @@
 
 @code {
     /// <summary>One term and its value; Mono for hashes, ids and paths; Tooltip for the value's hover text; TermNote a quiet line under the
-    /// term (what a key means); TermMono for a term that is a key or a variable name.</summary>
-    public sealed record Entry(string Term, string Value, bool Mono = false, string? Tooltip = null, string? TermNote = null, bool TermMono = false);
+    /// term (what a key means); TermMono for a term that is a key or a variable name; TestId (2026-12-15) a data-testid on the value.</summary>
+    public sealed record Entry(string Term, string Value, bool Mono = false, string? Tooltip = null, string? TermNote = null, bool TermMono = false, string? TestId = null);
 
     [Parameter, EditorRequired] public IReadOnlyList<Entry> Entries { get; set; } = [];
     /// <summary>Smaller type and a narrower term column (technical details inside a table row).</summary>

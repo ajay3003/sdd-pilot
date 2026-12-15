@@ -1,0 +1,11 @@
+/* System Settings › Azure DevOps (2026-12-15, kit only): layout of the kit cards. Colours and controls come from BirkNext.Ui. */
+.ats { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 60rem; }
+.ats-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem 1.25rem; }
+.ats-title { margin: 0; font-size: 1.375rem; }
+.ats-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: break-word; }
+.ats-actions, .ats-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.ats-scope { display: grid; gap: .35rem; }
+.ats-summary { display: grid; gap: .5rem; }
+.ats-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+::deep .ui-card { margin: 0; }
+::deep .ui-card-body { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }

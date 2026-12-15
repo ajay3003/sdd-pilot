@@ -5,205 +5,56 @@
 @inject IAdoTestPlansApiService Api
 @inject IServiceProvider Services
 
-@* System Settings → Azure DevOps – Test Plans (2026-11-25), in English like every System Settings section and in Git Sources' design (one .gsx card,
-   light section headings, status as dot + words): the Azure DevOps connection (the stored connection BirkNext already uses — no second login; the
-   access token is stored encrypted and never shown), the default destination for manual test cases (organization → project → test plan → test suite),
-   a new test plan or test suite created only after Review → Create in Azure DevOps, and creates whose answer was lost (Check in Azure DevOps).
-   Opening the section reads only BirkNext's own settings; Azure DevOps is contacted when the user chooses or checks something. Saving a default is
-   local and never creates anything. Only Reset data → Reset everything removes these settings.
+@* System Settings → Azure DevOps (2026-11-25 as «Azure DevOps – Test Plans»; 2026-12-15 renamed «Azure DevOps» with the tabs Connection, Test Plans
+   and Pipelines — AzureDevOpsSettingsSection), in English like every System Settings section: the Azure DevOps connection (the stored connection
+   BirkNext already uses — no second login; the access token is stored encrypted and never shown; Delivery Reporting uses the same one), the
+   default destination for manual test cases (organization → project → test plan → test suite), a new test plan or test suite created only after
+   Review → Create in Azure DevOps, and creates whose answer was lost (Check in Azure DevOps). Opening the section reads only BirkNext's own
+   settings; Azure DevOps is contacted when the user chooses or checks something. Saving a default is local and never creates anything. Only
+   Reset data → Reset everything removes these settings.
    Field defaults (2026-11-25): the selected project's work item field values for every transfer (Area Path, Assigned To, State, preconditions,
-   priority, source references, file format, Azure DevOps version). Manual Testing shows them as one line and can change them for one export only. *@
-<section class="gsx ats" aria-labelledby="ats-title" data-testid="ats">
-    <header class="gsx-header">
-        <div>
-            <h2 id="ats-title" class="gsx-title">Azure DevOps – Test Plans</h2>
-            <p class="gsx-subtitle">Choose where manual test cases go in Azure DevOps. You can create a new test plan and new test suites here. Saving a default destination changes nothing in Azure DevOps.</p>
-        </div>
-        @if (_view is not null)
-        {
-            var c = DefaultConnection;
-            <span class="gsx-pill gsx-pill-@P.ConnectionTone(c)" role="status" data-testid="ats-overall">@P.ConnectionState(c, english: true)</span>
-        }
-    </header>
+   priority, source references, file format, Azure DevOps version). Manual Testing shows them as one line and can change them for one export only.
+   2026-12-15 (user: «Use BirkNext.ui»): kit components only. Part = Connection or TestPlans shows one tab's part without the header (the section
+   has the heading and the tabs); All (standalone) shows both under the header. *@
+<section class="ats" aria-labelledby="@(Part == AdoSettingsPart.All ? "ats-title" : null)" aria-label="@(Part == AdoSettingsPart.All ? null : Part == AdoSettingsPart.Connection ? "Connection" : "Test Plans")" data-testid="ats">
+    @if (Part == AdoSettingsPart.All)
+    {
+        <header class="ats-header">
+            <div>
+                <h2 id="ats-title" class="ats-title">Azure DevOps</h2>
+                <p class="ats-muted">Choose where manual test cases go in Azure DevOps. You can create a new test plan and new test suites here. Saving a default destination changes nothing in Azure DevOps.</p>
+            </div>
+            @if (_view is not null) { @Overall() }
+        </header>
+    }
 
     @if (_view is null)
     {
         @if (_loadError is not null)
         {
-            <p class="gsx-error" role="alert" data-testid="ats-loading">@_loadError
-                <button type="button" class="btn-secondary btn-sm" @onclick="RetryAsync" data-testid="ats-retry">Retry</button></p>
+            <Alert Severity="AlertSeverity.Warning" data-testid="ats-loading">@_loadError
+                <Button Size="UiSize.Sm" OnClick="RetryAsync" Title="Read these settings again" data-testid="ats-retry">Retry</Button></Alert>
         }
-        else { <InlineLoading Text="Reading the settings…" Class="gsx-muted" TestId="ats-loading" /> }
+        else { <Spinner Label="Reading the settings…" data-testid="ats-loading" /> }
     }
     else
     {
-        @* Connection *@
-        <div class="gsx-panel" data-testid="ats-connection">
-            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Connection</h3><span class="gsx-pill gsx-pill-neutral">@_view.Connections.Count</span></div>
-            @if (_view.Connections.Count == 0)
-            {
-                <div class="gsx-state" data-testid="ats-no-connection">
-                    <p><strong>No Azure DevOps connection yet.</strong></p>
-                    <p class="gsx-muted">Add the organization and a personal access token (PAT) once. Delivery Reporting uses the same connection.</p>
-                </div>
-            }
-            else
-            {
-                <ul class="ats-connections" aria-label="Connections">
-                    @foreach (var c in _view.Connections)
-                    {
-                        <li class="ats-connection" data-testid="ats-connection-row">
-                            <div>
-                                <strong>@c.Organization</strong>@if (c.DisplayName != c.Organization) { <span class="gsx-muted"> · @c.DisplayName</span> }
-                                <span class="ats-sub">@(c.LastValidatedAt is { } at ? $"Last checked {P.WhenEnglish(at)}" : "Not checked yet")</span>
-                            </div>
-                            <span class="gsx-pill gsx-pill-@P.ConnectionTone(c)" data-testid="ats-connection-state">@P.ConnectionState(c, english: true)</span>
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => CheckAsync(c)" data-testid="ats-check">Check connection</button>
-                        </li>
-                    }
-                </ul>
-                @if (_checkMessage is { } check) { <p class="@(_checkOk ? "gsx-notice" : "gsx-error")" role="status" data-testid="ats-check-result">@check</p> }
-            }
-            @if (_canWrite)
-            {
-                <details class="ats-add" open="@(_view.Connections.Count == 0)" data-testid="ats-add">
-                    <summary>@(_view.Connections.Count == 0 ? "Add a connection" : "Add another organization")</summary>
-                    <div class="ats-add-form">
-                        <div class="gar-field gar-narrow">
-                            <label for="ats-org">Organization</label>
-                            <input id="ats-org" class="form-control" @bind="_org" @bind:event="oninput" placeholder="myorganization" spellcheck="false" aria-describedby="ats-org-help" data-testid="ats-org" />
-                            <span id="ats-org-help" class="gar-help">The name in https://dev.azure.com/<em>organization</em>, or the whole address.</span>
-                        </div>
-                        <div class="gar-field gar-narrow">
-                            <label for="ats-pat">Personal access token (PAT)</label>
-                            <input id="ats-pat" type="password" class="form-control" @bind="_pat" @bind:event="oninput" autocomplete="off" aria-describedby="ats-pat-help" data-testid="ats-pat" />
-                            <span id="ats-pat-help" class="gar-help">Stored encrypted on this machine and never shown again. Needs read and write access to Test Management and Work Items.</span>
-                        </div>
-                        <div class="gar-actions">
-                            <button type="button" class="btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_org) || string.IsNullOrWhiteSpace(_pat))" @onclick="AddConnectionAsync" data-testid="ats-add-save">Add connection</button>
-                        </div>
-                    </div>
-                </details>
-            }
-        </div>
-
-        @* Default destination *@
-        <div class="gsx-panel" data-testid="ats-destination">
-            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Default destination</h3></div>
-            @if (!_editing)
-            {
-                @Summary(_view.SystemDefault, "All projects", "ats-system")
-                @if (_projectKey is not null && _view.ProjectDefault is not null) { @Summary(_view.ProjectDefault, $"Only {_projectName ?? "this project"}", "ats-project") }
-                <div class="gar-actions">
-                    <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || _view.Connections.Count == 0 || !_canWrite)"
-                            title="@(_view.Connections.Count == 0 ? "Add a connection first." : !_canWrite ? "You do not have permission to change these settings." : null)"
-                            @onclick="StartEdit" data-testid="ats-edit">@(_view.SystemDefault is null && _view.ProjectDefault is null ? "Choose destination" : "Change")</button>
-                </div>
-            }
-            else
-            {
-                <AdoDestinationPicker Connections="_view.Connections" Initial="(_view.ProjectDefault ?? _view.SystemDefault)?.Destination" CanWrite="_canWrite" English="true"
-                                      OnChanged="d => _draft = d" OnPendingChanged="LoadAsync" />
-                <fieldset class="ats-scope" data-testid="ats-scope">
-                    <legend class="adp-label">Applies to</legend>
-                    <label class="ats-radio"><input type="radio" name="ats-scope" checked="@(_scope == AdoDestinationScope.System)" @onchange="() => _scope = AdoDestinationScope.System" data-testid="ats-scope-system" /> All projects (system default)</label>
-                    @if (_projectKey is not null)
-                    {
-                        <label class="ats-radio"><input type="radio" name="ats-scope" checked="@(_scope == AdoDestinationScope.Project)" @onchange="() => _scope = AdoDestinationScope.Project" data-testid="ats-scope-project" /> Only @(_projectName ?? "this project")</label>
-                    }
-                </fieldset>
-                <p class="gar-help" data-testid="ats-local-note">Saving is local: nothing is created or changed in Azure DevOps.</p>
-                <div class="gar-actions">
-                    <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _draft is null)" title="@(_draft is null ? "Choose a test plan and a test suite first." : null)" @onclick="SaveAsync" data-testid="ats-save">Save as default</button>
-                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _editing = false" data-testid="ats-cancel">Cancel</button>
-                </div>
-            }
-            @if (_notice is { } notice) { <p class="gsx-notice" role="status" data-testid="ats-notice">@notice</p> }
-            @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="ats-error">@error</p> }
-        </div>
-
-        @* Field defaults: the project's export profile *@
-        <div class="gsx-panel" data-testid="ats-fields">
-            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Field defaults</h3>@if (_projectName is not null) { <span class="gsx-pill gsx-pill-neutral">@_projectName</span> }</div>
-            @if (_projectKey is null)
-            {
-                <p class="gsx-muted" data-testid="ats-fields-no-project">Select a project to set its field defaults.</p>
-            }
-            else if (_fields is not { } f)
-            {
-                @if (_fieldsError is not null)
-                {
-                    <p class="gsx-error" role="alert" data-testid="ats-fields-loading">@_fieldsError
-                        <button type="button" class="btn-secondary btn-sm" @onclick="LoadFieldsAsync" data-testid="ats-fields-retry">Retry</button></p>
-                }
-                else { <InlineLoading Text="Reading the field defaults…" Class="gsx-muted" TestId="ats-fields-loading" /> }
-            }
-            else
-            {
-                <p class="gar-help">Used for every transfer of this project's test plans, as a file or directly. Saving changes nothing in Azure DevOps.</p>
-                <div class="ats-fields-grid">
-                    <div class="gar-field gar-narrow"><label for="ats-f-target">Azure DevOps version</label>
-                        <select id="ats-f-target" class="form-control" @onchange="e => _fields = f with { Target = Enum.Parse<AdoTarget>(e.Value!.ToString()!) }" data-testid="ats-f-target">
-                            <option value="Services" selected="@(f.Target == AdoTarget.Services)">Azure DevOps Services</option>
-                            <option value="Server" selected="@(f.Target == AdoTarget.Server)">Azure DevOps Server 2022 or later</option>
-                        </select></div>
-                    <div class="gar-field gar-narrow"><label for="ats-f-area">Area Path @(f.Target == AdoTarget.Services ? "(required)" : "(optional)")</label>
-                        <input id="ats-f-area" class="form-control" value="@f.AreaPath" placeholder="Project\Area" maxlength="4000" @onchange="e => _fields = f with { AreaPath = e.Value?.ToString() }" data-testid="ats-f-area" /></div>
-                    <div class="gar-field gar-narrow"><label for="ats-f-assigned">Assigned To (optional)</label>
-                        <input id="ats-f-assigned" class="form-control" value="@f.AssignedTo" placeholder="name@organization.com" maxlength="256" @onchange="e => _fields = f with { AssignedTo = e.Value?.ToString() }" data-testid="ats-f-assigned" /></div>
-                    <div class="gar-field gar-narrow"><label for="ats-f-state">State</label>
-                        <input id="ats-f-state" class="form-control" value="@f.State" maxlength="128" @onchange="e => _fields = f with { State = e.Value?.ToString() ?? string.Empty }" data-testid="ats-f-state" /></div>
-                    <div class="gar-field gar-narrow"><label for="ats-f-pre">Preconditions</label>
-                        <select id="ats-f-pre" class="form-control" @onchange="e => _fields = f with { Preconditions = Enum.Parse<AdoPreconditionsMode>(e.Value!.ToString()!) }" data-testid="ats-f-preconditions">
-                            <option value="MappingReport" selected="@(f.Preconditions == AdoPreconditionsMode.MappingReport)">List them in the mapping report</option>
-                            <option value="FirstStep" selected="@(f.Preconditions == AdoPreconditionsMode.FirstStep)">Add them as the first step</option>
-                        </select></div>
-                    <div class="gar-field gar-narrow"><label for="ats-f-format">File format</label>
-                        <select id="ats-f-format" class="form-control" @onchange="e => _fields = f with { Format = Enum.Parse<AdoExportFormat>(e.Value!.ToString()!) }" data-testid="ats-f-format">
-                            <option value="Xlsx" selected="@(f.Format == AdoExportFormat.Xlsx)">Excel (.xlsx) — recommended</option>
-                            <option value="Csv" selected="@(f.Format == AdoExportFormat.Csv)">CSV</option>
-                        </select></div>
-                </div>
-                <label class="ats-radio"><input type="checkbox" role="switch" checked="@f.IncludePriority" @onchange="e => _fields = f with { IncludePriority = e.Value is true }" data-testid="ats-f-priority" /> Include priority (Critical/High/Medium/Low → 1/2/3/4)</label>
-                <label class="ats-radio"><input type="checkbox" role="switch" checked="@f.IncludeSourceReferences" @onchange="e => _fields = f with { IncludeSourceReferences = e.Value is true }" data-testid="ats-f-source-refs" /> Include where each test case comes from (specification, acceptance scenario, requirement) as Description</label>
-                <div class="gar-actions">
-                    <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !_canWrite || f == _fieldsSaved)" title="@(!_canWrite ? "You do not have permission to change these settings." : null)" @onclick="SaveFieldsAsync" data-testid="ats-f-save">Save field defaults</button>
-                    @if (f != _fieldsSaved) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _fields = _fieldsSaved" data-testid="ats-f-revert">Discard changes</button> }
-                </div>
-                @if (_fieldsNotice is { } fn) { <p class="gsx-notice" role="status" data-testid="ats-f-notice">@fn</p> }
-            }
-        </div>
-
-        @if (_view.Pending.Count > 0)
-        {
-            <div class="gsx-panel" data-testid="ats-pending">
-                <div class="gsx-panel-head"><h3 class="gsx-panel-title">Needs checking</h3><span class="gsx-pill gsx-pill-pending">@_view.Pending.Count</span></div>
-                <p class="gsx-muted">Azure DevOps did not answer. We do not know whether these were created, so they are not created again until they are checked.</p>
-                <ul class="ats-connections">
-                    @foreach (var p in _view.Pending)
-                    {
-                        <li class="ats-connection" data-testid="ats-pending-row">
-                            <div><strong>@(p.Kind == AdoPendingKind.Plan ? "Test plan" : "Test suite") "@p.Name"</strong><span class="ats-sub">@p.Organization / @p.Project · tried @P.WhenEnglish(p.AttemptedAt)</span></div>
-                            <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || !_canWrite)" @onclick="() => VerifyAsync(p)" data-testid="ats-pending-verify">Check in Azure DevOps</button>
-                        </li>
-                    }
-                </ul>
-            </div>
-        }
-
-        <div class="gsx-panel" data-testid="ats-usage">
-            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Use</h3></div>
-            <p class="gsx-muted">Test plans are transferred from <a href="manual-testing/plans" data-testid="ats-open-transfer">Manual Testing → Testplaner → Overfør testplan</a>.
-                Export to file is always the default. Sending directly to Azure DevOps requires confirming that the test lead approved the transfer.
-                These settings are removed only by Reset data → Reset everything.</p>
-        </div>
+        @if (Part != AdoSettingsPart.TestPlans) { @ConnectionPart() }
+        @if (Part != AdoSettingsPart.Connection) { @TestPlansPart() }
+        @if (_notice is { } notice) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="ats-notice">@notice</Alert> }
+        @if (_error is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="ats-error">@error</Alert> }
     }
 </section>
 
 @code {
+    /// <summary>Which part of the section to show (2026-12-15: the System Settings section shows one per tab).</summary>
+    public enum AdoSettingsPart { All, Connection, TestPlans }
+
+    [Parameter] public AdoSettingsPart Part { get; set; } = AdoSettingsPart.All;
+
     private AdoTestPlanSettingsView? _view;
     private string? _loadError, _error, _notice, _checkMessage, _projectKey, _projectName;
-    private bool _busy, _editing, _checkOk, _canWrite = true;
+    private bool _busy, _editing, _checkOk, _canWrite = true, _addOpen;
     private AdoTestPlanDestination? _draft;
     private AdoDestinationScope _scope = AdoDestinationScope.System;
     private string _org = "", _pat = "";
@@ -213,6 +64,172 @@
     private AzureDevOpsConnectionInfo? DefaultConnection =>
         _view is null ? null
         : _view.Connections.FirstOrDefault(c => c.Id == (_view.ProjectDefault ?? _view.SystemDefault)?.Destination.ConnectionId) ?? _view.Connections.FirstOrDefault();
+
+    private static UiColor Tone(AzureDevOpsConnectionInfo? c) => P.ConnectionTone(c) switch { "ok" => UiColor.Success, "neutral" => UiColor.Neutral, _ => UiColor.Warning };
+
+    private RenderFragment Overall() => __builder =>
+    {
+        var c = DefaultConnection;
+        <StatusPill Text="@P.ConnectionState(c, english: true)" Color="@Tone(c)" Live="true" data-testid="ats-overall" />
+    };
+
+    private RenderFragment ConnectionPart() => __builder =>
+    {
+        var view = _view!;
+        <Card Title="Connection" Icon="IconName.Link" Compact="true" data-testid="ats-connection"
+              Description="The organization and personal access token (PAT) Test Plans and Delivery Reporting use. Headless E2E never uses it: its push goes through your own Git and Git Credential Manager.">
+            <Actions>@if (Part != AdoSettingsPart.All) { @Overall() }</Actions>
+            <ChildContent>
+                @if (view.Connections.Count == 0)
+                {
+                    <EmptyState Inline="true" Icon="IconName.Link" Title="No Azure DevOps connection yet." data-testid="ats-no-connection"
+                                Message="Add the organization and a personal access token (PAT) once. Delivery Reporting uses the same connection." />
+                }
+                else
+                {
+                    <Table Caption="Connections" Compact="true" Stacked="true">
+                        <thead><tr><th scope="col">Organization</th><th scope="col">Last checked</th><th scope="col">State</th><th scope="col"><span class="ats-sr">Action</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var c in view.Connections)
+                            {
+                                <tr data-testid="ats-connection-row">
+                                    <th scope="row">@c.Organization@(c.DisplayName != c.Organization ? $" · {c.DisplayName}" : "")</th>
+                                    <td data-label="Last checked">@(c.LastValidatedAt is { } at ? P.WhenEnglish(at) : "Not checked yet")</td>
+                                    <td data-label="State"><Tag Text="@P.ConnectionState(c, english: true)" Color="@Tone(c)" data-testid="ats-connection-state" /></td>
+                                    <td data-label="Action"><Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Disabled="@_busy" OnClick="() => CheckAsync(c)"
+                                                                    Title="@(_busy ? "Waiting for Azure DevOps …" : $"Checks that {c.Organization} accepts the stored token")" data-testid="ats-check">Check connection</Button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                    @if (_checkMessage is { } check) { <Alert Severity="@(_checkOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="ats-check-result">@check</Alert> }
+                }
+                @if (_canWrite)
+                {
+                    <Details Summary="@(view.Connections.Count == 0 ? "Add a connection" : "Add another organization")" Quiet="true" Open="@(_addOpen || view.Connections.Count == 0)" OpenChanged="v => _addOpen = v"
+                             SummaryTitle="The organization and a personal access token, stored encrypted on this machine" data-testid="ats-add">
+                        <FormStack>
+                            <TextInput Label="Organization" Help="The name in https://dev.azure.com/organization, or the whole address" Placeholder="myorganization" @bind-Value="_org" TestId="ats-org" />
+                            <TextInput Label="Personal access token (PAT)" Type="password" Help="Stored encrypted on this machine and never shown again. Needs read and write access to Test Management and Work Items"
+                                       @bind-Value="_pat" TestId="ats-pat" />
+                        </FormStack>
+                        <div class="ats-actions">
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" OnClick="AddConnectionAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_org) || string.IsNullOrWhiteSpace(_pat))"
+                                    Title="@(_busy ? "Saving …" : string.IsNullOrWhiteSpace(_org) || string.IsNullOrWhiteSpace(_pat) ? "Enter the organization and the token first" : "Stores the connection encrypted on this machine")" data-testid="ats-add-save">Add connection</Button>
+                        </div>
+                    </Details>
+                }
+            </ChildContent>
+        </Card>
+    };
+
+    private RenderFragment TestPlansPart() => __builder =>
+    {
+        var view = _view!;
+        <Card Title="Default destination" Icon="IconName.Folder" Compact="true" data-testid="ats-destination">
+            @if (!_editing)
+            {
+                @Summary(view.SystemDefault, "All projects", "ats-system")
+                @if (_projectKey is not null && view.ProjectDefault is not null) { @Summary(view.ProjectDefault, $"Only {_projectName ?? "this project"}", "ats-project") }
+                <div class="ats-actions">
+                    <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@(_busy || view.Connections.Count == 0 || !_canWrite)" OnClick="StartEdit"
+                            Title="@(view.Connections.Count == 0 ? "Add a connection first (tab Connection)." : !_canWrite ? "You do not have permission to change these settings." : "Choose the organization, project, test plan and test suite")"
+                            data-testid="ats-edit">@(view.SystemDefault is null && view.ProjectDefault is null ? "Choose destination" : "Change")</Button>
+                </div>
+            }
+            else
+            {
+                <AdoDestinationPicker Connections="view.Connections" Initial="(view.ProjectDefault ?? view.SystemDefault)?.Destination" CanWrite="_canWrite" English="true"
+                                      OnChanged="d => _draft = d" OnPendingChanged="LoadAsync" />
+                <div class="ats-scope" role="radiogroup" aria-label="Applies to" data-testid="ats-scope">
+                    <Radio Name="ats-scope" Value="system" Label="All projects (system default)" Checked="@(_scope == AdoDestinationScope.System)" OnChange="() => _scope = AdoDestinationScope.System" TestId="ats-scope-system" />
+                    @if (_projectKey is not null)
+                    {
+                        <Radio Name="ats-scope" Value="project" Label="@($"Only {_projectName ?? "this project"}")" Checked="@(_scope == AdoDestinationScope.Project)" OnChange="() => _scope = AdoDestinationScope.Project" TestId="ats-scope-project" />
+                    }
+                </div>
+                <p class="ats-muted" data-testid="ats-local-note">Saving is local: nothing is created or changed in Azure DevOps.</p>
+                <div class="ats-actions">
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || _draft is null)" OnClick="SaveAsync"
+                            Title="@(_draft is null ? "Choose a test plan and a test suite first." : "Saves the default on this machine")" data-testid="ats-save">Save as default</Button>
+                    <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _editing = false" Title="Keeps the saved default" data-testid="ats-cancel">Cancel</Button>
+                </div>
+            }
+        </Card>
+
+        <Card Title="Field defaults" Icon="IconName.Cog" Compact="true" data-testid="ats-fields">
+            <Actions>@if (_projectName is not null) { <Tag Text="@_projectName" Title="The selected project" /> }</Actions>
+            <ChildContent>
+                @if (_projectKey is null)
+                {
+                    <p class="ats-muted" data-testid="ats-fields-no-project">Select a project to set its field defaults.</p>
+                }
+                else if (_fields is not { } f)
+                {
+                    @if (_fieldsError is not null)
+                    {
+                        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="ats-fields-loading">@_fieldsError
+                            <Button Size="UiSize.Sm" OnClick="LoadFieldsAsync" Title="Read the field defaults again" data-testid="ats-fields-retry">Retry</Button></Alert>
+                    }
+                    else { <Spinner Label="Reading the field defaults…" data-testid="ats-fields-loading" /> }
+                }
+                else
+                {
+                    <p class="ats-muted">Used for every transfer of this project's test plans, as a file or directly. Saving changes nothing in Azure DevOps.</p>
+                    <FormStack Row="true">
+                        <Select Label="Azure DevOps version" Items="@([new Select.Item(nameof(AdoTarget.Services), "Azure DevOps Services"), new Select.Item(nameof(AdoTarget.Server), "Azure DevOps Server 2022 or later")])"
+                                Value="@f.Target.ToString()" ValueChanged="v => _fields = f with { Target = Enum.Parse<AdoTarget>(v) }" TestId="ats-f-target" />
+                        <TextInput Label="@($"Area Path {(f.Target == AdoTarget.Services ? "(required)" : "(optional)")}")" Placeholder="Project\Area" Value="@f.AreaPath" ValueChanged="v => _fields = f with { AreaPath = v }" TestId="ats-f-area" />
+                        <TextInput Label="Assigned To (optional)" Placeholder="name@organization.com" Value="@f.AssignedTo" ValueChanged="v => _fields = f with { AssignedTo = v }" TestId="ats-f-assigned" />
+                        <TextInput Label="State" Value="@f.State" ValueChanged="v => _fields = f with { State = v ?? string.Empty }" TestId="ats-f-state" />
+                        <Select Label="Preconditions" Items="@([new Select.Item(nameof(AdoPreconditionsMode.MappingReport), "List them in the mapping report"), new Select.Item(nameof(AdoPreconditionsMode.FirstStep), "Add them as the first step")])"
+                                Value="@f.Preconditions.ToString()" ValueChanged="v => _fields = f with { Preconditions = Enum.Parse<AdoPreconditionsMode>(v) }" TestId="ats-f-preconditions" />
+                        <Select Label="File format" Items="@([new Select.Item(nameof(AdoExportFormat.Xlsx), "Excel (.xlsx) — recommended"), new Select.Item(nameof(AdoExportFormat.Csv), "CSV")])"
+                                Value="@f.Format.ToString()" ValueChanged="v => _fields = f with { Format = Enum.Parse<AdoExportFormat>(v) }" TestId="ats-f-format" />
+                    </FormStack>
+                    <Switch Label="Include priority (Critical/High/Medium/Low → 1/2/3/4)" Checked="@f.IncludePriority" CheckedChanged="on => _fields = f with { IncludePriority = on }" data-testid="ats-f-priority" />
+                    <Switch Label="Include where each test case comes from (specification, acceptance scenario, requirement) as Description" Checked="@f.IncludeSourceReferences"
+                            CheckedChanged="on => _fields = f with { IncludeSourceReferences = on }" data-testid="ats-f-source-refs" />
+                    <div class="ats-actions">
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || !_canWrite || f == _fieldsSaved)" OnClick="SaveFieldsAsync"
+                                Title="@(!_canWrite ? "You do not have permission to change these settings." : f == _fieldsSaved ? "Nothing changed yet." : "Saves the field defaults for this project")" data-testid="ats-f-save">Save field defaults</Button>
+                        @if (f != _fieldsSaved) { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _fields = _fieldsSaved" Title="Back to the saved field defaults" data-testid="ats-f-revert">Discard changes</Button> }
+                    </div>
+                    @if (_fieldsNotice is { } fn) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="ats-f-notice">@fn</Alert> }
+                }
+            </ChildContent>
+        </Card>
+
+        @if (view.Pending.Count > 0)
+        {
+            <Card Title="Needs checking" Icon="IconName.ExclamationmarkTriangle" Compact="true" data-testid="ats-pending"
+                  Description="Azure DevOps did not answer. We do not know whether these were created, so they are not created again until they are checked.">
+                <Actions><Tag Text="@view.Pending.Count.ToString()" Color="UiColor.Warning" Title="Creates whose answer was lost" /></Actions>
+                <ChildContent>
+                    <Table Caption="Creates to check" Compact="true" Stacked="true">
+                        <thead><tr><th scope="col">What</th><th scope="col">Where</th><th scope="col"><span class="ats-sr">Action</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var p in view.Pending)
+                            {
+                                <tr data-testid="ats-pending-row">
+                                    <th scope="row">@(p.Kind == AdoPendingKind.Plan ? "Test plan" : "Test suite") "@p.Name"</th>
+                                    <td data-label="Where">@p.Organization / @p.Project · tried @P.WhenEnglish(p.AttemptedAt)</td>
+                                    <td data-label="Action"><Button Size="UiSize.Sm" Disabled="@(_busy || !_canWrite)" OnClick="() => VerifyAsync(p)"
+                                                                    Title="@(!_canWrite ? "You do not have permission to change these settings." : "Looks it up in Azure DevOps; nothing is created")" data-testid="ats-pending-verify">Check in Azure DevOps</Button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                </ChildContent>
+            </Card>
+        }
+
+        <Card Title="Use" Icon="IconName.Information" Compact="true" data-testid="ats-usage">
+            <p class="ats-muted">Test plans are transferred from <a href="manual-testing/plans" data-testid="ats-open-transfer">Manual Testing → Testplaner → Overfør testplan</a>.
+                Export to file is always the default. Sending directly to Azure DevOps requires confirming that the test lead approved the transfer.
+                These settings are removed only by Reset data → Reset everything.</p>
+        </Card>
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -224,7 +241,7 @@
         }
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { }
         await LoadAsync();
-        await LoadFieldsAsync();
+        if (Part != AdoSettingsPart.Connection) await LoadFieldsAsync();
     }
 
     /// <summary>2026-12-06: Retry reads this card again (its settings and the field defaults), nothing else on the page.</summary>
@@ -232,7 +249,7 @@
     {
         _loadError = null;
         await LoadAsync();
-        if (_fields is null) await LoadFieldsAsync();
+        if (_fields is null && Part != AdoSettingsPart.Connection) await LoadFieldsAsync();
     }
 
     private async Task LoadFieldsAsync()
@@ -267,22 +284,17 @@
     {
         if (saved is null)
         {
-            <div class="gsx-state" data-testid="@($"{testId}-none")"><p><strong>Not configured.</strong> Choose an organization, project, test plan and test suite.</p></div>
+            <p class="ats-muted" data-testid="@($"{testId}-none")"><strong>Not configured.</strong> Choose an organization, project, test plan and test suite.</p>
             return;
         }
         var d = saved.Destination;
         var connection = _view!.Connections.FirstOrDefault(c => c.Id == d.ConnectionId);
         <div class="ats-summary" data-testid="@testId">
-            <dl class="gsx-facts">
-                <div><dt>Applies to</dt><dd>@scope</dd></div>
-                <div><dt>Organization</dt><dd data-testid="@($"{testId}-org")">@d.Organization</dd></div>
-                <div><dt>Project</dt><dd data-testid="@($"{testId}-project")">@d.Project</dd></div>
-                <div><dt>Test plan</dt><dd data-testid="@($"{testId}-plan")">@d.PlanName</dd></div>
-                <div><dt>Test suite</dt><dd data-testid="@($"{testId}-suite")">@(d.SuitePath ?? d.SuiteName)</dd></div>
-                <div><dt>Status</dt><dd><span class="gsx-pill gsx-pill-@(connection is null ? "pending" : "ok")" data-testid="@($"{testId}-status")">@(connection is null ? "Needs review" : "Configured")</span>
-                    @if (connection is null) { <span class="gsx-muted"> The connection no longer exists.</span> }</dd></div>
-                <div><dt>Saved</dt><dd class="gsx-muted">@P.WhenEnglish(saved.SavedAt) by @saved.SavedBy</dd></div>
-            </dl>
+            <DescriptionList WideTerms="true" Entries="@([new("Applies to", scope), new("Organization", d.Organization, TestId: $"{testId}-org"), new("Project", d.Project, TestId: $"{testId}-project"),
+                                                         new("Test plan", d.PlanName, TestId: $"{testId}-plan"), new("Test suite", d.SuitePath ?? d.SuiteName, TestId: $"{testId}-suite"),
+                                                         new("Saved", $"{P.WhenEnglish(saved.SavedAt)} by {saved.SavedBy}")])" />
+            <p class="ats-row"><Tag Text="@(connection is null ? "Needs review" : "Configured")" Color="@(connection is null ? UiColor.Warning : UiColor.Success)" data-testid="@($"{testId}-status")" />
+                @if (connection is null) { <span class="ats-muted">The connection no longer exists.</span> }</p>
         </div>
     };
 
