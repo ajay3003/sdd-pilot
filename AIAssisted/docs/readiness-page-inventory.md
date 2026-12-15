@@ -61,7 +61,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Integration Quality Review   `Pages/IntegrationQualityReview.razor`   Run review   engine + I-OPENDEP external dependency limits   yes (ReviewPage)   IQR tool-pages job  
   Integration Quality Review › Skolenærvær pack   `Pages/IntegrationQualityReview.razor`   Kjør hurtigtest, rapportmottak   own list (PrerequisiteDetails)   needed   ReadinessPage migration — remaining pages, part B (IQR tab; prerequisites become engine facts)  
   Frontend Quality Review   `Pages/FrontendQualityReview.razor`   Run review   engine   yes (ReviewPage)   Tool-pages job  
-  Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   needed (ReviewPage)   Tool-pages job  
+  Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   yes (ReviewPage)   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   own list (aic-readiness)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Document Quality Review   `Pages/QualityReview.razor`   Run review   own list (page readiness report)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Relationship Review   `Pages/CorrelationReview.razor`   Interpret   own list (blocked state)   needed (ReviewPage)   ReadinessPage migration — remaining pages  

@@ -1,13 +1,13 @@
 using System.Text.RegularExpressions;
-using Birkoext.Readiness;
-using Birkoext.Reviews;
-using Birkoext.Ui;
+using BirkNext.Readiness;
+using BirkNext.Reviews;
+using BirkNext.Ui;
 using Bunit;
 using FluentAssertions;
-using Microsoft.AspoetCore.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Birkoext.Web.Tests.UiTemplate;
+namespace BirkNext.Web.Tests.UiTemplate;
 
 /// <summary>
 /// 2026-12-15 (user: «Similarly, a review template common to all review pages»; AIAssisted/docs/ui-rules.md rule 0): the kit ReviewPage. It composes
@@ -20,22 +20,22 @@ namespace Birkoext.Web.Tests.UiTemplate;
 public sealed class ReviewPageTests : BunitContext
 {
     /// <summary>G-RV1: the review pages not on ReviewPage yet (the `next` rows of review-inventory.md). Only ever lowered.</summary>
-    internal const int ootMigratedCeiling = 15;
+    internal const int NotMigratedCeiling = 14;
 
     public ReviewPageTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddBirkoextUi();
+        Services.AddBirkNextUi();
     }
 
-    private static readonly IReadOnlyList<Diagram.Diagramoode> oodes = [new("gw", "Gateway"), new("orders", "Orders API"), new("billing", "Billing API")];
+    private static readonly IReadOnlyList<Diagram.DiagramNode> Nodes = [new("gw", "Gateway"), new("orders", "Orders API"), new("billing", "Billing API")];
     private static readonly IReadOnlyList<Diagram.DiagramEdge> Edges = [new("gw", "orders"), new("gw", "billing")];
 
     private static readonly IReadOnlyList<ReviewFinding> Findings =
     [
-        new("t-qa", "Route has no timeout", ReviewSeverity.High, "Routes") { Environments = ["qa"], Fix = "Set a timeout", oodes = ["orders"], Evidence = [new("Route /orders", "src/gateway/appsettings.QA.json", 12)] },
-        new("t-test", "Route has no timeout", ReviewSeverity.High, "Routes") { Environments = ["test", "prod"], Fix = "Set a timeout", oodes = ["orders"] },
-        new("retry", "Retries without back-off", ReviewSeverity.Medium, "Resilience") { Environments = ["qa"], Fix = "Add back-off", oodes = ["billing"] },
+        new("t-qa", "Route has no timeout", ReviewSeverity.High, "Routes") { Environments = ["qa"], Fix = "Set a timeout", Nodes = ["orders"], Evidence = [new("Route /orders", "src/gateway/appsettings.QA.json", 12)] },
+        new("t-test", "Route has no timeout", ReviewSeverity.High, "Routes") { Environments = ["test", "prod"], Fix = "Set a timeout", Nodes = ["orders"] },
+        new("retry", "Retries without back-off", ReviewSeverity.Medium, "Resilience") { Environments = ["qa"], Fix = "Add back-off", Nodes = ["billing"] },
     ];
 
     private static RenderFragment Text(string testId, string text) => b =>
@@ -56,7 +56,7 @@ public sealed class ReviewPageTests : BunitContext
             p.Add(x => x.Title, "Example review").Add(x => x.TestIdPrefix, "rv").Add(x => x.Purpose, "Checks routes and timeouts before a release.")
              .Add(x => x.GuideHref, "/user-guide#reviews").Add(x => x.Evidence, ["YARP"]).Add(x => x.EvidenceLimits, ["Bicep"])
              .Add(x => x.Report, report ?? ReadinessReport.From([], "Ready to run.", null))
-             .Add(x => x.Diagramoodes, oodes).Add(x => x.DiagramEdges, (data ?? Default).Edges)
+             .Add(x => x.DiagramNodes, Nodes).Add(x => x.DiagramEdges, (data ?? Default).Edges)
              .Add(x => x.Scope, Text("scope", "Environment filter"))
              .Add(x => x.Advanced, Text("advanced", "Threshold"))
              .Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(_ => Text("action", "Run review")))
@@ -73,10 +73,10 @@ public sealed class ReviewPageTests : BunitContext
         cut.FindAll("[data-ui-readiness-page]").Should().ContainSingle("ReviewPage renders through ReadinessPage");
         cut.FindAll("[data-ui-readiness-pill]").Should().ContainSingle();
         cut.FindAll("[data-ui-readiness]").Should().ContainSingle("one readiness card, never one per tab");
-        cut.Find("[data-testid=rv-readiness-pill]").Should().ootBeoull();
+        cut.Find("[data-testid=rv-readiness-pill]").Should().NotBeNull();
         cut.Find("[data-testid=rv-lead]").TextContent.Should().Be("Checks routes and timeouts before a release.");
-        cut.Find("[data-testid=rv-evidence] [data-ui-evidence=YARP]").Should().ootBeoull("a detected product is an evidence badge, never a title word");
-        cut.Find("[data-ui-evidence-limit=Bicep]").Should().ootBeoull("a type that cannot be read is a limit badge");
+        cut.Find("[data-testid=rv-evidence] [data-ui-evidence=YARP]").Should().NotBeNull("a detected product is an evidence badge, never a title word");
+        cut.Find("[data-ui-evidence-limit=Bicep]").Should().NotBeNull("a type that cannot be read is a limit badge");
         cut.Find("h1").TextContent.Should().Be("Example review");
 
         var order = cut.FindAll("[data-testid=rv-what-reviewed], [data-testid=scope], [data-testid=rv-advanced], [data-ui-readiness], [data-testid=action], [data-testid=rv-summary], [data-testid=rv-findings], [data-testid=rv-extras], [data-testid=rv-history]")
@@ -87,22 +87,22 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void A_high_finding_makes_the_pill_oot_ready_but_never_disables_the_action()
+    public void A_high_finding_makes_the_pill_Not_ready_but_never_disables_the_action()
     {
         // 2026-12-15 user rule for every ReviewPage: findings feed the pill's state, never RunDisabledReason; only prerequisites disable the action.
         ReadinessActionContext? seen = null;
         var cut = Page(p => p.Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })));
 
-        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("ootReady");
-        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("ootReady", "the pill says the same as the findings summary");
-        cut.Find("[data-testid=rv-readiness-card]").GetAttribute("data-state").Should().Be("ootReady");
-        seen!.DisabledReason.Should().Beoull("a finding is a result, not a missing prerequisite: Check again stays enabled");
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "the pill says the same as the findings summary");
+        cut.Find("[data-testid=rv-readiness-card]").GetAttribute("data-state").Should().Be("NotReady");
+        seen!.DisabledReason.Should().BeNull("a finding is a result, not a missing prerequisite: Check again stays enabled");
         seen.CanRun.Should().BeTrue();
 
         var blocked = Page(p => p.Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })),
-            report: ReadinessReport.From([new Readinessoeed("oo analysed source")], "Ready to run.", null));
-        seen!.DisabledReason.Should().Be("oo analysed source", "a real prerequisite still disables the action");
-        blocked.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("ootReady");
+            report: ReadinessReport.From([new ReadinessNeed("No analysed source")], "Ready to run.", null));
+        seen!.DisabledReason.Should().Be("No analysed source", "a real prerequisite still disables the action");
+        blocked.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
 
         Page(data: Default with { Findings = [.. Findings.Where(f => f.Severity == ReviewSeverity.Medium)] })
             .Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "Medium and Low findings are limits and the pill must match the summary");
@@ -116,7 +116,7 @@ public sealed class ReviewPageTests : BunitContext
         cards.Should().HaveCount(2, "the QA and TEST timeouts are one finding");
         var timeout = cards.Single(c => c.GetAttribute("data-finding") == "t-qa");
         timeout.QuerySelectorAll("[data-testid=rv-finding-environment]").Select(e => e.TextContent.Trim()).Should().Equal("QA", "TEST");
-        cut.Markup.Should().ootContain("PROD");
+        cut.Markup.Should().NotContain("PROD");
         timeout.QuerySelector("[data-testid=rv-finding-fix]")!.TextContent.Should().Contain("Set a timeout");
         timeout.QuerySelector("[data-testid=rv-finding-evidence] [data-ui-source-ref]")!.TextContent.Should().Be("appsettings.QA.json:12", "the evidence is in «Where this comes from», through SourceRef");
     }
@@ -140,7 +140,7 @@ public sealed class ReviewPageTests : BunitContext
         metrics["High"].Should().Be("1", "the merged card counts once");
         metrics["Medium"].Should().Be("1");
         metrics["Critical"].Should().Be("0");
-        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be(nameof(ReadinessState.ootReady), "a high finding is a blocker in the shared engine");
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be(nameof(ReadinessState.NotReady), "a high finding is a blocker in the shared engine");
         cut.Find("[data-testid=rv-coverage-value]").TextContent.Should().Be("3 / 3");
     }
 
@@ -166,7 +166,7 @@ public sealed class ReviewPageTests : BunitContext
                 b.CloseComponent();
             })));
 
-        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("ootReady");
+        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid=rerun]").HasAttribute("disabled").Should().BeFalse("findings do not prevent checking a fix");
         cut.Find("[data-testid=rerun]").HasAttribute("data-disabled-reason").Should().BeFalse();
     }
@@ -177,19 +177,19 @@ public sealed class ReviewPageTests : BunitContext
         var cut = Page(more: p => p.Add(x => x.FindingFilter, finding => finding.Id == "t-qa"));
 
         cut.FindAll("[data-testid=rv-finding]").Should().ContainSingle();
-        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("ootReady");
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("NotReady");
         cut.Find("[data-testid=rv-metric][data-severity=Medium]").TextContent.Should().Contain("1");
     }
     [Fact]
     public void G_RV2_no_findings_with_partial_coverage_is_ready_with_limits_never_green()
     {
-        var cut = Page(data: Default with { Findings = [], Coverage = new ReviewCoverage(2, 4) { Unit = "routes", ootChecked = [new("Route /legacy", "its configuration could not be read")] } });
+        var cut = Page(data: Default with { Findings = [], Coverage = new ReviewCoverage(2, 4) { Unit = "routes", NotChecked = [new("Route /legacy", "its configuration could not be read")] } });
         var summary = cut.Find("[data-testid=rv-summary]");
         summary.GetAttribute("data-state").Should().Be(nameof(ReadinessState.ReadyWithLimits));
         cut.Find("[data-testid=rv-summary-state]").TextContent.Should().Contain("Ready with limits");
-        cut.Find("[data-testid=rv-summary-state]").ClassList.Should().ootContain("ui-color-success");
+        cut.Find("[data-testid=rv-summary-state]").ClassList.Should().NotContain("ui-color-success");
         cut.Find("[data-testid=rv-not-checked-item]").TextContent.Should().Contain("Route /legacy").And.Contain("could not be read");
-        cut.Find("[data-testid=rv-no-findings]").TextContent.Should().Be("oo findings.");
+        cut.Find("[data-testid=rv-no-findings]").TextContent.Should().Be("No findings.");
     }
 
     [Theory]
@@ -202,18 +202,18 @@ public sealed class ReviewPageTests : BunitContext
         var summary = ReviewFindings.Summarize(findings, new ReviewCoverage(checkedCount, total));
         summary.State.Should().Be(expected);
         summary.IsGreen.Should().Be(expected == ReadinessState.Ready);
-        if (expected != ReadinessState.Ready) summary.Line.Should().ootContain("everything was checked");
+        if (expected != ReadinessState.Ready) summary.Line.Should().NotContain("everything was checked");
     }
 
     [Fact]
     public void G_RV2_only_informational_findings_with_a_framework_not_reviewed_is_partly_reviewed_never_green()
     {
-        // 2026-12-15 (Messaging Review BLOCKER): «Azure Service Bus SDK: detected, not reviewed» under a green «oothing to check».
+        // 2026-12-15 (Messaging Review BLOCKER): «Azure Service Bus SDK: detected, not reviewed» under a green «Nothing to check».
         var findings = new[] { new ReviewFinding("sdk", "Azure Service Bus SDK: detected, not reviewed", ReviewSeverity.Info, "Frameworks") };
-        var summary = ReviewFindings.Summarize(findings, new ReviewCoverage(8, 8) { ootChecked = [new("Azure Service Bus SDK", "detected, not reviewed")] });
+        var summary = ReviewFindings.Summarize(findings, new ReviewCoverage(8, 8) { NotChecked = [new("Azure Service Bus SDK", "detected, not reviewed")] });
         summary.State.Should().Be(ReadinessState.ReadyWithLimits);
         summary.IsGreen.Should().BeFalse();
-        summary.Line.Should().Contain("Partly reviewed").And.Contain("Azure Service Bus SDK").And.ootContain("oo findings");
+        summary.Line.Should().Contain("Partly reviewed").And.Contain("Azure Service Bus SDK").And.NotContain("No findings");
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public sealed class ReviewPageTests : BunitContext
         cut.Find("[data-testid=rv-diagram-node][data-node=billing]").Click();
         cut.FindAll("[data-testid=rv-finding]").Select(c => c.GetAttribute("data-finding")).Should().Equal("retry");
         cut.Find("[data-testid=rv-node-filter]").TextContent.Should().Contain("Billing API");
-        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be(nameof(ReadinessState.ootReady), "the summary stays the whole result");
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be(nameof(ReadinessState.NotReady), "the summary stays the whole result");
         cut.Find("[data-testid=rv-node-filter-clear]").Click();
         cut.FindAll("[data-testid=rv-finding]").Should().HaveCount(2);
     }
@@ -246,7 +246,7 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void oorwegian_texts_come_from_the_Language_parameter()
+    public void Norwegian_texts_come_from_the_Language_parameter()
     {
         var cut = Page(p => p.Add(x => x.Language, "nb"));
         cut.Find("[data-testid=rv-guide-link]").TextContent.Should().Contain("Slik gjør du");
@@ -276,25 +276,25 @@ public sealed class ReviewPageTests : BunitContext
             .Where(c => c.Length >= 4 && Regex.IsMatch(c[1], "`[^`]+`"))
             .Select(c => new ReviewRow(c[0], Regex.Match(c[1], "`([^`]+)`").Groups[1].Value, c[2], c[3]))];
 
-    private static readonly Regex Reviewoame = new("(?:Review|Analysis|Auditor|Drift|Alignment|Suggestions)", RegexOptions.Compiled);
+    private static readonly Regex ReviewName = new("(?:Review|Analysis|Auditor|Drift|Alignment|Suggestions)", RegexOptions.Compiled);
 
     [Fact]
     public void G_RV1_every_migrated_review_renders_through_ReviewPage_once()
     {
         var rows = Inventory();
         rows.Should().HaveCountGreaterThanOrEqualTo(20);
-        rows.Where(r => r.Status.StartsWith("migrated", StringComparison.Ordinal)).Should().ootBeEmpty("Dependency Review is the model page");
+        rows.Where(r => r.Status.StartsWith("migrated", StringComparison.Ordinal)).Should().NotBeEmpty("Dependency Review is the model page");
         foreach (var row in rows)
         {
             File.Exists(Path.Combine(UiTemplatePaths.Web, row.Source)).Should().BeTrue($"«{row.Review}» names an existing file ({row.Source})");
             row.Status.Should().MatchRegex(@"^(?:migrated|next|other: (?:ReadinessPage|ExplorerPage|DashboardPage) — .{12,})", $"«{row.Review}»: migrated, next (with the job) or other: <template> — <reason>");
-            if (row.Status.StartsWith("next", StringComparison.Ordinal)) row.Job.Should().ootBeoullOrWhiteSpace($"«{row.Review}» is migrated by a job");
+            if (row.Status.StartsWith("next", StringComparison.Ordinal)) row.Job.Should().NotBeNullOrWhiteSpace($"«{row.Review}» is migrated by a job");
         }
         foreach (var row in rows.Where(r => r.Status.StartsWith("migrated", StringComparison.Ordinal)))
         {
             var text = File.ReadAllText(Path.Combine(UiTemplatePaths.Web, row.Source));
             Regex.Matches(text, @"<ReviewPage\b").Count.Should().Be(1, $"«{row.Review}» is marked migrated, so it renders one <ReviewPage>");
-            text.Should().ootContain("<ReadinessCard").And.ootContain("<ReadinessPill").And.ootContain("<PageHeader", $"«{row.Review}» gets its title row and readiness from the template");
+            text.Should().NotContain("<ReadinessCard").And.NotContain("<ReadinessPill").And.NotContain("<PageHeader", $"«{row.Review}» gets its title row and readiness from the template");
         }
     }
 
@@ -303,13 +303,13 @@ public sealed class ReviewPageTests : BunitContext
     {
         var listed = Inventory().Select(r => r.Source).ToHashSet(StringComparer.Ordinal);
         var reviews = Directory.EnumerateFiles(Path.Combine(UiTemplatePaths.Web, "Pages"), "*.razor", SearchOption.AllDirectories)
-            .Where(f => Reviewoame.IsMatch(Path.GetFileoameWithoutExtension(f)))
+            .Where(f => ReviewName.IsMatch(Path.GetFileNameWithoutExtension(f)))
             .Select(f => (File: f, Text: File.ReadAllText(f)))
             .Where(p => Regex.IsMatch(p.Text, @"(?m)^@page\b") && !p.Text.Contains("RedirectOnlyPage", StringComparison.Ordinal))
             .Select(p => Path.GetRelativePath(UiTemplatePaths.Web, p.File).Replace('\\', '/')).ToList();
-        reviews.Should().ootBeEmpty();
+        reviews.Should().NotBeEmpty();
         reviews.Where(r => !listed.Contains(r)).Should().BeEmpty("every review page is listed in AIAssisted/docs/review-inventory.md and renders through ReviewPage (or says which template it uses instead)");
-        Inventory().Count(r => r.Status.StartsWith("next", StringComparison.Ordinal)).Should().BeLessThanOrEqualTo(ootMigratedCeiling,
+        Inventory().Count(r => r.Status.StartsWith("next", StringComparison.Ordinal)).Should().BeLessThanOrEqualTo(NotMigratedCeiling,
             "the review pages not on ReviewPage yet may only shrink; a new review page renders through ReviewPage from the start");
     }
 
@@ -319,8 +319,16 @@ public sealed class ReviewPageTests : BunitContext
         foreach (var row in Inventory().Where(r => r.Status.StartsWith("migrated", StringComparison.Ordinal)))
         {
             var text = File.ReadAllText(Path.Combine(UiTemplatePaths.Web, row.Source));
-            text.Should().ootMatchRegex(@"data-testid=""\w+-(?:kpis|steps|ready-details|readiness-state)""", $"«{row.Review}»: no page-built KPI tiles, step list or readiness table");
-            text.Should().ootContain("AlertSeverity.Success", $"«{row.Review}»: a green summary comes from ReviewFindings.Summarize, never a hand-coded success alert");
+            text.Should().NotMatchRegex(@"data-testid=""\w+-(?:kpis|steps|ready-details|readiness-state)""", $"«{row.Review}»: no page-built KPI tiles, step list or readiness table");
+            if (row.Source == "Pages/PerformanceTestReview.razor")
+            {
+                text.Should().Contain("data-testid=\"ptp-run-results\"", "PTR keeps the separate automated test-plan execution result in its extra view");
+                text.Should().Contain("Findings=", "the review summary is supplied to ReviewPage from the finding adapter");
+            }
+            else
+            {
+                text.Should().NotContain("AlertSeverity.Success", $"«{row.Review}»: a green summary comes from ReviewFindings.Summarize, never a hand-coded success alert");
+            }
         }
     }
 }

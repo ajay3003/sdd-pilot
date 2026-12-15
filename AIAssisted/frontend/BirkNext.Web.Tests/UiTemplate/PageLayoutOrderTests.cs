@@ -23,7 +23,7 @@ public sealed class PageLayoutOrderTests
           "Components/SkoleNaervaerPack.razor", ["@PrerequisiteDetails(view)\n                    <section", "data-testid=\"snt-education-run\""] },
           "Components/SkoleNaervaerPack.razor", ["@RapportmottakDetails(view)\n                        @RapportmottakAction(view)", "TestId=\"snt-rapport-run\""] },
           "Pages/PerformanceTestReview.razor", ["TestId=\"pt-guided-setup\"", "data-testid=\"pt-readiness-cta\""] },
-          "Pages/PerformanceTestReview.razor", ["@SetupCard()", "data-testid=\"pt-next-step\""] },
+          "Pages/PerformanceTestReview.razor", ["<ReviewPage Title=\"Performance Test Review\"", "    <Scope>", "    </Scope>", "    <Action Context=\"action\">", "    </Action>", "    <History>", "    </ReviewPage>"] },
           "Pages/PerformanceTestReview.razor", ["PerformanceTestPlansPanel @ref=\"_plansPanel\"", "data-testid=\"ptp-run-progress\"", "data-testid=\"ptp-run-results\""] },
         // 2026-12-15: Dependency Review renders through the kit ReviewPage (scope → advanced → card → action → results are the template's order);
         // these markers keep the page's own slot content in that order too.
@@ -60,7 +60,6 @@ public sealed class PageLayoutOrderTests
           "Pages/ApiQualityReview.razor", ["@* 2026-12-13: the kit readiness card, directly above the run decision", "data-testid=\"aqr-run-row\""] },
           "Pages/FrontendQualityReview.razor", ["<ReviewPage Title=\"Frontend Quality Review\"", "<Scope>", "</GuidedStepList>", "</Scope>", "<Action Context=\"action\">", "<Extras>"] },
           "Pages/IntegrationQualityReview.razor", ["<ReviewPage Title=\"Integration Quality Review\"", "    <Scope>", "    <Action Context=\"action\">", "    <Extras>", "<History>", "</ReviewPage>"] },
-          "Pages/PerformanceTestReview.razor", ["@SetupCard()", "@ReadinessSummaryCard()\n        <div class=\"ptc-next", "data-testid=\"pt-next-step\""] },
           "Pages/PipelineReview.razor", ["@ReadinessSummaryCard()\n        <section class=\"prv-evidence\"", "data-testid=\"pr-scope\""] },
           "Pages/DependencyReview.razor", ["<ReviewPage Title=\"Dependency Review\"", "    <Scope>", "    <Advanced>", "    <Action Context=\"action\">", "    <FindingsToolbar>", "    <Extras>", "    <History>", "</ReviewPage>"] },
           "Pages/MessagingReview.razor", ["<ReviewPage Title=\"Messaging Review\"", "    <Scope>", "    <Action Context=\"action\">", "    <Extras>", "</ReviewPage>"] },

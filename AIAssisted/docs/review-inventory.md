@@ -33,7 +33,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   API Quality Review (AQR)   `Pages/ApiQualityReview.razor`   migrated   Tool-pages job  
   Integration Quality Review (IQR)   `Pages/IntegrationQualityReview.razor`   migrated   IQR tool-pages job (I-OPENDEP; editable Skolenærvær manual cases)  
   Frontend Quality Review (FQR)   `Pages/FrontendQualityReview.razor`   migrated   Tool-pages job  
-  Performance Test Review (PTR)   `Pages/PerformanceTestReview.razor`   next   Tool-pages job  
+  Performance Test Review (PTR)   `Pages/PerformanceTestReview.razor`   migrated   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   next   ReviewPage migration — remaining pages  
   Relationship Review   `Pages/CorrelationReview.razor`   next   ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it)  
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   next   ReviewPage migration — remaining pages  
