@@ -83,7 +83,17 @@
     }
 
     private RenderFragment CountButton(RequirementCoverageState state, int count, string label, string id) =>
-        @<button type="button" class="rrc-count rrc-tone-@C.StateTone(state) @(_filter == state ? "is-on" : null)" aria-pressed="@(_filter == state ? "true" : "false")" @onclick="() => Toggle(state)" data-testid="@($"rrc-count-{id}")"><strong>@count</strong> @label</button>;
+        @<Chip Text="@label" Count="@count" Selected="@(_filter == state)" OnClick="() => Toggle(state)" Color="@ToneColor(C.StateTone(state))" Class="rrc-count"
+               Title="Show only the requirements in this state" data-testid="@($"rrc-count-{id}")" />;
+
+    /// <summary>The state's tone as a kit colour (the chip is a filter; its text carries the meaning).</summary>
+    private static UiColor ToneColor(string tone) => tone switch
+    {
+        "ok" => UiColor.Success,
+        "info" => UiColor.Info,
+        "warn" => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
 
     private static string WithoutRequirement(RequirementCoverageView v) =>
         v.ScenariosWithoutRequirement.Count > 0 ? $"{v.ScenariosWithoutRequirement.Count} guide scenario(s) have no requirement association." : "";

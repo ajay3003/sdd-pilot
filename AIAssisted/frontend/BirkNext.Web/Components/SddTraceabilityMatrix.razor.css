@@ -1,0 +1,7 @@
+/* 2026-12-15 (ExplorerPage migration): was an inline <style> with literal colours; kit tokens and the kit Table now. */
+.sdd-matrix { margin: 20px 0; padding: 16px; border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: 10px; background: var(--ui-color-neutral-background-default); }
+.sdd-matrix-lead, .sdd-matrix-status, .sdd-matrix-limit { margin: .5rem 0; }
+.sdd-matrix-filters { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end; margin: .5rem 0; }
+.sdd-matrix ::deep .sdd-matrix-table table { min-width: 1100px; }
+.sdd-matrix th, .sdd-matrix td { text-align: left; vertical-align: top; }
+.sdd-matrix tbody th ::deep span { display: block; font-weight: 400; max-width: 380px; }

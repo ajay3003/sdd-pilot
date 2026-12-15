@@ -81,7 +81,7 @@ public sealed class RequirementsTraceabilityFeature : AcceptanceFeature
     protected override async Task RunAsync(RealProjectAcceptanceContext context, PlaywrightAcceptanceSession session, FeatureResultBuilder result, CancellationToken ct)
     {
         await OpenAsync(session, result);
-        var state = await session.WaitAnyAsync(120_000, ".at-health-bar", "[data-testid=at-no-documents]", "[data-testid=at-selection-required]",
+        var state = await session.WaitAnyAsync(120_000, ".at-health-bar", "[data-testid=at-empty][data-state=NoDocuments]", "[data-testid=at-selection-required]",
             "[data-testid=at-input-status][data-status=Insufficient]", "[data-testid=at-input-status][data-status=SelectionRequired]");
         var workspace = await session.TextAsync("[data-testid=at-workspace-context]");
         result.Observe("workspace context", workspace.Replace('\n', ' ')).Observe("state", state);
@@ -103,7 +103,7 @@ public sealed class RequirementsTraceabilityFeature : AcceptanceFeature
             result.Note("Only one traceable artifact role is in the archive: at least two are needed to assess links (correct state).");
             return;
         }
-        if (state == "[data-testid=at-no-documents]" && !new[] { "Constitution", "Specification", "Plan", "Tasks" }.Any(r => RoleImported(context, r)))
+        if (state == "[data-testid=at-empty][data-state=NoDocuments]" && !new[] { "Constitution", "Specification", "Plan", "Tasks" }.Any(r => RoleImported(context, r)))
         {
             result.Data = DataState.NoApplicableData;
             result.Evidence = EvidenceState.NotVerified;

@@ -48,12 +48,11 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
     private static string Spec(string id) =>
         $"# Feature Specification: Cart\n\n## User Scenarios & Testing\n\n### User Story 1 - Add to cart (Priority: P1)\n\n## Requirements\n\n### Functional Requirements\n\n- **{id}**: System MUST store carts.\n";
 
-    /// <summary>The role cards collapse once a report is built; expanding shows them again.</summary>
-    private static AngleSharp.Dom.IElement Role(IRenderedComponent<ArtifactTraceability> cut, string role)
-    {
-        if (cut.FindAll($"[data-testid='at-role-{role}']").Count == 0) cut.Find(".at-input-panel-toggle").Click();
-        return cut.Find($"[data-testid='at-role-{role}']");
-    }
+    /// <summary>The role cards sit in the Scope's kit Details (folded once a report is built, still in the page).</summary>
+    private static AngleSharp.Dom.IElement Role(IRenderedComponent<ArtifactTraceability> cut, string role) => cut.Find($"[data-testid='at-role-{role}']");
+
+    /// <summary>The project is the ExplorerPage source badge (the header ContextBar chooses it); the Scope names module, pack and artifact source.</summary>
+    private static string Badge(IRenderedComponent<ArtifactTraceability> cut) => cut.Find("[data-testid='at-source-badge']").TextContent;
 
     private IReadOnlyList<string> LatestRequirementIds => _published.Last().SpecToPlan.Select(c => c.ItemId).ToList();
 
@@ -82,7 +81,8 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         var cut = Render<ArtifactTraceability>();
 
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-101"));
-        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("shop sample").And.Contain("Sample Project");
+        Badge(cut).Should().Contain("shop sample").And.Contain("Sample Project");
+        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("Sample Project");
         Role(cut, "specification").TextContent.Should().Contain("Selected").And.Contain("Source: Sample Project");
     }
 
@@ -98,7 +98,8 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-201"));
         _samples.GetSelectedProject().Should().BeNull();
         var context = cut.Find("[data-testid='at-workspace-context']").TextContent;
-        context.Should().Contain("shop").And.Contain("Prosjektkilder");
+        context.Should().Contain("Prosjektkilder");
+        Badge(cut).Should().Contain("shop").And.Contain("Prosjektkilder");
         Role(cut, "specification").TextContent.Should().Contain("spec.md").And.Contain("Source: Prosjektkilder").And.NotContain("import:").And.NotContain(":\\");
         cut.Markup.Should().NotContain("No Sample Project selected");
     }
@@ -143,7 +144,8 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         var cut = Render<ArtifactTraceability>();
 
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-301"));
-        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("None (manual workspace)").And.Contain("Manual workspace");
+        Badge(cut).Should().Contain("No project (manual workspace)");
+        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("Manual workspace");
         Role(cut, "specification").TextContent.Should().Contain("Source: Workspace import");
     }
 
@@ -159,7 +161,8 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         cut.FindAll("[data-testid='at-selection-required']").Should().BeEmpty("two packs are organisation, not two competing specifications");
         _published.Should().BeEmpty();
         cut.Markup.Should().NotContain("%");
-        cut.Find("button.btn-primary, button[disabled]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid='at-empty']").GetAttribute("data-state").Should().Be("PackRequired", "nothing is traced until the pack is chosen");
+        cut.Find("[data-testid='at-open-specification']").GetAttribute("href").Should().NotBeNullOrEmpty("the empty state opens the explorer where the pack is chosen");
 
         _explorers.SelectPackAsync("002-pay").GetAwaiter().GetResult();
 
@@ -176,7 +179,7 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
 
         var cut = Render<ArtifactTraceability>();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='at-no-documents']").TextContent.Should().Contain("No document artifacts are available for traceability"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='at-empty'][data-state='NoDocuments']").TextContent.Should().Contain("No document artifacts are available for traceability"));
         cut.Markup.Should().NotContain("0%").And.NotContain("Failed");
         cut.FindAll("[data-testid='artifact-traceability-error']").Should().BeEmpty();
         _published.Should().BeEmpty();
@@ -187,7 +190,7 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
     {
         var cut = Render<ArtifactTraceability>();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='at-no-documents']"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='at-empty'][data-state='NoDocuments']"));
         cut.Markup.Should().NotContain("No Sample Project selected").And.NotContain("0%");
     }
 
@@ -205,7 +208,7 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
 
         SelectSample("sample-c", "FR-503");
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-503"));
-        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("sample c").And.Contain("Sample Project");
+        Badge(cut).Should().Contain("sample c").And.Contain("Sample Project");
         _workspace.SddLifecycle.CurrentProjectImportId.Should().BeNull();
     }
 

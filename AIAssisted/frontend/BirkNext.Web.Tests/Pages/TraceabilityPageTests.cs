@@ -56,7 +56,8 @@ public sealed class TraceabilityPageTests : BunitContext
                 "# Feature Specification\n\n## Requirements\n\n### FR-01 Test\nText"));
         var cut = Render<Traceability>();
         cut.Markup.Should().Contain("Shared SDD evidence graph");
-        cut.FindAll("button").Should().BeEmpty();
+        // The only buttons are the kit ExplorerPage's ⋯ menu («Import again»); the page itself has no legacy analysis action.
+        cut.FindAll("button").Where(b => b.Closest("[data-testid=trc-source-line]") is null).Should().BeEmpty();
     }
 
     [Fact]

@@ -39,7 +39,7 @@ public sealed class WorkflowAnalysisPageSafetyTests : BunitContext
         var cut = Render<ArtifactTraceability>();
 
         cut.Markup.Should().Contain("Requirements Traceability");
-        cut.WaitForAssertion(() => cut.Find("[data-testid='at-no-documents']"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='at-empty'][data-state='NoDocuments']"));
         cut.Markup.Should().NotContain("No Sample Project selected");
         cut.FindAll("[data-testid='artifact-traceability-error']").Should().BeEmpty();
     }

@@ -665,3 +665,17 @@
 /* V12 (2026-11-27, APP-8): the clear control is a real button (keyboard-reachable), styled as before. */
 button.at-search-clear { background: none; border: 0; padding: 0 .25rem; line-height: 1; cursor: pointer; }
 button.at-search-clear:focus-visible { outline: 2px solid var(--clr-primary, #2563eb); outline-offset: 1px; border-radius: 2px; }
+
+/* 2026-12-15 (ExplorerPage migration): the page renders through the kit ExplorerPage; kit Tabs, SearchInput, Chip, Tag, Table, Details and
+   Card replace the page's own tab bar, search, filter chips, badges, tables and input panel. Only layout remains here. */
+.at-documents { margin-top: .5rem; }
+.at-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.at-toolbar .at-search { flex: 1 1 16rem; min-width: 0; }
+.at-toolbar .at-export { margin-left: auto; }
+.at-links { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.at-cell-note { margin-left: .4rem; font-size: var(--ui-font-size-sm, .8125rem); color: var(--clr-text-muted); }
+.at-cell-note-plain { color: inherit; }
+.at-gaps-section-spaced { margin-top: 1.5rem; }
+.at-selection-note { display: block; margin-top: .25rem; }
+.at-diagnostics { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-font-size-sm, .8125rem); }
+.at-indicator-icon { flex: none; }

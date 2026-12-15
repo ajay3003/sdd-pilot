@@ -8,8 +8,8 @@
 .ctp-counts dd { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .ctp-features, .ctp-items, .ctp-links { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; }
 .ctp-feature { border-top: 1px solid var(--clr-border-subtle); padding-top: .375rem; min-width: 0; }
-.ctp-feature-head { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit;
-    cursor: pointer; width: 100%; overflow-wrap: anywhere; }
+/* 2026-12-15: the feature head is the kit Button (Plain); only its layout is set here. */
+.ctp-feature ::deep .ctp-feature-head { flex-wrap: wrap; gap: .25rem .5rem; justify-content: flex-start; text-align: left; width: 100%; height: auto; overflow-wrap: anywhere; }
 .ctp-detail { padding: .5rem 0 .5rem .75rem; display: grid; gap: .375rem; min-width: 0; }
 .ctp-workitem { border-left: 3px solid var(--clr-border-subtle); padding-left: .5rem; margin-top: .375rem; overflow-wrap: anywhere; }
 .ctp-items > li { font-size: .875rem; overflow-wrap: anywhere; }
@@ -17,5 +17,5 @@
 .ctp-level-title { color: var(--clr-text-muted); min-width: 7rem; }
 .ctp-missing { color: var(--clr-text-muted); font-style: italic; }
 .ctp-link { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
-.ctp-why summary { cursor: pointer; font-size: .8125rem; }
+.ctp-link ::deep .ctp-why summary { font-size: .8125rem; }
 .ctp-why p { margin: .25rem 0; }

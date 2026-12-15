@@ -58,12 +58,12 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
         _samples.SetProjectTasks("access", Tasks);
         _workspace.CurrentProject = "access";
         var cut = Render<ArtifactTraceability>();
-        cut.WaitForAssertion(() => cut.Find("[data-testid='at-semantics']"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='at-views']"));
         return cut;
     }
 
     private static void Tab(IRenderedComponent<ArtifactTraceability> cut, string label) =>
-        cut.FindAll(".at-tab-btn").First(b => b.TextContent.Contains(label)).Click();
+        cut.FindAll("[data-testid='at-views'] [role=tab]").First(b => b.TextContent.Contains(label)).Click();
 
     // ── Overview ──────────────────────────────────────────────────────────
 
@@ -108,7 +108,7 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
         cut.Find("[data-testid='at-implicit-applicability']").TextContent.Should().Be(TraceabilityLabels.ImplicitApplicability);
         cut.Markup.Should().Contain("No explicit Specification reference").And.NotContainEquivalentOf("missing Constitution");
         cut.FindAll(".at-status-badge.at-status-missing").Should().BeEmpty();
-        cut.FindAll("[data-testid='at-evidence-filters'] button").Select(b => b.TextContent).Should().Equal("All", "Explicitly linked", "No explicit reference");
+        cut.FindAll("[data-testid='at-evidence-filters'] button").Select(b => b.TextContent.Trim()).Should().Equal("All", "Explicitly linked", "No explicit reference");
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
     public void Reference_observations_are_categorised_neutral_and_never_prefixed_with_problem()
     {
         var cut = RenderReport();
-        var tab = cut.Find("[data-testid='at-tab-observations']");
+        var tab = cut.Find("[data-testid='at-tab-gaps']");
         tab.TextContent.Should().Contain("Reference observations");
         tab.GetAttribute("title").Should().Contain("informational or policy-evaluated reference observation").And.Contain("Most are simply items with no explicit document reference");
         tab.Click();
@@ -303,7 +303,7 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
         cut.Find("[data-testid=at-steps] [data-step=const-spec]").TextContent.Should().Contain("not proof that work was implemented or tested");
         cut.Find("[data-testid=at-steps] [data-step=gaps]").TextContent.Should().Contain("not a failure").And.Contain("Links are never created to raise coverage");
         cut.Find("[data-testid=at-steps] [data-step=plan-task] [data-testid=gsl-action]").Click();
-        cut.Find(".at-tab-btn.is-active").TextContent.Should().Contain("Plan");
+        cut.Find("[data-testid='at-views'] [role=tab][aria-selected=true]").TextContent.Should().Contain("Plan");
     }
 
     [Fact]
@@ -333,9 +333,9 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
     {
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("artifact-traceability?tab=const-spec&q=GOV&status=missing");
         var cut = RenderReport();
-        cut.Find(".at-tab-btn.is-active").TextContent.Should().Contain("Constitution");
-        cut.Find("input.at-search").GetAttribute("value").Should().Be("GOV");
-        cut.FindAll(".at-filter-chip.is-active").Should().ContainSingle(c => c.TextContent.Contains("No explicit reference"));
+        cut.Find("[data-testid='at-views'] [role=tab][aria-selected=true]").TextContent.Should().Contain("Constitution");
+        cut.Find("input[data-testid=at-search]").GetAttribute("value").Should().Be("GOV");
+        cut.FindAll("[data-testid=at-evidence-filters] [aria-pressed=true]").Should().ContainSingle(c => c.TextContent.Contains("No explicit reference"));
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
         var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         navigation.NavigateTo("artifact-traceability?tab=nonsense");
         var cut = RenderReport();
-        cut.Find(".at-tab-btn.is-active").TextContent.Should().Contain("Overview");
+        cut.Find("[data-testid='at-views'] [role=tab][aria-selected=true]").TextContent.Should().Contain("Overview");
         Tab(cut, "Matrix");
         cut.WaitForAssertion(() => navigation.Uri.Should().Contain("tab=matrix"));
         Tab(cut, "Overview");

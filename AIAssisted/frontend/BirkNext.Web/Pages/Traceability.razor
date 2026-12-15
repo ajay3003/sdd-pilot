@@ -10,49 +10,108 @@
 @implements IDisposable
 
 <PageTitle>Requirements Traceability</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Traceability" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
-<main class="requirements-traceability">
-    <PageHeader Title="Requirements Traceability" Description="One shared evidence graph for current requirements, acceptance criteria, plan, tasks, implementation references and test executions." />
-    @if (_snapshot is null) { <InlineLoading Text="Loading workspace artifacts…" /> }
-    else if (_snapshot.State == CurrentWorkspaceState.Error) { <p role="alert">Unable to load workspace artifacts.</p> }
-    else if (_selectionRequired.Count > 0) { <section role="status"><h2>Selection required</h2><p>Choose the artifact to use in its Explorer before viewing traceability.</p>@foreach (var role in _selectionRequired) { <p>@role.Label has multiple artifacts. <a href="@ProjectInputPresentation.ExplorerRoute(role.Role)">Choose artifact in its Explorer</a></p> }</section> }
-    else if (!_snapshot.Has(WorkspaceArtifactType.Specification)) { <section role="status"><h2>Specification unavailable</h2><p>Add a Specification artifact to the current workspace to build requirements traceability.</p></section> }
-    else
-    {
-    <SddTraceabilityMatrix />
-    <SddRequirementTestEvidence Title="Test evidence dimensions" />
-    @if (OrphanTasks.Count > 0)
-    {
-        <section><h2>Unlinked tasks</h2><p>These task references are not linked from a current requirement.</p><ul>@foreach (var task in OrphanTasks) { <li>@task</li> }</ul></section>
-    }
-    @if (OrphanImplementation.Count > 0)
-    {
-        <section><h2>Unlinked implementation evidence</h2><p>These explicit source references do not match a current requirement ID.</p><ul>@foreach (var item in OrphanImplementation) { <li>@item.RequirementId · @item.Reference · @item.Currentness</li> }</ul></section>
-    }
-    @if (OrphanExecutions.Count > 0)
-    {
-        <section><h2>Unlinked test execution evidence</h2><p>Imported tests whose explicit references do not match a current requirement or acceptance criterion.</p><ul>@foreach (var item in OrphanExecutions) { <li>@item.TestId · @item.ExecutionState / @item.Result · @item.Currentness@(item.RequirementReferences.Count + item.AcceptanceCriterionReferences.Count > 0 ? $" · references {string.Join(", ", item.RequirementReferences.Concat(item.AcceptanceCriterionReferences))}" : "")</li> }</ul></section>
-    }
-    @if (UnreferencedProviderExecutions > 0)
-    {
-        <section data-testid="trace-unreferenced-executions"><h2>Test results without requirement references</h2><p>@UnreferencedProviderExecutions imported result(s) come from tests that declare no explicit requirement or acceptance-criterion reference. They remain execution evidence; see <a href="/implementation-review#test-evidence">Test execution evidence</a>.</p></section>
-    }
-    <section><h2>Evidence limitations</h2><ul>
-        <li>A CodeLink records an explicit relationship; it does not establish that the code behaves correctly.</li>
-        <li>Source Analysis snapshots do not retain a complete file inventory, so CodeLink target validation is shown as not assessed.</li>
-        <li>Discovered or designed tests are not execution results. Only imported execution records show execution state and result.</li>
-        <li>A source test links to a requirement only through an explicit reference (trait or structured comment); informal mentions are candidates to confirm.</li>
-        <li>Imported results whose source version is unknown are historical evidence, not verification of the current source.</li>
-        <li>Missing evidence is a traceability gap, not an automatic failure.</li>
-    </ul></section>
-    }
+
+@*
+    The shared SDD evidence graph (legacy Requirements Traceability route): requirement → plan → task → implementation evidence → designed
+    test → test execution, from the current workspace. 2026-12-15: renders through the kit ExplorerPage. The one import state: no
+    specification = NothingImported («Specification unavailable», Import + the Specification Explorer); a role with several artifacts and none
+    chosen = NothingImported («Selection required», the role's explorer; nothing is picked here); an unreadable workspace = Failed; else
+    Imported. The reviewed-coverage panel reads another model (Relationship Review) and stays below the explorer in every state.
+    The evidence limitations are explained in the user guide (#traceability) and folded under Details here.
+*@
+<div class="requirements-traceability" data-testid="trc-page">
+    <ExplorerPage Title="Requirements Traceability" Purpose="One evidence graph: requirements, plan, tasks, implementation and test executions."
+                  GuideHref="@UserGuideContent.Href("traceability")" TestIdPrefix="trc" Language="en"
+                  SourceProject="@(_snapshot?.ProjectName ?? _snapshot?.ProjectSlug)" SourceName="@_snapshot?.WorkspaceName"
+                  SourceTip="The current workspace's documents and evidence"
+                  Loading="@(_snapshot is null)" LoadingText="Loading workspace artifacts …"
+                  ImportState="@ImportState" EmptyIcon="IconName.FileText" EmptyReason="@EmptyReason"
+                  EmptyTitle="@(_selectionRequired.Count > 0 ? "Selection required" : "Specification unavailable")"
+                  EmptyMessage="@(_selectionRequired.Count > 0 ? "Choose the artifact to use in its Explorer before viewing traceability." : "Add a Specification artifact to the current workspace to build requirements traceability.")"
+                  ShowImportAction="@(_selectionRequired.Count == 0)" ImportTip="Opens Project Sources to import a specification"
+                  StateTitle="Unable to load workspace artifacts." StateReason="@_snapshot?.Error" StateTestId="trc-error"
+                  FixText="Open Project Sources" FixHref="project-import">
+        <Notices>
+            <BirkNext.Web.Components.OpenSpecFormatNotice Area="Traceability" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
+        </Notices>
+        <EmptyContent>
+            @foreach (var role in _selectionRequired)
+            {
+                <span class="trc-selection" data-testid="trc-selection-required" data-role="@role.Role">@role.Label has multiple artifacts.</span>
+            }
+        </EmptyContent>
+        <EmptyActions>
+            @if (_selectionRequired.Count > 0)
+            {
+                @foreach (var role in _selectionRequired)
+                {
+                    <Button Variant="ButtonVariant.Primary" Href="@ProjectInputPresentation.ExplorerRoute(role.Role)" Title="Choose the artifact in its explorer"
+                            data-testid="trc-choose">Choose @role.Label in its Explorer</Button>
+                }
+            }
+            else
+            {
+                <Button Variant="ButtonVariant.Secondary" Href="@ProjectInputPresentation.ExplorerRoute(WorkspaceArtifactType.Specification)"
+                        Title="Import or choose a specification in its explorer" data-testid="trc-open-specification">Open Specification Explorer</Button>
+            }
+        </EmptyActions>
+        <SourceLine>
+            @if (_snapshot is { } line)
+            {
+                <span data-testid="trc-source-summary">@line.AvailableRoleCount document roles · @Rows.Count requirements</span>
+            }
+        </SourceLine>
+        <ChildContent>
+            <SddTraceabilityMatrix />
+            <SddRequirementTestEvidence Title="Test evidence dimensions" />
+            @if (OrphanTasks.Count > 0)
+            {
+                <Card Title="Unlinked tasks" Description="These task references are not linked from a current requirement." Class="trc-section" data-testid="trc-unlinked-tasks">
+                    <ul class="trc-list">@foreach (var task in OrphanTasks) { <li>@task</li> }</ul>
+                </Card>
+            }
+            @if (OrphanImplementation.Count > 0)
+            {
+                <Card Title="Unlinked implementation evidence" Description="These explicit source references do not match a current requirement ID." Class="trc-section" data-testid="trc-unlinked-implementation">
+                    <ul class="trc-list">@foreach (var item in OrphanImplementation) { <li>@item.RequirementId · @item.Reference · @item.Currentness</li> }</ul>
+                </Card>
+            }
+            @if (OrphanExecutions.Count > 0)
+            {
+                <Card Title="Unlinked test execution evidence" Description="Imported tests whose explicit references match no current requirement or acceptance criterion." Class="trc-section" data-testid="trc-unlinked-executions">
+                    <ul class="trc-list">@foreach (var item in OrphanExecutions) { <li>@item.TestId · @item.ExecutionState / @item.Result · @item.Currentness@(item.RequirementReferences.Count + item.AcceptanceCriterionReferences.Count > 0 ? $" · references {string.Join(", ", item.RequirementReferences.Concat(item.AcceptanceCriterionReferences))}" : "")</li> }</ul>
+                </Card>
+            }
+            @if (UnreferencedProviderExecutions > 0)
+            {
+                <Card Title="Test results without requirement references" Class="trc-section" data-testid="trace-unreferenced-executions">
+                    @UnreferencedProviderExecutions imported result(s) come from tests that declare no explicit requirement or acceptance-criterion reference. They remain execution evidence; see <a href="/implementation-review#test-evidence">Test execution evidence</a>.
+                </Card>
+            }
+        </ChildContent>
+        <Details>
+            <div class="trc-details">
+            <BirkNext.Ui.Details Summary="Evidence limitations" Quiet="true" SummaryTestId="trc-limitations" SummaryTitle="What this graph does not prove">
+                <ul class="trc-list">
+                    <li>A CodeLink records an explicit relationship; it does not establish that the code behaves correctly.</li>
+                    <li>Source Analysis snapshots do not retain a complete file inventory, so CodeLink target validation is shown as not assessed.</li>
+                    <li>Discovered or designed tests are not execution results. Only imported execution records show execution state and result.</li>
+                    <li>A source test links to a requirement only through an explicit reference (trait or structured comment); informal mentions are candidates to confirm.</li>
+                    <li>Imported results whose source version is unknown are historical evidence, not verification of the current source.</li>
+                    <li>Missing evidence is a traceability gap, not an automatic failure.</li>
+                </ul>
+            </BirkNext.Ui.Details>
+            </div>
+        </Details>
+    </ExplorerPage>
+
     @* MT-7: specification requirements of the project's relationship interpretation with the scenarios a tester reviewed for them (independent of
-       the workspace Specification above: identities come from the canonical registry, never matched by id text to these rows). *@
-    @* Phase 2 / D2: the two parts of this page read different models; say so where the user sees it. *@
-    <p class="trc-model-note" data-testid="trc-model-note">The matrix above is built from the workspace's specification, tasks and evidence. The panel below uses the
-        reviewed canonical relationships (<a href="correlation-review">Relationship Review</a>). They are kept separately and can differ.</p>
+       the workspace Specification above: identities come from the canonical registry, never matched by id text to these rows). It reads its own
+       model, so it stays below the explorer in every import state. Phase 2 / D2: the two parts read different models; the note says so. *@
+    <div class="trc-model-note" data-testid="trc-model-note">The matrix reads the workspace documents. The panel below reads the reviewed canonical relationships
+        (<a href="correlation-review">Relationship Review</a>); they can differ.</div>
     <ReviewedRequirementCoveragePanel />
-</main>
+</div>
 
 @code {
     private IReadOnlyList<SddRequirementGraphRow> Rows => Graph.Build(Workspace);
@@ -73,6 +132,16 @@
             !Rows.SelectMany(r => r.Requirement.LinkedAcceptanceScenarios).Any(ac => x.AcceptanceCriterionReferences.Contains(ac.Id ?? ac.Title, StringComparer.OrdinalIgnoreCase)))
         .ToArray();
 
+    /// <summary>The one import state of the kit ExplorerPage.</summary>
+    private ExplorerImportState ImportState =>
+        _snapshot is null ? ExplorerImportState.Importing
+        : _snapshot.State == CurrentWorkspaceState.Error ? ExplorerImportState.Failed
+        : _selectionRequired.Count > 0 || !_snapshot.Has(WorkspaceArtifactType.Specification) ? ExplorerImportState.NothingImported
+        : ExplorerImportState.Imported;
+
+    /// <summary>Why nothing is shown (data-state of the empty state): SelectionRequired or NoSpecification.</summary>
+    private string? EmptyReason => _selectionRequired.Count > 0 ? "SelectionRequired" : "NoSpecification";
+
     protected override async Task OnInitializedAsync()
     {
         ArtifactContext.Changed += OnArtifactContextChanged;
@@ -81,10 +150,11 @@
 
     private async Task RefreshWorkspaceAsync()
     {
-        _snapshot = await CurrentWorkspace.GetAsync();
+        var snapshot = await CurrentWorkspace.GetAsync();
         var states = await Task.WhenAll(CurrentWorkspaceSnapshot.WorkflowRoles.Select(role => ArtifactContext.GetStateAsync(role)));
         _selectionRequired = states.Where(s => s.Status == BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.SelectionRequired)
-            .Select(s => _snapshot.Role(s.Role)).ToArray();
+            .Select(s => snapshot.Role(s.Role)).ToArray();
+        _snapshot = snapshot;
     }
 
     private void OnArtifactContextChanged(object? sender, EventArgs e) => _ = InvokeAsync(async () =>
@@ -95,4 +165,3 @@
 
     public void Dispose() => ArtifactContext.Changed -= OnArtifactContextChanged;
 }
-<style>.requirements-traceability{max-width:1600px;margin:auto;padding:0 20px}.requirements-traceability section{margin:20px 0;padding:16px;border:1px solid #d8dee8;border-radius:8px;background:#fff}.requirements-traceability li{margin:.45rem 0}</style>

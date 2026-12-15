@@ -14,375 +14,282 @@
 @implements IDisposable
 
 <PageTitle>Requirements Traceability</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Requirements Traceability" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
 
-<div class="at-page">
-
-    <PageHeader Title="Requirements Traceability"
-                Description="Document-reference coverage across authored Constitution rules, Specification requirements, Plan references, and Task requirement references. Plan-to-Task links are not assessed because the current artifacts do not share stable Task IDs; lifecycle evidence is shown in the shared SDD graph." />
-
-    <p class="at-neutral-note">This report counts document-level links and derived phase-heading alignment. It does not represent implementation verification or test execution. <a href="/traceability">Open the shared SDD evidence graph</a>.</p>
-
-    @* Requirement → work item → task → implementation → API/contract → test from the shared (canonical) interpretation of imported source and Delivery
-       snapshots; independent of the document coverage below, and never merged with it. *@
-    <BirkNext.Web.Components.CanonicalTracePanel />
-
-    @if (_inputs is null)
-    {
-        <InlineLoading Text="Loading current workspace artifacts…" Class="at-workspace-loading" />
-    }
-    else
-    {
-        <dl class="at-workspace-context" data-testid="at-workspace-context">
-            <div><dt>Current project</dt><dd>@(_inputs.ProjectDisplay ?? "None (manual workspace)")</dd></div>
-            @if (_inputs.ModuleLabel is { } traceModule)
+@*
+    Requirements Traceability: explicit document references between the Constitution, Specification, Plan and Tasks the document explorers
+    chose for the current workspace. 2026-12-15: renders through the kit ExplorerPage (AIAssisted/docs/explorer-inventory.md). The one import
+    state: no document = NothingImported (Import); a role, module or pack still to choose = NothingImported with «Open … Explorer» (the page never
+    picks one); one document only = NothingImported (at least two are needed); an unreadable document or a failed analysis = Failed; else
+    Imported. The documents read are the Scope (folded once a report is built). What the counts mean is in the user guide (#traceability).
+*@
+<div class="at-page" data-testid="artifact-traceability">
+    <ExplorerPage Title="Requirements Traceability" Purpose="Explicit references between the constitution, specification, plan and tasks documents."
+                  GuideHref="@UserGuideContent.Href("traceability")" TestIdPrefix="at" Language="en"
+                  SourceProject="@(_inputs is null ? null : _inputs.ProjectDisplay ?? (_inputs.Source == BirkNext.Web.Services.Explorers.TraceabilityArtifactSource.ManualWorkspace ? "No project (manual workspace)" : null))" SourceName="@_inputs?.SourceLabel"
+                  SourceTip="The documents chosen in the document explorers"
+                  Loading="@(_inputs is null && _analysisError is null)" LoadingText="Reading the current workspace's documents …"
+                  ImportState="@ImportState" EmptyIcon="IconName.FileText" EmptyReason="@EmptyReason" EmptyTitle="@EmptyTitle" EmptyMessage="@EmptyMessage"
+                  ShowImportAction="@(EmptyReason is "NoDocuments" or "Insufficient")" ImportTip="Opens Project Sources to import documents"
+                  StateTitle="@StateTitle" StateReason="@StateReason" StateTestId="artifact-traceability-error"
+                  FixText="Open Project Sources" FixHref="project-import"
+                  MenuItems="@MenuItems" OnMenuSelect="MenuSelectAsync"
+                  TabItems="@TabItems" SelectedTab="@_tab" SelectedTabChanged="SetTab" TabsLabel="Requirements Traceability views">
+        <Notices>
+            <BirkNext.Web.Components.OpenSpecFormatNotice Area="Requirements Traceability" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
+            @if (_analysisError is not null && ShowDiagnosticDetails)
             {
-                <div><dt>Module</dt><dd data-testid="at-module">@traceModule</dd></div>
+                <Details Summary="Diagnostic details" Quiet="true" data-testid="at-diagnostics"><pre class="at-diagnostics">@_analysisError</pre></Details>
             }
-            @if (_inputs.PackSummary is { } tracePack)
+        </Notices>
+        <Scope>
+            @if (_inputs is { } inputs)
             {
-                @* Requirements are identified by module + pack + id: FR-001 here is this pack's FR-001, never a sibling pack's. *@
-                <div><dt>Artifact pack</dt><dd data-testid="at-pack">@tracePack.DisplayName (@tracePack.Pack) · requirements are traced within this pack and its shared artifacts</dd></div>
-            }
-            <div><dt>Artifact source</dt><dd>@_inputs.SourceLabel</dd></div>
-        </dl>
-
-        @if (_analysisError is not null)
-        {
-            <div class="notification notification-error" role="alert" data-testid="artifact-traceability-error">
-                <strong>Traceability analysis could not be completed.</strong>
-                <span>@_analysisError.Message</span>
-                @if (ShowDiagnosticDetails)
+                <DescriptionList Dense="true" Entries="@ContextEntries(inputs)" Class="at-workspace-context" data-testid="at-workspace-context" />
+                @if (inputs.Status != BirkNext.Web.Services.Explorers.TraceabilityInputStatus.NoDocuments)
                 {
-                    <details>
-                        <summary>Diagnostic details</summary>
-                        <pre>@_analysisError</pre>
-                    </details>
-                }
-            </div>
-        }
-
-        @if (_inputs.Status == BirkNext.Web.Services.Explorers.TraceabilityInputStatus.NoDocuments)
-        {
-            <section class="at-state" role="status" data-testid="at-no-documents">
-                <h2>No document artifacts are available for traceability</h2>
-                <p>The current workspace has no Constitution, Specification, Plan or Task artifact. Traceability is not assessed, and no coverage figure is shown.</p>
-                <p><a href="project-import">Open Prosjektkilder</a>, <a href="demo-projects">open a Demo Project</a> or import a document in an explorer.</p>
-            </section>
-        }
-        else
-        {
-            <section class="at-input-panel" aria-labelledby="at-inputs-title">
-                <div class="at-input-panel-header">
-                    <h2 class="at-input-panel-title" id="at-inputs-title">Artifacts</h2>
-                    @if (_report is not null)
-                    {
-                        <button class="at-input-panel-toggle" aria-expanded="@(_inputExpanded ? "true" : "false")" @onclick="ToggleInputPanel">
-                            @(_inputExpanded ? "▾ Collapse" : "▸ Expand")
-                        </button>
-                    }
-                </div>
-
-                @if (_inputs.Status == BirkNext.Web.Services.Explorers.TraceabilityInputStatus.SelectionRequired)
-                {
-                    @if (_inputs.PackRequired)
-                    {
-                        <p role="status" class="at-selection-note" data-testid="at-pack-required">
-                            This project is organised in artifact packs. Select the pack to trace in any document Explorer;
-                            requirements are traced within one pack and its shared artifacts, never across sibling packs.
-                        </p>
-                    }
-                    else if (_inputs.ModuleRequired)
-                    {
-                        <p role="status" class="at-selection-note" data-testid="at-module-required">
-                            This project has several modules with their own documents. Choose the module to trace in any document Explorer;
-                            requirements are traced within one module, never across unrelated modules.
-                        </p>
-                    }
-                    @if (!_inputs.PackRequired)
-                    {
-                        <p role="status" class="at-selection-note" data-testid="at-selection-required">
-                            Several artifacts are available for @string.Join(", ", _inputs.SelectionRequired.Select(r => r.Label)).
-                            Choose one in its Explorer; Requirements Traceability never picks one for you.
-                        </p>
-                    }
-                }
-
-                @if (_inputExpanded || _inputs.Status != BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Ready)
-                {
-                    <div class="at-artifact-grid">
-                        @foreach (var role in _inputs.Roles)
-                        {
-                            <div class="artifact-card @(role.IsLoaded ? "is-loaded" : "")" data-testid="at-role-@role.Role.ToString().ToLowerInvariant()">
-                                <div class="artifact-card-header">
-                                    <span class="artifact-icon" aria-hidden="true">@BirkNext.Web.Services.Explorers.ArtifactExplorerRoles.Icon(role.Role)</span>
-                                    <span class="artifact-name">@role.Label</span>
-                                    <span class="artifact-status @(role.IsLoaded ? "is-loaded" : "")">@role.StatusLabel</span>
-                                </div>
-                                <div class="at-artifact-detail">
-                                    @if (role.State.Selected is { } selected)
-                                    {
-                                        <div class="at-artifact-file">@selected.FileName</div>
-                                        <div class="at-artifact-source">Source: @role.SourceLabel</div>
-                                    }
-                                    else if (role.NeedsSelection)
-                                    {
-                                        <div class="at-artifact-file">@role.State.Artifacts.Count candidates</div>
-                                        <a class="at-artifact-action" href="@role.ExplorerRoute">Open @role.Label Explorer</a>
-                                    }
-                                    else
-                                    {
-                                        <div class="at-artifact-file">@(role.State.Error ?? "No artifact in the current workspace")</div>
-                                    }
-                                </div>
+                    <Details Open="@_inputExpanded" OpenChanged="(bool v) => _inputExpanded = v" SummaryTestId="at-inputs-toggle" Class="at-documents"
+                             SummaryTitle="The document chosen for each role in its explorer">
+                        <SummaryContent>
+                            <span data-testid="at-input-status" data-status="@inputs.Status" data-loaded="@inputs.LoadedCount">Documents traced · @inputs.LoadedCount of @inputs.Roles.Count selected</span>
+                        </SummaryContent>
+                        <ChildContent>
+                            <div class="at-artifact-grid">
+                                @foreach (var role in inputs.Roles)
+                                {
+                                    <Card Title="@role.Label" HeadingLevel="3" Icon="IconName.FileText" Compact="true" Class="@(role.IsLoaded ? "at-role-card is-loaded" : "at-role-card")"
+                                          data-testid="@($"at-role-{role.Role.ToString().ToLowerInvariant()}")">
+                                        <Header><Tag Text="@role.StatusLabel" Color="@RoleColor(role)" /></Header>
+                                        <ChildContent>
+                                            @if (role.State.Selected is { } selected)
+                                            {
+                                                <div class="at-artifact-file" title="@selected.FileName">@selected.FileName</div>
+                                                <div class="at-artifact-source">Source: @role.SourceLabel</div>
+                                            }
+                                            else if (role.NeedsSelection)
+                                            {
+                                                <div class="at-artifact-file">@role.State.Artifacts.Count candidates</div>
+                                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@role.ExplorerRoute" Title="Choose the document in its explorer">Open @role.Label Explorer</Button>
+                                            }
+                                            else
+                                            {
+                                                <div class="at-artifact-file">@(role.State.Error ?? "No artifact in the current workspace")</div>
+                                            }
+                                        </ChildContent>
+                                    </Card>
+                                }
                             </div>
-                        }
-                    </div>
-
-                    <div class="at-analyze-bar">
-                        <span class="at-loaded-summary" data-testid="at-input-status" data-status="@_inputs.Status" data-loaded="@_inputs.LoadedCount">
-                            @_inputs.LoadedCount artifact@(_inputs.LoadedCount != 1 ? "s" : "") selected
-                            @if (_inputs.Status == BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Insufficient)
-                            { <span> — at least 2 are needed to assess links</span> }
-                        </span>
-                        <PrimaryButton OnClick="RunAnalysis" Disabled="@(_inputs.Status != BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Ready)">
-                            Analyze Traceability
-                        </PrimaryButton>
-                    </div>
+                        </ChildContent>
+                    </Details>
                 }
-            </section>
-        }
-    }
-
-    <!-- ── Report view ────────────────────────────────────────────────────── -->
-    @if (_report is not null && _inputs?.Status == BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Ready)
-    {
-        <div style="display:flex;justify-content:flex-end;margin-bottom:.5rem">
-            <button style="background:#1d4ed8;color:#fff;border:none;padding:.35rem .85rem;border-radius:5px;cursor:pointer;font-size:.78rem" @onclick="ExportHtml">Export HTML</button>
-        </div>
-
-        <!-- Health summary bar -->
-        <div class="at-health-bar">
-            <MetricCard Value="@LinkedValue(_report.ConstitutionCoverage)" Label="@CoverageLabel("Constitution → Specification · Explicitly referenced", _report.ConstitutionCoverage, _report.HasConstitution && _report.HasSpecification)" Sublabel="@PercentText(_report.ConstitutionCoverage)" Variant="@CoverageVariant(_report.ConstitutionCoverage)" />
-            <MetricCard Value="@LinkedValue(_report.SpecificationCoverage)" Label="@CoverageLabel("Specification → Plan · Explicitly referenced", _report.SpecificationCoverage, _report.HasSpecification && _report.HasPlan)" Sublabel="@PercentText(_report.SpecificationCoverage)" Variant="@CoverageVariant(_report.SpecificationCoverage)" />
-            <MetricCard Value="Not assessed" Label="Plan → Tasks" Sublabel="No stable Plan→Task identity available" />
-            <MetricCard Value="@LinkedValue(_report.TaskCoverage)" Label="@CoverageLabel("Tasks → Requirement/SC · Explicitly referenced", _report.TaskCoverage, _report.HasTasks && _report.HasSpecification)" Sublabel="@PercentText(_report.TaskCoverage)" Variant="@CoverageVariant(_report.TaskCoverage)" />
-            @* Neutral aggregate across different transitions: informational observations, never a defect count. *@
-            <MetricCard Value="@_report.NoExplicitReferenceCount.ToString()" Label="No explicit document reference" Sublabel="Informational reference observations across assessed transitions." />
-            <MetricCard Value="@_report.PolicyRequiredGapCount.ToString()" Label="Policy-required trace issues" Sublabel="@PolicySublabel" Variant="@(_report.PolicyRequiredGapCount > 0 ? "warning" : "")" />
-        </div>
-        @if (_report.NoExplicitReferenceBreakdown.Count > 0)
-        {
-            <p class="at-neutral-note" data-testid="at-observation-breakdown">No explicit document reference, by population (different denominators, never one rate): @string.Join(" · ", _report.NoExplicitReferenceBreakdown.Select(b => $"{b.Count} {b.Label}")).</p>
-        }
-        <p class="at-neutral-note" data-testid="at-semantics">@TraceabilityLabels.Semantics @_report.Policy.Description</p>
-        <BirkNext.Web.Components.GuidedStepList Steps="@BirkNext.Web.Services.TraceabilityWorkflow.Derive(_report, _inputs)" OnAction="SetTab" TestId="at-steps" Label="Requirements Traceability steps" />
-
-        <!-- Tab bar -->
-        <div class="at-tab-bar" role="tablist">
-            <button class='at-tab-btn @(_tab == "overview"     ? "is-active" : "")' role="tab" aria-selected="@(_tab == "overview")"     @onclick='() => SetTab("overview")'>Overview</button>
-            <button class='at-tab-btn @(_tab == "const-spec"   ? "is-active" : "")' role="tab" aria-selected="@(_tab == "const-spec")"   @onclick='() => SetTab("const-spec")'>
-                Constitution → Spec @ConstitutionSpecBadge
-            </button>
-            <button class='at-tab-btn @(_tab == "spec-plan"    ? "is-active" : "")' role="tab" aria-selected="@(_tab == "spec-plan")"    @onclick='() => SetTab("spec-plan")'>
-                Spec → Plan @SpecPlanBadge
-            </button>
-            <button class='at-tab-btn @(_tab == "plan-task"    ? "is-active" : "")' role="tab" aria-selected="@(_tab == "plan-task")"    @onclick='() => SetTab("plan-task")'>
-                Plan → Tasks @PlanTaskBadge
-            </button>
-            <button class='at-tab-btn @(_tab == "gaps"         ? "is-active" : "")' role="tab" aria-selected="@(_tab == "gaps")"         @onclick='() => SetTab("gaps")'
-                    data-testid="at-tab-observations" title="@ObservationsTitle">
-                Reference observations @GapsBadge
-            </button>
-            <button class='at-tab-btn @(_tab == "matrix"       ? "is-active" : "")' role="tab" aria-selected="@(_tab == "matrix")"       @onclick='() => SetTab("matrix")'>
-                Matrix @MatrixBadge
-            </button>
-        </div>
-
-        <!-- Search bar (tabs that support search) -->
-        @if (_tab is "const-spec" or "spec-plan" or "plan-task" or "gaps" or "matrix")
-        {
-            <div class="at-search-bar">
-                <input
-                    type="search"
-                    class="at-search"
-                    placeholder="@SearchPlaceholder"
-                    value="@_search"
-                    @oninput="e => _search = e.Value?.ToString() ?? string.Empty"
-                    aria-label="Search" />
-                @if (!string.IsNullOrWhiteSpace(_search))
+            }
+        </Scope>
+        <EmptyContent>
+            @if (_inputs is { Status: BirkNext.Web.Services.Explorers.TraceabilityInputStatus.SelectionRequired } waiting)
+            {
+                @if (waiting.PackRequired)
                 {
-                    <button type="button" class="at-search-clear" @onclick='() => _search = string.Empty' title="Clear" aria-label="Clear search">×</button>
+                    <span role="status" class="at-selection-note" data-testid="at-pack-required">Requirements are traced within one pack and its shared artifacts, never across sibling packs.</span>
                 }
-            </div>
-        }
-
-        <!-- Evidence filter (assessed chain tabs + matrix). Plan → Tasks is Not assessed: no linked/no-reference filters there. -->
-        @if (_tab is "const-spec" or "spec-plan" or "matrix" || (_tab == "plan-task" && _report.PlanToTask.Count > 0))
-        {
-            <div class="at-filter-strip" role="group" aria-label="Filter by evidence" data-testid="at-evidence-filters">
-                <button class='at-filter-chip @(_statusFilter is null ? "is-active" : "")' @onclick='() => _statusFilter = null'>All</button>
-                <button class='at-filter-chip @(_statusFilter == TraceabilityStatus.Covered ? "is-active" : "")' @onclick='() => _statusFilter = TraceabilityStatus.Covered'>Explicitly linked</button>
-                <button class='at-filter-chip @(_statusFilter == TraceabilityStatus.Missing ? "is-active" : "")' @onclick='() => _statusFilter = TraceabilityStatus.Missing'>No explicit reference</button>
-            </div>
-        }
-        @if (_tab == "gaps")
-        {
-            <p class="at-neutral-note" data-testid="at-gaps-semantics">@ObservationsTitle Absence of an explicit reference is informational unless project policy requires that relationship; only broken, ambiguous and policy-required references are traceability issues.</p>
-            <div class="at-filter-strip" role="group" aria-label="Filter observations by category" data-testid="at-observation-filters">
-                <button class='at-filter-chip @(_categoryFilter is null && !_policyOnly ? "is-active" : "")' @onclick='() => { _categoryFilter = null; _policyOnly = false; }'>All</button>
-                <button class='at-filter-chip @(_categoryFilter == TraceabilityObservationCategory.NoExplicitReference ? "is-active" : "")' @onclick='() => { _categoryFilter = TraceabilityObservationCategory.NoExplicitReference; _policyOnly = false; }'>No explicit reference</button>
-                <button class='at-filter-chip @(_categoryFilter == TraceabilityObservationCategory.BrokenReference ? "is-active" : "")' @onclick='() => { _categoryFilter = TraceabilityObservationCategory.BrokenReference; _policyOnly = false; }'>Broken reference</button>
-                <button class='at-filter-chip @(_categoryFilter == TraceabilityObservationCategory.AmbiguousReference ? "is-active" : "")' @onclick='() => { _categoryFilter = TraceabilityObservationCategory.AmbiguousReference; _policyOnly = false; }'>Ambiguous reference</button>
-                <button class='at-filter-chip @(_policyOnly ? "is-active" : "")' @onclick='() => { _policyOnly = !_policyOnly; _categoryFilter = null; }'>Policy-required only</button>
-            </div>
-            <div class="at-filter-strip" role="group" aria-label="Filter observations by artifact">
-                <button class='at-filter-chip @(_gapArtifactFilter is null ? "is-active" : "")' @onclick='() => _gapArtifactFilter = null'>All Artifacts</button>
-                <button class='at-filter-chip @(_gapArtifactFilter == ArtifactType.Constitution ? "is-active" : "")' @onclick='() => _gapArtifactFilter = ArtifactType.Constitution'>Constitution</button>
-                <button class='at-filter-chip @(_gapArtifactFilter == ArtifactType.Specification ? "is-active" : "")' @onclick='() => _gapArtifactFilter = ArtifactType.Specification'>Specification</button>
-                <button class='at-filter-chip @(_gapArtifactFilter == ArtifactType.Plan ? "is-active" : "")' @onclick='() => _gapArtifactFilter = ArtifactType.Plan'>Plan</button>
-                <button class='at-filter-chip @(_gapArtifactFilter == ArtifactType.Task ? "is-active" : "")' @onclick='() => _gapArtifactFilter = ArtifactType.Task'>Tasks</button>
-            </div>
-        }
-
-        <!-- Tab content -->
-        <div class="at-tab-body">
+                else if (waiting.ModuleRequired)
+                {
+                    <span role="status" class="at-selection-note" data-testid="at-module-required">Requirements are traced within one module, never across unrelated modules.</span>
+                }
+                @if (!waiting.PackRequired)
+                {
+                    <span role="status" class="at-selection-note" data-testid="at-selection-required">Several artifacts are available for @string.Join(", ", waiting.SelectionRequired.Select(r => r.Label)). Requirements Traceability never picks one for you.</span>
+                }
+            }
+        </EmptyContent>
+        <EmptyActions>
+            @if (_inputs is { Status: BirkNext.Web.Services.Explorers.TraceabilityInputStatus.SelectionRequired } choose)
+            {
+                @foreach (var role in ChooseRoles(choose))
+                {
+                    <Button Variant="ButtonVariant.Primary" Href="@role.ExplorerRoute" Title="Choose the document in its explorer"
+                            data-testid="@($"at-open-{role.Role.ToString().ToLowerInvariant()}")">Open @role.Label Explorer</Button>
+                }
+            }
+            else if (EmptyReason == "NoDocuments")
+            {
+                <Button Variant="ButtonVariant.Secondary" Href="demo-projects" Title="Open a demo project with sample documents" data-testid="at-open-demo">Open a demo project</Button>
+            }
+        </EmptyActions>
+        <SourceLine>
+            @if (_inputs is { } line)
+            {
+                <span data-testid="at-source-summary">@line.LoadedCount documents traced@(line.ModuleLabel is { } m ? $" · module {m}" : "")@(line.PackSummary is { } p ? $" · pack {p.DisplayName}" : "")</span>
+            }
+        </SourceLine>
+        <Toolbar>
+            @if (_report is not null)
+            {
+                <div class="at-toolbar">
+                    @if (_tab is "const-spec" or "spec-plan" or "plan-task" or "gaps" or "matrix")
+                    {
+                        <SearchInput Label="Search" Placeholder="@SearchPlaceholder" Value="@_search" ValueChanged="(string v) => _search = v" Class="at-search" data-testid="at-search" />
+                    }
+                    @* Evidence filter (assessed chain tabs + matrix). Plan → Tasks is Not assessed: no linked/no-reference filters there. *@
+                    @if (_tab is "const-spec" or "spec-plan" or "matrix" || (_tab == "plan-task" && _report.PlanToTask.Count > 0))
+                    {
+                        <div class="at-filter-strip" role="group" aria-label="Filter by evidence" data-testid="at-evidence-filters">
+                            <Chip Text="All" Selected="@(_statusFilter is null)" OnClick="() => _statusFilter = null" />
+                            <Chip Text="Explicitly linked" Selected="@(_statusFilter == TraceabilityStatus.Covered)" OnClick="() => _statusFilter = TraceabilityStatus.Covered" />
+                            <Chip Text="No explicit reference" Selected="@(_statusFilter == TraceabilityStatus.Missing)" OnClick="() => _statusFilter = TraceabilityStatus.Missing" />
+                        </div>
+                    }
+                    @if (_tab == "gaps")
+                    {
+                        <div class="at-filter-strip" role="group" aria-label="Filter observations by category" data-testid="at-observation-filters">
+                            <Chip Text="All" Selected="@(_categoryFilter is null && !_policyOnly)" OnClick="() => { _categoryFilter = null; _policyOnly = false; }" />
+                            <Chip Text="No explicit reference" Selected="@(_categoryFilter == TraceabilityObservationCategory.NoExplicitReference)" OnClick="() => { _categoryFilter = TraceabilityObservationCategory.NoExplicitReference; _policyOnly = false; }" />
+                            <Chip Text="Broken reference" Selected="@(_categoryFilter == TraceabilityObservationCategory.BrokenReference)" OnClick="() => { _categoryFilter = TraceabilityObservationCategory.BrokenReference; _policyOnly = false; }" />
+                            <Chip Text="Ambiguous reference" Selected="@(_categoryFilter == TraceabilityObservationCategory.AmbiguousReference)" OnClick="() => { _categoryFilter = TraceabilityObservationCategory.AmbiguousReference; _policyOnly = false; }" />
+                            <Chip Text="Policy-required only" Selected="@_policyOnly" OnClick="() => { _policyOnly = !_policyOnly; _categoryFilter = null; }" />
+                        </div>
+                        <div class="at-filter-strip" role="group" aria-label="Filter observations by artifact" data-testid="at-artifact-filters">
+                            <Chip Text="All Artifacts" Selected="@(_gapArtifactFilter is null)" OnClick="() => _gapArtifactFilter = null" />
+                            <Chip Text="Constitution" Selected="@(_gapArtifactFilter == ArtifactType.Constitution)" OnClick="() => _gapArtifactFilter = ArtifactType.Constitution" />
+                            <Chip Text="Specification" Selected="@(_gapArtifactFilter == ArtifactType.Specification)" OnClick="() => _gapArtifactFilter = ArtifactType.Specification" />
+                            <Chip Text="Plan" Selected="@(_gapArtifactFilter == ArtifactType.Plan)" OnClick="() => _gapArtifactFilter = ArtifactType.Plan" />
+                            <Chip Text="Tasks" Selected="@(_gapArtifactFilter == ArtifactType.Task)" OnClick="() => _gapArtifactFilter = ArtifactType.Task" />
+                        </div>
+                    }
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtml" Class="at-export"
+                            Title="Download this report as an HTML file" data-testid="at-export">Export HTML</Button>
+                </div>
+            }
+        </Toolbar>
+        <ChildContent>
+            @if (_report is null)
+            {
+                <Spinner Label="Analysing the documents …" data-testid="at-analysing" />
+            }
+            else
+            {
+            <div class="at-tab-body">
 
             @if (_tab == "overview")
             {
-                <!-- ── Overview ──────────────────────────────────────────── -->
-                <div>
-                    <!-- Quick stats -->
-                    <div class="at-quick-stats">
-                        @if (_report.Health.TotalRules > 0)
-                        {
-                            <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalRules</span> Constitution rules assessed</span>
-                        }
-                        @if (_report.Health.TotalRequirements > 0)
-                        {
-                            <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalRequirements</span> requirements</span>
-                        }
-                        @if (_report.Health.TotalPlanItems > 0)
-                        {
-                            <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalPlanItems</span> plan items</span>
-                        }
-                        @if (_report.Health.TotalTasks > 0)
-                        {
-                            <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalTasks</span> tasks</span>
-                        }
-                        @if (_report.NoExplicitReferenceCount > 0)
-                        {
-                            <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.NoExplicitReferenceCount</span> with no explicit document reference (informational)</span>
-                        }
-                    </div>
+                @* ── Overview: the counts first (no combined traceability score), then the transitions and the coverage per transition ── *@
+                <div class="at-health-bar">
+                    <MetricCard Value="@LinkedValue(_report.ConstitutionCoverage)" Label="@CoverageLabel("Constitution → Specification · Explicitly referenced", _report.ConstitutionCoverage, _report.HasConstitution && _report.HasSpecification)" Sublabel="@PercentText(_report.ConstitutionCoverage)" Variant="@CoverageVariant(_report.ConstitutionCoverage)" />
+                    <MetricCard Value="@LinkedValue(_report.SpecificationCoverage)" Label="@CoverageLabel("Specification → Plan · Explicitly referenced", _report.SpecificationCoverage, _report.HasSpecification && _report.HasPlan)" Sublabel="@PercentText(_report.SpecificationCoverage)" Variant="@CoverageVariant(_report.SpecificationCoverage)" />
+                    <MetricCard Value="Not assessed" Label="Plan → Tasks" Sublabel="No stable Plan→Task identity available" />
+                    <MetricCard Value="@LinkedValue(_report.TaskCoverage)" Label="@CoverageLabel("Tasks → Requirement/SC · Explicitly referenced", _report.TaskCoverage, _report.HasTasks && _report.HasSpecification)" Sublabel="@PercentText(_report.TaskCoverage)" Variant="@CoverageVariant(_report.TaskCoverage)" />
+                    @* Neutral aggregate across different transitions: informational observations, never a defect count. *@
+                    <MetricCard Value="@_report.NoExplicitReferenceCount.ToString()" Label="No explicit document reference" Sublabel="Informational reference observations across assessed transitions." />
+                    <MetricCard Value="@_report.PolicyRequiredGapCount.ToString()" Label="Policy-required trace issues" Sublabel="@PolicySublabel" Variant="@(_report.PolicyRequiredGapCount > 0 ? "warning" : "")" />
+                </div>
+                @if (_report.NoExplicitReferenceBreakdown.Count > 0)
+                {
+                    <div class="at-neutral-note" data-testid="at-observation-breakdown">No explicit document reference, by population (different denominators, never one rate): @string.Join(" · ", _report.NoExplicitReferenceBreakdown.Select(b => $"{b.Count} {b.Label}")).</div>
+                }
+                <div class="at-neutral-note" data-testid="at-semantics">@TraceabilityLabels.Semantics @_report.Policy.Description</div>
+                <BirkNext.Web.Components.GuidedStepList Steps="@BirkNext.Web.Services.TraceabilityWorkflow.Derive(_report, _inputs!)" OnAction="SetTab" TestId="at-steps" Label="Requirements Traceability steps" />
 
-                    <!-- Transition assessment state: no combined traceability score -->
-                    <section class="at-assessment" aria-labelledby="at-assessment-title" data-testid="at-assessment">
-                        <h3 class="at-coverage-section-title" id="at-assessment-title">Assessment coverage: @_report.AssessedTransitionCount of @_report.Transitions.Count transitions assessed</h3>
-                        <ul class="at-assessment-list">
-                            @foreach (var t in _report.Transitions)
-                            {
-                                <li data-testid="at-transition" data-key="@t.Key" data-assessed="@(t.Assessed ? "true" : "false")">
-                                    <span class="at-transition-name">@t.Name</span>
-                                    @* "Assessment completed" means every item was examined for explicit references — informational, never a green success or approved coverage. *@
-                                    <SemanticStatusBadge Status="@(t.Assessed ? SemanticStatus.InventoryComplete : SemanticStatus.NotAssessed)" QualifiedLabel="@(t.Assessed ? "Assessment completed" : "Not assessed")" />
-                                    <span class="at-transition-detail">@t.Detail</span>
-                                </li>
-                            }
-                        </ul>
-                    </section>
+                <div class="at-quick-stats">
+                    @if (_report.Health.TotalRules > 0)
+                    {
+                        <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalRules</span> Constitution rules assessed</span>
+                    }
+                    @if (_report.Health.TotalRequirements > 0)
+                    {
+                        <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalRequirements</span> requirements</span>
+                    }
+                    @if (_report.Health.TotalPlanItems > 0)
+                    {
+                        <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalPlanItems</span> plan items</span>
+                    }
+                    @if (_report.Health.TotalTasks > 0)
+                    {
+                        <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.Health.TotalTasks</span> tasks</span>
+                    }
+                    @if (_report.NoExplicitReferenceCount > 0)
+                    {
+                        <span class="at-quick-stat"><span class="at-quick-stat-value">@_report.NoExplicitReferenceCount</span> with no explicit document reference (informational)</span>
+                    }
+                </div>
 
-                    <!-- Coverage sections -->
-                    @if (_report.HasConstitution && _report.HasSpecification)
-                    {
-                        @RenderCoverageSection("Constitution → Specification (authored rules)", _report.ConstitutionCoverage, ArtifactType.Constitution)
-                        @if (_report.ReferenceOnlyConstitutionEntries > 0)
+                <section class="at-assessment" aria-labelledby="at-assessment-title" data-testid="at-assessment">
+                    <h3 class="at-coverage-section-title" id="at-assessment-title">Assessment coverage: @_report.AssessedTransitionCount of @_report.Transitions.Count transitions assessed</h3>
+                    <ul class="at-assessment-list">
+                        @foreach (var t in _report.Transitions)
                         {
-                            <p class="at-neutral-note">@_report.ReferenceOnlyConstitutionEntries reference-only catalog entries are excluded from authored-rule coverage.</p>
+                            <li data-testid="at-transition" data-key="@t.Key" data-assessed="@(t.Assessed ? "true" : "false")">
+                                <span class="at-transition-name">@t.Name</span>
+                                @* "Assessment completed" means every item was examined for explicit references — informational, never a green success or approved coverage. *@
+                                <SemanticStatusBadge Status="@(t.Assessed ? SemanticStatus.InventoryComplete : SemanticStatus.NotAssessed)" QualifiedLabel="@(t.Assessed ? "Assessment completed" : "Not assessed")" />
+                                <span class="at-transition-detail">@t.Detail</span>
+                            </li>
                         }
-                    }
-                    @if (_report.HasSpecification && _report.HasPlan)
-                    {
-                        @RenderCoverageSection("Specification → Plan", _report.SpecificationCoverage, ArtifactType.Specification)
-                    }
-                    @if (_report.HasPlan && _report.HasTasks)
-                    {
-                        @if (_report.PlanCoverage.HasApplicablePopulation)
-                        {
-                            @RenderCoverageSection("Plan → Tasks", _report.PlanCoverage, ArtifactType.Plan)
-                        }
-                        else
-                        {
-                            <div class="at-coverage-section" data-testid="at-plan-task-overview">
-                                <div class="at-coverage-section-title">Plan → Tasks</div>
-                                <span class="at-status-badge at-status-notassessed">Not assessed</span>
-                                <div class="at-coverage-bar at-coverage-bar-notassessed" aria-hidden="true"></div>
-                                <p class="at-neutral-note">@TraceabilityLabels.PlanToTaskNotAssessed</p>
-                            </div>
-                        }
-                    }
-                    @if (_report.HasTasks && _report.HasSpecification)
-                    {
-                        @RenderCoverageSection("Tasks → Requirement / Success Criterion references", _report.TaskCoverage, ArtifactType.Task)
-                    }
+                    </ul>
+                </section>
 
-                    <!-- Health indicators -->
-                    @if (_report.Health.Indicators.Count > 0)
+                @if (_report.HasConstitution && _report.HasSpecification)
+                {
+                    @RenderCoverageSection("Constitution → Specification (authored rules)", _report.ConstitutionCoverage, ArtifactType.Constitution)
+                    @if (_report.ReferenceOnlyConstitutionEntries > 0)
                     {
-                        <div class="at-health-indicators">
-                            @foreach (var ind in _report.Health.Indicators)
-                            {
-                                <div class="at-indicator at-indicator-@ind.Level.ToString().ToLowerInvariant()">
-                                    <span class="at-indicator-icon" aria-hidden="true">@ind.Icon</span>
-                                    <span>@ind.Message</span>
-                                </div>
-                            }
+                        <div class="at-neutral-note">@_report.ReferenceOnlyConstitutionEntries reference-only catalog entries are excluded from authored-rule coverage.</div>
+                    }
+                }
+                @if (_report.HasSpecification && _report.HasPlan)
+                {
+                    @RenderCoverageSection("Specification → Plan", _report.SpecificationCoverage, ArtifactType.Specification)
+                }
+                @if (_report.HasPlan && _report.HasTasks)
+                {
+                    @if (_report.PlanCoverage.HasApplicablePopulation)
+                    {
+                        @RenderCoverageSection("Plan → Tasks", _report.PlanCoverage, ArtifactType.Plan)
+                    }
+                    else
+                    {
+                        <div class="at-coverage-section" data-testid="at-plan-task-overview">
+                            <div class="at-coverage-section-title">Plan → Tasks <Tag Text="Not assessed" Color="UiColor.Neutral" /></div>
+                            <div class="at-neutral-note">@TraceabilityLabels.PlanToTaskNotAssessed</div>
                         </div>
                     }
+                }
+                @if (_report.HasTasks && _report.HasSpecification)
+                {
+                    @RenderCoverageSection("Tasks → Requirement / Success Criterion references", _report.TaskCoverage, ArtifactType.Task)
+                }
 
-                    <!-- Nav cards -->
-                    <div class="at-nav-cards">
-                        @if (_report.ConstitutionToSpec.Count > 0)
+                @if (_report.Health.Indicators.Count > 0)
+                {
+                    <div class="at-health-indicators">
+                        @foreach (var ind in _report.Health.Indicators)
                         {
-                            <button class="at-nav-card" @onclick='() => SetTab("const-spec")'>
-                                <div class="at-nav-card-count">@_report.ConstitutionToSpec.Count</div>
-                                <div class="at-nav-card-label">Constitution → Spec Rules</div>
-                                <div class="at-nav-card-arrow">→</div>
-                            </button>
-                        }
-                        @if (_report.SpecToPlan.Count > 0)
-                        {
-                            <button class="at-nav-card" @onclick='() => SetTab("spec-plan")'>
-                                <div class="at-nav-card-count">@_report.SpecToPlan.Count</div>
-                                <div class="at-nav-card-label">Spec → Plan Requirements</div>
-                                <div class="at-nav-card-arrow">→</div>
-                            </button>
-                        }
-                        @if (_report.PlanToTask.Count > 0)
-                        {
-                            <button class="at-nav-card" @onclick='() => SetTab("plan-task")'>
-                                <div class="at-nav-card-count">@_report.PlanToTask.Count</div>
-                                <div class="at-nav-card-label">Plan → Task Items</div>
-                                <div class="at-nav-card-arrow">→</div>
-                            </button>
-                        }
-                        @if (_report.Gaps.Count > 0)
-                        {
-                            <button class="at-nav-card" @onclick='() => SetTab("gaps")'>
-                                <div class="at-nav-card-count">@_report.Gaps.Count</div>
-                                <div class="at-nav-card-label">Reference observations</div>
-                                <div class="at-nav-card-arrow">→</div>
-                            </button>
-                        }
-                        @if (_report.Matrix.Count > 0)
-                        {
-                            <button class="at-nav-card" @onclick='() => SetTab("matrix")'>
-                                <div class="at-nav-card-count">@_report.Matrix.Count</div>
-                                <div class="at-nav-card-label">Matrix Rows</div>
-                                <div class="at-nav-card-arrow">→</div>
-                            </button>
+                            <div class="at-indicator at-indicator-@ind.Level.ToString().ToLowerInvariant()">
+                                <Icon Name="@IndicatorIcon(ind.Level)" Class="at-indicator-icon" />
+                                <span>@ind.Message</span>
+                            </div>
                         }
                     </div>
+                }
+
+                <div class="at-nav-cards">
+                    @if (_report.ConstitutionToSpec.Count > 0)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("const-spec")' Class="at-nav-link"><strong>@_report.ConstitutionToSpec.Count</strong> Constitution → Spec rules</Button>
+                    }
+                    @if (_report.SpecToPlan.Count > 0)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("spec-plan")' Class="at-nav-link"><strong>@_report.SpecToPlan.Count</strong> Spec → Plan requirements</Button>
+                    }
+                    @if (_report.PlanToTask.Count > 0)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("plan-task")' Class="at-nav-link"><strong>@_report.PlanToTask.Count</strong> Plan → Task items</Button>
+                    }
+                    @if (_report.Gaps.Count > 0)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("gaps")' Class="at-nav-link"><strong>@_report.Gaps.Count</strong> Reference observations</Button>
+                    }
+                    @if (_report.Matrix.Count > 0)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("matrix")' Class="at-nav-link"><strong>@_report.Matrix.Count</strong> Matrix rows</Button>
+                    }
                 </div>
                 @* Specification requirement → the project's saved test cases (Test Plan Suggestions), by the case's own specification evidence. *@
                 <BirkNext.Web.Components.PreparedCaseTracePanel View="@_caseTrace" Message="@_caseTraceMessage" ShowCases="@(_caseTrace is { Requirements.Count: 0 })" />
@@ -390,131 +297,79 @@
 
             @if (_tab == "const-spec")
             {
-                <!-- ── Constitution → Spec ────────────────────────────────── -->
                 @if (!_report.HasConstitution || !_report.HasSpecification)
                 {
                     <EmptyState Icon="IconName.Inbox"
                                 Title="@(!_report.HasConstitution ? "No Constitution loaded." : "No Specification loaded.")"
-                                Message="Constitution → Spec analysis unavailable. Load the missing document above." />
+                                Message="Constitution → Spec analysis unavailable. Choose the missing document in its explorer." />
                 }
                 else if (!VisibleConstToSpec.Any())
                 {
-                    <EmptyState Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No rules match the current filter." : "No constitution rules found.")" />
+                    <EmptyState Icon="IconName.MagnifyingGlass" Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No rules match the current filter." : "No constitution rules found.")" />
                 }
                 else
                 {
-                    <p class="at-neutral-note" data-testid="at-implicit-applicability">@TraceabilityLabels.ImplicitApplicability</p>
-                    <div class="at-chain-table-wrap">
-                        <table class="at-chain-table" aria-label="Constitution to Specification references">
-                            <thead>
+                    <div class="at-neutral-note" data-testid="at-implicit-applicability">@TraceabilityLabels.ImplicitApplicability</div>
+                    <Table Caption="Constitution to Specification references" Class="at-chain-table">
+                        <thead>
+                            <tr><th>Rule ID</th><th>Rule Title</th><th>Type</th><th>Referenced Requirements</th><th>Evidence</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in VisibleConstToSpec)
+                            {
                                 <tr>
-                                    <th>Rule ID</th>
-                                    <th>Rule Title</th>
-                                    <th>Type</th>
-                                    <th>Referenced Requirements</th>
-                                    <th>Evidence</th>
+                                    <td><span class="at-rule-id">@entry.ItemId</span></td>
+                                    <td>@CleanTitle(entry.ItemId, entry.ItemTitle)</td>
+                                    <td>@if (!string.IsNullOrEmpty(entry.ItemSubType)) { <Tag Text="@entry.ItemSubType" Variant="TagVariant.Outline" /> }</td>
+                                    <td>@Links(entry.Links.Select(l => l.TargetId), 5)</td>
+                                    <td>@StatusBadge(entry.Status, ArtifactType.Constitution)</td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var entry in VisibleConstToSpec)
-                                {
-                                    <tr>
-                                        <td><span class="at-rule-id">@entry.ItemId</span></td>
-                                        <td>@CleanTitle(entry.ItemId, entry.ItemTitle)</td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(entry.ItemSubType))
-                                            { <span class="at-rule-type-badge">@entry.ItemSubType</span> }
-                                        </td>
-                                        <td>
-                                            @if (entry.Links.Count > 0)
-                                            {
-                                                <div class="at-link-chips">
-                                                    @foreach (var link in entry.Links.Take(5))
-                                                    { <span class="at-link-chip">@link.TargetId</span> }
-                                                    @if (entry.Links.Count > 5)
-                                                    { <span class="at-link-chip">+@(entry.Links.Count - 5) more</span> }
-                                                </div>
-                                            }
-                                            else
-                                            { <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell">—</span> }
-                                        </td>
-                                        <td>@StatusBadge(entry.Status, ArtifactType.Constitution)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                            }
+                        </tbody>
+                    </Table>
                 }
             }
 
             @if (_tab == "spec-plan")
             {
-                <!-- ── Spec → Plan ────────────────────────────────────────── -->
                 @if (!_report.HasSpecification || !_report.HasPlan)
                 {
                     <EmptyState Icon="IconName.Inbox"
                                 Title="@(!_report.HasSpecification ? "No Specification loaded." : "No Plan loaded.")"
-                                Message="Spec → Plan analysis unavailable. Load the missing document above." />
+                                Message="Spec → Plan analysis unavailable. Choose the missing document in its explorer." />
                 }
                 else if (!VisibleSpecToPlan.Any())
                 {
-                    <EmptyState Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No requirements match the current filter." : "No requirements with FR-### identifiers found in the specification.")" />
+                    <EmptyState Icon="IconName.MagnifyingGlass" Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No requirements match the current filter." : "No requirements with FR-### identifiers found in the specification.")" />
                 }
                 else
                 {
-                    <div class="at-chain-table-wrap">
-                        <p class="at-neutral-note" data-testid="at-plan-location-note">Plan locations are authored Plan sections, phases or decisions that cite the requirement explicitly — not implementation evidence and not policy satisfaction.</p>
-                        <table class="at-chain-table" aria-label="Specification to Plan references">
-                            <thead>
+                    <div class="at-neutral-note" data-testid="at-plan-location-note">Plan locations are authored Plan sections, phases or decisions that cite the requirement explicitly — not implementation evidence and not policy satisfaction.</div>
+                    <Table Caption="Specification to Plan references" Class="at-chain-table">
+                        <thead>
+                            <tr><th>Requirement</th><th>Title</th><th>Type</th><th>Plan locations</th><th>Evidence</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in VisibleSpecToPlan)
+                            {
                                 <tr>
-                                    <th>Requirement</th>
-                                    <th>Title</th>
-                                    <th>Type</th>
-                                    <th>Plan locations</th>
-                                    <th>Evidence</th>
+                                    <td><span class="at-rule-id">@entry.ItemId</span></td>
+                                    <td>@CleanTitle(entry.ItemId, entry.ItemTitle)</td>
+                                    <td>@if (!string.IsNullOrEmpty(entry.ItemSubType)) { <Tag Text="@entry.ItemSubType" Variant="TagVariant.Outline" /> }</td>
+                                    <td>@Links(entry.Links.Select(l => $"{PlanTraceabilityNodes.KindOf(l.TargetId)}: {l.TargetTitle}"), 4, "Explicit reference in an authored Plan location")</td>
+                                    <td>@StatusBadge(entry.Status, ArtifactType.Specification)</td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var entry in VisibleSpecToPlan)
-                                {
-                                    <tr>
-                                        <td><span class="at-rule-id">@entry.ItemId</span></td>
-                                        <td>@CleanTitle(entry.ItemId, entry.ItemTitle)</td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(entry.ItemSubType))
-                                            { <span class="at-rule-type-badge">@entry.ItemSubType</span> }
-                                        </td>
-                                        <td>
-                                            @if (entry.Links.Count > 0)
-                                            {
-                                                <div class="at-link-chips">
-                                                    @foreach (var link in entry.Links.Take(4))
-                                                    { <span class="at-link-chip" title="Explicit reference in an authored Plan location">@PlanTraceabilityNodes.KindOf(link.TargetId): @link.TargetTitle</span> }
-                                                    @if (entry.Links.Count > 4) { <span class="at-link-chip">+@(entry.Links.Count - 4) more</span> }
-                                                </div>
-                                            }
-                                            else
-                                            { <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell">—</span> }
-                                        </td>
-                                        <td>@StatusBadge(entry.Status, ArtifactType.Specification)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                            }
+                        </tbody>
+                    </Table>
                 }
             }
 
             @if (_tab == "plan-task")
             {
-                <!-- ── Plan → Tasks ───────────────────────────────────────── -->
                 @if (!_report.HasPlan)
                 {
-                    <EmptyState Icon="IconName.Inbox" Title="No Plan loaded." Message="Plan → Tasks analysis unavailable. Load a plan document above." />
-                }
-                else if (!_report.HasTasks && _report.PlanToTask.Count == 0)
-                {
-                    <div data-testid="at-plan-task-not-assessed"><EmptyState Icon="IconName.InformationSquare" Title="Not assessed" Message="@TraceabilityLabels.PlanToTaskNotAssessed" /></div>
+                    <EmptyState Icon="IconName.Inbox" Title="No Plan loaded." Message="Plan → Tasks analysis unavailable. Choose a plan document in its explorer." />
                 }
                 else if (_report.PlanToTask.Count == 0)
                 {
@@ -524,52 +379,33 @@
                 {
                     @if (!VisiblePlanToTask.Any() && !string.IsNullOrWhiteSpace(_search))
                     {
-                        <div class="at-empty-tab"><span>No plan items match "<strong>@_search</strong>".</span></div>
+                        <EmptyState Icon="IconName.MagnifyingGlass" Title="@($"No plan items match «{_search}».")" />
                     }
                     else
                     {
-                        <div class="at-chain-table-wrap">
-                            <table class="at-chain-table" aria-label="Plan to Tasks coverage">
-                                <thead>
+                        <Table Caption="Plan to Tasks coverage" Class="at-chain-table">
+                            <thead>
+                                <tr><th>Plan phase</th><th>Phase group</th><th>Tasks in matching Task phase</th><th>Coverage</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in VisiblePlanToTask)
+                                {
                                     <tr>
-                                        <th>Plan phase</th>
-                                        <th>Phase group</th>
-                                        <th>Tasks in matching Task phase</th>
-                                        <th>Coverage</th>
+                                        <td><span class="at-rule-id">@entry.ItemId</span></td>
+                                        <td>@entry.ItemTitle</td>
+                                        <td>@Links(entry.Links.Select(l => l.TargetId), 4)</td>
+                                        <td>@StatusBadge(entry.Status, ArtifactType.Plan)</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var entry in VisiblePlanToTask)
-                                    {
-                                        <tr>
-                                            <td><span class="at-rule-id">@entry.ItemId</span></td>
-                                            <td>@entry.ItemTitle</td>
-                                            <td>
-                                                @if (entry.Links.Count > 0)
-                                                {
-                                                    <div class="at-link-chips">
-                                                        @foreach (var link in entry.Links.Take(4))
-                                                        { <span class="at-link-chip">@link.TargetId</span> }
-                                                        @if (entry.Links.Count > 4)
-                                                        { <span class="at-link-chip">+@(entry.Links.Count - 4) more</span> }
-                                                    </div>
-                                                }
-                                                else
-                                                { <span class="at-matrix-blank">—</span> }
-                                            </td>
-                                            <td>@StatusBadge(entry.Status, ArtifactType.Plan)</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
+                                }
+                            </tbody>
+                        </Table>
 
-                        <!-- Tasks without an explicit Requirement/SC reference -->
+                        @* Tasks without an explicit Requirement/SC reference *@
                         @if (_report.Gaps.Any(g => g.GapIn == ArtifactType.Task && g.Status == TraceabilityStatus.Orphaned))
                         {
-                            <div class="at-gaps-section" style="margin-top:1.5rem;">
+                            <div class="at-gaps-section at-gaps-section-spaced">
                                 <SectionHeader Title="Tasks without explicit Requirement/SC references" />
-                                <p class="at-neutral-note"><a href="task-alignment">Review task alignment</a> — Task Alignment Review determines whether tasks without direct Requirement/SC references are technical-only, design-linked or need review.</p>
+                                <div class="at-neutral-note"><a href="task-alignment">Review task alignment</a> — Task Alignment Review decides whether these tasks are technical-only, design-linked or need review.</div>
                                 <ul class="at-observations">
                                     @foreach (var gap in _report.Gaps.Where(g => g.GapIn == ArtifactType.Task && g.Status == TraceabilityStatus.Orphaned))
                                     {
@@ -584,12 +420,12 @@
 
             @if (_tab == "gaps")
             {
-                <!-- ── Gaps ───────────────────────────────────────────────── -->
+                <div class="at-neutral-note" data-testid="at-gaps-semantics">@ObservationsTitle Absence of an explicit reference is informational unless project policy requires that relationship; only broken, ambiguous and policy-required references are traceability issues.</div>
                 @if (!VisibleGaps.Any())
                 {
                     @if (_gapArtifactFilter is not null || _categoryFilter is not null || _policyOnly || !string.IsNullOrWhiteSpace(_search))
                     {
-                        <EmptyState Title="No reference observations match the current filter." />
+                        <EmptyState Icon="IconName.MagnifyingGlass" Title="No reference observations match the current filter." />
                     }
                     else
                     {
@@ -598,9 +434,7 @@
                 }
                 else
                 {
-                    @foreach (var artifactGroup in VisibleGaps
-                        .GroupBy(g => g.GapIn)
-                        .OrderBy(g => (int)g.Key))
+                    @foreach (var artifactGroup in VisibleGaps.GroupBy(g => g.GapIn).OrderBy(g => (int)g.Key))
                     {
                         <div class="at-gaps-section">
                             <SectionHeader Title="@GapGroupTitle(artifactGroup.Key)" />
@@ -617,7 +451,6 @@
 
             @if (_tab == "matrix")
             {
-                <!-- ── Traceability Matrix ────────────────────────────────── -->
                 @if (_report.Matrix.Count == 0 && !_report.HasConstitution)
                 {
                     <EmptyState Icon="IconName.Inbox" Title="No Constitution loaded."
@@ -625,73 +458,76 @@
                 }
                 else if (!VisibleMatrix.Any())
                 {
-                    <EmptyState Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No matrix rows match the current filter." : "No traceability matrix rows generated. Load at least a constitution to start.")" />
+                    <EmptyState Icon="IconName.MagnifyingGlass" Title="@((!string.IsNullOrWhiteSpace(_search) || _statusFilter is not null) ? "No matrix rows match the current filter." : "No traceability matrix rows generated. Load at least a constitution to start.")" />
                 }
                 else
                 {
-                    <p class="at-neutral-note" data-testid="at-matrix-semantics">@TraceabilityLabels.MatrixScope A dash means no explicit reference is represented — not missing implementation.</p>
-                    <div class="at-matrix-table-wrap">
-                        <table class="at-matrix-table" aria-label="Full traceability matrix">
-                            <thead>
+                    <div class="at-neutral-note" data-testid="at-matrix-semantics">@TraceabilityLabels.MatrixScope A dash means no explicit reference is represented — not missing implementation.</div>
+                    <Table Caption="Full traceability matrix" Class="at-matrix-table">
+                        <thead>
+                            <tr>
+                                <th>Constitution</th>
+                                <th>Specification</th>
+                                <th title="Typed authored Plan node: Plan phase, Plan section, Architecture decision or Supporting plan document">Authored plan location</th>
+                                <th>Task reference</th>
+                                <th>Edge evidence</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @* Numbered pages (2026-11-26) instead of the first 500 rows only: every row of the filtered matrix is reachable. *@
+                            @foreach (var row in MatrixPageRows)
+                            {
                                 <tr>
-                                    <th>Constitution</th>
-                                    <th>Specification</th>
-                                    <th title="Typed authored Plan node: Plan phase, Plan section, Architecture decision or Supporting plan document">Authored plan location</th>
-                                    <th>Task reference</th>
-                                    <th>Edge evidence</th>
+                                    <td>
+                                        <span class="at-rule-id">@row.ConstitutionRuleId</span>
+                                        @if (!string.IsNullOrEmpty(row.ConstitutionRuleTitle))
+                                        { <span class="at-cell-note">@CleanTitle(row.ConstitutionRuleId, row.ConstitutionRuleTitle)</span> }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(row.SpecRequirementId))
+                                        { <span class="at-rule-id">@row.SpecRequirementId</span>
+                                          @if (!string.IsNullOrEmpty(row.SpecRequirementTitle))
+                                          { <span class="at-cell-note" title="@row.SpecRequirementTitle">@Shorten(CleanTitle(row.SpecRequirementId!, row.SpecRequirementTitle), 90)</span> } }
+                                        else
+                                        { @Blank() }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(row.PlanItemId))
+                                        { <Tag Text="@row.PlanItemKind" Variant="TagVariant.Outline" />
+                                          <span class="at-cell-note at-cell-note-plain">@(row.PlanItemTitle ?? row.PlanItemId)</span> }
+                                        else
+                                        { @Blank() }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(row.TaskId))
+                                        { <span class="at-rule-id">@row.TaskId</span>
+                                          @if (!string.IsNullOrEmpty(row.TaskTitle))
+                                          { <span class="at-cell-note">@row.TaskTitle</span> } }
+                                        else
+                                        { @Blank() }
+                                    </td>
+                                    <td class="at-edges">
+                                        @Edge("Constitution → Spec", row.SpecEdge)
+                                        @Edge("Spec → Plan", row.PlanEdge)
+                                        @Edge("Plan → Tasks", row.TaskEdge)
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @* Numbered pages (2026-11-26) instead of the first 500 rows only: every row of the filtered matrix is reachable. *@
-                                @foreach (var row in MatrixPageRows)
-                                {
-                                    <tr>
-                                        <td>
-                                            <span class="at-rule-id">@row.ConstitutionRuleId</span>
-                                            @if (!string.IsNullOrEmpty(row.ConstitutionRuleTitle))
-                                            { <span style="margin-left:.4rem;font-size:.78rem;color:var(--clr-text-muted);">@CleanTitle(row.ConstitutionRuleId, row.ConstitutionRuleTitle)</span> }
-                                        </td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(row.SpecRequirementId))
-                                            { <span class="at-rule-id">@row.SpecRequirementId</span>
-                                              @if (!string.IsNullOrEmpty(row.SpecRequirementTitle))
-                                              { <span style="margin-left:.4rem;font-size:.78rem;color:var(--clr-text-muted);" title="@row.SpecRequirementTitle">@Shorten(CleanTitle(row.SpecRequirementId!, row.SpecRequirementTitle), 90)</span> } }
-                                            else
-                                            { <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell" aria-label="@TraceabilityLabels.NoReferenceCell">—</span> }
-                                        </td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(row.PlanItemId))
-                                            { <span class="at-rule-type-badge">@row.PlanItemKind</span>
-                                              <span style="margin-left:.4rem;font-size:.78rem;">@(row.PlanItemTitle ?? row.PlanItemId)</span> }
-                                            else
-                                            { <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell" aria-label="@TraceabilityLabels.NoReferenceCell">—</span> }
-                                        </td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(row.TaskId))
-                                            { <span class="at-rule-id">@row.TaskId</span>
-                                              @if (!string.IsNullOrEmpty(row.TaskTitle))
-                                              { <span style="margin-left:.4rem;font-size:.78rem;color:var(--clr-text-muted);">@row.TaskTitle</span> } }
-                                            else
-                                            { <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell" aria-label="@TraceabilityLabels.NoReferenceCell">—</span> }
-                                        </td>
-                                        <td class="at-edges">
-                                            @Edge("Constitution → Spec", row.SpecEdge)
-                                            @Edge("Spec → Plan", row.PlanEdge)
-                                            @Edge("Plan → Tasks", row.TaskEdge)
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                        <Pagination Page="@MatrixPage" PageSize="MatrixPageSize" Total="@VisibleMatrix.Count()" Numbered="true" Noun="rader" ShowingText="Viser" OfText="av" PageText="Side"
-                            PreviousText="‹ Forrige" NextText="Neste ›" PreviousLabel="Forrige side" NextLabel="Neste side" Label="Sider for rader" PageChanged="p => _matrixPage = p" TestIdPrefix="at-matrix" />
-                    </div>
+                            }
+                        </tbody>
+                    </Table>
+                    <Pagination Page="@MatrixPage" PageSize="MatrixPageSize" Total="@VisibleMatrix.Count()" Numbered="true" Noun="rows" ShowingText="Showing" OfText="of" PageText="Page"
+                        PreviousText="Previous" NextText="Next" PreviousLabel="Previous page" NextLabel="Next page" Label="Matrix pages" PageChanged="p => _matrixPage = p" TestIdPrefix="at-matrix" />
                 }
             }
 
-        </div>
-    }
+            </div>
+            }
+        </ChildContent>
+    </ExplorerPage>
 
+    @* Requirement → work item → task → implementation → API/contract → test from the shared (canonical) interpretation of imported source and
+       Delivery snapshots; independent of the document references above (it reads its own source), and never merged with them. *@
+    <BirkNext.Web.Components.CanonicalTracePanel />
 </div>
 
 @code {
@@ -709,7 +545,7 @@
     private TraceabilityStatus? _statusFilter;
 
     // ── URL state: ?tab=, ?q=, ?status= (deep links, Back/Forward). The URL is written after the user changes them, never on load. ──
-    private static readonly HashSet<string> Tabs = ["overview", "const-spec", "spec-plan", "plan-task", "gaps", "matrix"];
+    private static readonly HashSet<string> TabKeys = ["overview", "const-spec", "spec-plan", "plan-task", "gaps", "matrix"];
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
     [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
@@ -721,7 +557,7 @@
     /// <summary>Applies the URL's tab/search/status (initial load and Back/Forward); unknown values fall back to the defaults.</summary>
     private void ApplyUrlState()
     {
-        _tab = TabParam is { } t && Tabs.Contains(t) ? t : "overview";
+        _tab = TabParam is { } t && TabKeys.Contains(t) ? t : "overview";
         _search = SearchParam ?? string.Empty;
         _statusFilter = ParseStatus(StatusParam);
         _urlState = (_tab, _search, _statusFilter);
@@ -729,7 +565,7 @@
 
     protected override void OnParametersSet()
     {
-        var fromUrl = (TabParam is { } t && Tabs.Contains(t) ? t : "overview", SearchParam ?? string.Empty, ParseStatus(StatusParam));
+        var fromUrl = (TabParam is { } t && TabKeys.Contains(t) ? t : "overview", SearchParam ?? string.Empty, ParseStatus(StatusParam));
         if (_urlState != fromUrl) ApplyUrlState();
     }
 
@@ -797,18 +633,122 @@
             TraceabilityService.SearchMatrix(_report.Matrix, _search),
             _statusFilter);
 
-    // ── Tab badges ────────────────────────────────────────────────────────
+    // ── The kit ExplorerPage: one import state, the tabs, the ⋯ menu ───────
 
-    private string ConstitutionSpecBadge =>
-        _report?.ConstitutionToSpec.Count > 0 ? $"({_report.ConstitutionToSpec.Count})" : string.Empty;
-    private string SpecPlanBadge =>
-        _report?.SpecToPlan.Count > 0 ? $"({_report.SpecToPlan.Count})" : string.Empty;
-    private string PlanTaskBadge =>
-        _report?.PlanToTask.Count > 0 ? $"({_report.PlanToTask.Count})" : string.Empty;
-    private string GapsBadge =>
-        _report?.Gaps.Count > 0 ? $"({_report.Gaps.Count})" : string.Empty;
-    private string MatrixBadge =>
-        _report?.Matrix.Count > 0 ? $"({_report.Matrix.Count})" : string.Empty;
+    private static int? CountOrNull(int count) => count > 0 ? count : null;
+
+    /// <summary>The views of a built report (kit Tabs; the URL keeps the tab). No report, no tabs.</summary>
+    private IReadOnlyList<Tabs.TabItem>? TabItems => _report is null ? null :
+    [
+        new("overview", "Overview"),
+        new("const-spec", "Constitution → Spec", Count: CountOrNull(_report.ConstitutionToSpec.Count)),
+        new("spec-plan", "Spec → Plan", Count: CountOrNull(_report.SpecToPlan.Count)),
+        new("plan-task", "Plan → Tasks", Count: CountOrNull(_report.PlanToTask.Count)),
+        new("gaps", "Reference observations", Count: CountOrNull(_report.Gaps.Count), Tip: ObservationsTitle),
+        new("matrix", "Matrix", Count: CountOrNull(_report.Matrix.Count)),
+    ];
+
+    private ExplorerImportState ImportState =>
+        _analysisError is not null ? ExplorerImportState.Failed
+        : _inputs is null ? ExplorerImportState.NothingImported
+        : _inputs.Status switch
+        {
+            BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Ready => ExplorerImportState.Imported,
+            BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Error => ExplorerImportState.Failed,
+            _ => ExplorerImportState.NothingImported,
+        };
+
+    /// <summary>Why nothing is traced (data-state of the empty state): NoDocuments, PackRequired, ModuleRequired, SelectionRequired or Insufficient.</summary>
+    private string? EmptyReason => _inputs?.Status switch
+    {
+        BirkNext.Web.Services.Explorers.TraceabilityInputStatus.NoDocuments => "NoDocuments",
+        BirkNext.Web.Services.Explorers.TraceabilityInputStatus.SelectionRequired => _inputs.PackRequired ? "PackRequired" : _inputs.ModuleRequired ? "ModuleRequired" : "SelectionRequired",
+        BirkNext.Web.Services.Explorers.TraceabilityInputStatus.Insufficient => "Insufficient",
+        _ => null,
+    };
+
+    private string EmptyTitle => EmptyReason switch
+    {
+        "PackRequired" => "Choose the artifact pack to trace",
+        "ModuleRequired" => "Choose the module to trace",
+        "SelectionRequired" => "Choose the documents to trace",
+        "Insufficient" => "At least two documents are needed",
+        _ => "No document artifacts are available for traceability",
+    };
+
+    private string EmptyMessage => EmptyReason switch
+    {
+        "PackRequired" or "ModuleRequired" or "SelectionRequired" => "Choose it in any document explorer; nothing is traced until you do.",
+        "Insufficient" => $"{_inputs?.LoadedCount ?? 0} artifact selected — at least 2 are needed to assess links.",
+        _ => "No constitution, specification, plan or tasks document is imported. No coverage figure is shown.",
+    };
+
+    private string StateTitle => _analysisError is not null ? "Traceability analysis could not be completed." : "A document could not be read";
+
+    private string? StateReason => _analysisError?.Message
+        ?? (_inputs?.Roles.FirstOrDefault(r => r.State.Status is BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.Error or BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.ProjectUnavailable) is { } failed
+            ? $"{failed.Label}: {failed.State.Error ?? "unable to read"}" : null);
+
+    /// <summary>The roles whose explorer the tester opens to choose (a pack is chosen in the Specification Explorer).</summary>
+    private static IReadOnlyList<BirkNext.Web.Services.Explorers.TraceabilityRoleInput> ChooseRoles(BirkNext.Web.Services.Explorers.TraceabilityInputs inputs) =>
+        inputs.PackRequired || inputs.SelectionRequired.Count == 0 ? [inputs.Role(WorkspaceArtifactType.Specification)] : inputs.SelectionRequired;
+
+    private static UiColor RoleColor(BirkNext.Web.Services.Explorers.TraceabilityRoleInput role) =>
+        role.IsLoaded ? UiColor.Success : role.NeedsSelection ? UiColor.Warning
+        : role.State.Status is BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.Error or BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.ProjectUnavailable ? UiColor.Danger
+        : UiColor.Neutral;
+
+    /// <summary>What the explorer reads within the project (the project itself is the source badge; the header ContextBar chooses it).</summary>
+    private static IReadOnlyList<DescriptionList.Entry> ContextEntries(BirkNext.Web.Services.Explorers.TraceabilityInputs inputs)
+    {
+        var entries = new List<DescriptionList.Entry>();
+        if (inputs.ModuleLabel is { } module) entries.Add(new("Module", module, TestId: "at-module"));
+        // Requirements are identified by module + pack + id: FR-001 here is this pack's FR-001, never a sibling pack's.
+        if (inputs.PackSummary is { } pack) entries.Add(new("Artifact pack", $"{pack.DisplayName} ({pack.Pack}) · traced within this pack and its shared artifacts", TestId: "at-pack"));
+        entries.Add(new("Artifact source", inputs.SourceLabel, TestId: "at-artifact-source"));
+        return entries;
+    }
+
+    private const string ReanalyzeKey = "at-reanalyze";
+    private const string SharedGraphKey = "at-shared-graph";
+
+    private IReadOnlyList<MenuButton.MenuItem> MenuItems =>
+    [
+        new(ReanalyzeKey, "Analyze again", IconName.ArrowsCirclepath, TestId: "at-reanalyze", Tip: "Builds the report again from the selected documents"),
+        new(SharedGraphKey, "Open the shared SDD evidence graph", IconName.Link, TestId: "at-open-shared-graph", Tip: "Requirement, plan, task, implementation and test evidence in one graph"),
+    ];
+
+    private Task MenuSelectAsync(string key)
+    {
+        if (key == ReanalyzeKey) RunAnalysis();
+        else if (key == SharedGraphKey) Navigation.NavigateTo("traceability");
+        return Task.CompletedTask;
+    }
+
+    private static IconName IndicatorIcon(TraceabilityHealthLevel level) => level switch
+    {
+        TraceabilityHealthLevel.Good => IconName.CheckmarkCircle,
+        TraceabilityHealthLevel.Warning => IconName.ExclamationmarkTriangle,
+        TraceabilityHealthLevel.Error => IconName.XMarkOctagon,
+        _ => IconName.InformationSquare,
+    };
+
+    /// <summary>At most <paramref name="max"/> referenced items as tags, then «+n more»; a dash when there is none.</summary>
+    private static RenderFragment Links(IEnumerable<string> targets, int max, string? tip = null) => __builder =>
+    {
+        var list = targets.ToList();
+        if (list.Count == 0) { __builder.AddContent(0, Blank()); return; }
+        <span class="at-links">
+            @foreach (var target in list.Take(max)) { <Tag Text="@target" Variant="TagVariant.Outline" Title="@tip" /> }
+            @if (list.Count > max) { <Tag Text="@($"+{list.Count - max} more")" Variant="TagVariant.Outline" /> }
+        </span>
+    };
+
+    /// <summary>No explicit reference in this cell (neutral, with its meaning as the tooltip).</summary>
+    private static RenderFragment Blank() => __builder =>
+    {
+        <span class="at-matrix-blank" title="@TraceabilityLabels.NoReferenceCell" aria-label="@TraceabilityLabels.NoReferenceCell">—</span>
+    };
 
     /// <summary>What the Reference observations count means: never a quality score.</summary>
     private string ObservationsTitle => _report is null ? "" :
@@ -894,6 +834,7 @@
         try
         {
             _inputs = await BirkNext.Web.Services.Explorers.TraceabilityInputs.ResolveAsync(ArtifactContext);
+            if (_reportKey != _inputs.Key) _analysisError = null;
         }
         catch (Exception ex)
         {
@@ -1067,7 +1008,6 @@
         _statusFilter = null;
     }
 
-    private void ToggleInputPanel() => _inputExpanded = !_inputExpanded;
 
     private async Task ExportHtml()
     {
@@ -1153,16 +1093,13 @@
     private static RenderFragment StatusBadge(TraceabilityStatus status, ArtifactType chain = ArtifactType.Constitution) => __builder =>
     {
         var label = TraceabilityLabels.Evidence(status, chain);
-        var (css, icon) = status switch
+        var (color, icon, tone) = status switch
         {
-            TraceabilityStatus.Covered  => ("at-status-covered",  "✓"),
-            TraceabilityStatus.Partial  => ("at-status-partial",  "◐"),
-            _                           => ("at-status-noref",    "○"),
+            TraceabilityStatus.Covered  => (UiColor.Success, (IconName?)IconName.CheckmarkCircle, "covered"),
+            TraceabilityStatus.Partial  => (UiColor.Warning, (IconName?)IconName.ExclamationmarkTriangle, "partial"),
+            _                           => (UiColor.Neutral, (IconName?)null, "noref"),
         };
-        __builder.OpenElement(0, "span");
-        __builder.AddAttribute(1, "class", $"at-status-badge {css}");
-        __builder.AddContent(2, $"{icon} {label}");
-        __builder.CloseElement();
+        <Tag Text="@label" Color="@color" Icon="@icon" data-evidence="@tone" />
     };
 
     /// <summary>
@@ -1174,7 +1111,7 @@
             <div class="at-obs-head">
                 <span class="at-rule-id">@gap.ItemId</span>
                 <span class="at-obs-category" data-testid="at-observation-category">@TraceabilityLabels.Category(gap)</span>
-                <span class="at-status-badge at-status-@TraceabilityLabels.Tone(gap)" data-testid="at-observation-state">@TraceabilityLabels.Significance(gap)</span>
+                <Tag Text="@TraceabilityLabels.Significance(gap)" Color="@ToneColor(TraceabilityLabels.Tone(gap))" data-tone="@TraceabilityLabels.Tone(gap)" data-testid="at-observation-state" />
                 @if (gap.WorkItem is { } workItem)
                 {
                     @* The work-item classification is a type, not a status: the same words and rule Delivery shows. *@
@@ -1192,6 +1129,14 @@
                 <p class="at-obs-text" data-testid="at-observation-required-by">Required by: @requiredBy</p>
             }
         </li>;
+
+    /// <summary>An observation's tone as a kit colour: informational is neutral, never red; only broken (danger) and ambiguous/policy-required (warning) look like issues.</summary>
+    private static UiColor ToneColor(string tone) => tone switch
+    {
+        "error" => UiColor.Danger,
+        "warning" => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
 
     /// <summary>Readable edge evidence: full transition names, text state plus tone (never colour alone).</summary>
     private static RenderFragment Edge(string name, string? edge) =>

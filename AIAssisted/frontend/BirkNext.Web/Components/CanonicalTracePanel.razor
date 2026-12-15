@@ -36,8 +36,9 @@
         @foreach (var l in s.Limitations) { <p class="ctp-limit" data-testid="ct-limitation">@l</p> }
         @if (_features is null)
         {
-            <button type="button" class="btn-secondary" data-testid="ct-show-features" disabled="@(s.Features == 0)" @onclick="LoadFeaturesAsync"
-                    aria-describedby="@(s.Features == 0 ? "ct-features-why" : null)">Show @s.Features feature pack@(s.Features == 1 ? "" : "s")</button>
+            <Button Variant="ButtonVariant.Secondary" data-testid="ct-show-features" Disabled="@(s.Features == 0)" OnClick="LoadFeaturesAsync"
+                    DisabledReason="No feature pack is interpreted for this project yet." Title="Load the feature packs and their chains"
+                    aria-describedby="@(s.Features == 0 ? "ct-features-why" : null)">Show @s.Features feature pack@(s.Features == 1 ? "" : "s")</Button>
             @if (s.Features == 0)
             {
                 <p class="ctp-muted" id="ct-features-why" data-testid="ct-features-why">No feature pack is interpreted for this project yet. Feature packs come from an interpreted Delivery snapshot (<a href="/correlation-review">Relationship Review → Analyze relationships</a>); nothing is invented here.</p>
@@ -50,10 +51,11 @@
                 {
                     var open = _open.ContainsKey(f.Feature.Id);
                     <li class="ctp-feature" data-testid="ct-feature">
-                        <button type="button" class="ctp-feature-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleAsync(f.Feature.Id)">
+                        <Button Variant="ButtonVariant.Plain" Icon="@(open ? IconName.ChevronDown : IconName.ChevronRight)" Class="ctp-feature-head"
+                                aria-expanded="@(open ? "true" : "false")" OnClick="() => ToggleAsync(f.Feature.Id)" Title="Show or hide this feature's chain">
                             <strong>@f.Feature.SourceIdentity</strong> <span>@f.Feature.DisplayName</span>
                             <span class="ctp-muted">@f.Requirements requirements · @f.Tasks tasks · @f.TasksWithImplementation with implementation · @f.RequirementsWithExplicitTests explicitly tested@(f.StoryReferenceIssues > 0 ? $" · {f.StoryReferenceIssues} story reference(s) to fix" : "")</span>
-                        </button>
+                        </Button>
                         @if (open) { @Detail(_open[f.Feature.Id]) }
                     </li>
                 }
@@ -106,7 +108,7 @@
         <li class="ctp-link" data-testid="ct-link" data-counts="@(link.Relation.Counts ? "true" : "false")">
             <span>@link.Entity.DisplayName</span>
             <SemanticStatusBadge Status="status" QualifiedLabel="@label" Explanation="@explanation" />
-            <details class="ctp-why"><summary>Why linked</summary><p>@link.Relation.Explanation</p><p class="ctp-muted">Rule @link.Relation.RuleId</p></details>
+            <Details Summary="Why linked" Quiet="true" Class="ctp-why"><p>@link.Relation.Explanation</p><p class="ctp-muted">Rule @link.Relation.RuleId</p></Details>
         </li>
     };
 
