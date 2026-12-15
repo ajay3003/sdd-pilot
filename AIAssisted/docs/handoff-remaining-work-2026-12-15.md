@@ -24,7 +24,7 @@ Then do the jobs in section 3 of the handoff, in order, one job per branch in it
 - Follow the working rules in section 2 exactly.
 - After each job, push it to BOTH remotes (ado and origin), using the push procedure in section 2.6.
 - Report per job using the template in section 6.
-- Do not start a job whose page is listed as «in progress by Claude» in section 1 (Messaging Review is now done; only Infrastructure Review is in progress).
+- Section 1 lists what Claude finished after this handoff was written: reuse it, don't rebuild it.
 ```
 
 ---
@@ -52,10 +52,22 @@ Then do the jobs in section 3 of the handoff, in order, one job per branch in it
   - **The baselines and Ceilings may only go DOWN.**
 - **Inventories:** `AIAssisted/docs/readiness-page-inventory.md`, `review-inventory.md`, `explorer-inventory.md`, `dashboard-inventory.md`.
 
-### In progress by Claude: do NOT touch until pushed
-- **Messaging Review** (`Pages/MessagingReview.razor`; new checks M-PBC «publish before commit» and M-NOC «topic with no consumer»).
-- **Infrastructure Review** (`Pages/InfrastructureReview.razor`; new check I-ALERT «alert defined but not deployed», the privacy receipt flow, the TT02 wording, the missing-testplan bug).
-- **How to tell they are done:** their rows in `review-inventory.md` say `migrated`. Until then, avoid their files, and in the shared files add only self-contained blocks.
+### Finished by Claude after this handoff was written (pushed, head `cbad5298`)
+- **Messaging Review and Infrastructure Review are on ReviewPage.** Nothing is off-limits any more. Use them, with Gateway and Dependency Review, as references.
+- **Don't rebuild these; they already exist:**
+  - **Checks:** M-PBC «publish before commit» (High) and M-NOC «topic with no consumer» (Medium) in Messaging; I-ALERT «alert described but not deployed» in Infrastructure (`shared/AlertDeploymentRules.cs`).
+  - **Kit:** `SourcePicker` (use it for every «Analysed source (filter)»), `BadgeRow` (a wrapping row of Tags: use it instead of a page-local `…-badges` span, which the `local-pill` guard rejects), and a new EnvironmentPicker kind «all».
+  - **Shared rules:** the pill rule (section 4) is in `ReviewPage` + the `ReadinessPage.ActionReport` parameter. `ReviewFindings.Summarize` says «Partly reviewed» (never green) when a detected framework was not reviewed.
+- **Counts now:** `NotMigratedCeiling` = 20, and 6 tool pages are left (API, Integration, Frontend, Performance, Pipeline and Resilience Review). Read the guard Ceilings from the files; never from this document.
+- **Lessons from the last two jobs (both failed tests after the push):**
+  - Run the guards before each commit (section 2.4), especially `UiTemplateSourceScanTests`. A new page-local pill/badge class fails it.
+  - In bUnit, a parameter set by a shared test helper can't be added again by the test: pass it as a helper argument instead.
+  - A test fixture must match what the rule means. «Save before publish» must publish after the transaction commits, not only after `SaveChanges`.
+- **Re-import first:** app sources imported before these checks show M-PBC, M-NOC and I-ALERT as «not checked» until they are imported again. That's expected and not a bug.
+- **Open follow-ups from Infrastructure (fit into job 3.2):**
+  - the privacy receipt-shape check: there is no privacy-family detector yet;
+  - the I-ALERT «no Terraform» limit is only visible in the rule, because the page shows its empty state without Terraform;
+  - its text-budget test uses 650 words without a measured run, so lower it to the measured count plus a small margin.
 
 ---
 
