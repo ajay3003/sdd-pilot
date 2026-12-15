@@ -23,6 +23,11 @@
     Integration flows (2026-12-14): «Generer og gjennomgå» marks them (nightly only, changes data), «Resultater» shows each run as a chain (stage,
     state, followed reference, time used) and «Oppsett» chooses the synthetic child (marked for integration flows) and reporter, lists the
     variables the nightly run needs and shows their prerequisites — never ready before an imported run proves them.
+    2026-12-15 (layout): Oversikt groups the prerequisites (Denne maskinen / Azure DevOps / QA og testkonto / Integrasjonsflyter) with what is
+    open first and what is in order folded («9 i orden»), one plain empty state or a compact table for the latest results, one line for the
+    testflyter (the history folded) and «Neste steg» as one compact callout. Oppsett is a column of titled cards with labels above inputs;
+    the variable table, the other identities and the integration flows are folded, and a field shows its own status (the list lives on
+    Oversikt). Every section has the same readable width.
 *@
 <PageTitle>Headless E2E</PageTitle>
 
@@ -90,6 +95,8 @@
     private IReadOnlyList<string> _settingsErrors = [];
     private bool _settingsSaved;
     private string _view = H.OverviewView;
+    // Folded parts: the state the browser reports (kit Details, @ondetailstoggle), never flipped by anything else.
+    private bool _doneOpen, _historyOpen, _identitiesOpen, _integrationOpen, _variablesOpen;
 
     private string View => _view;
 
@@ -187,13 +194,28 @@
             <h2 id="he-latest-h">Siste resultater</h2>
             @if (overview.LatestRun is { } run)
             {
-                <p class="hle-muted" data-testid="he-latest-run">Fra @run.FileName, importert @run.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm").</p>
+                var at = (run.RunStartedAt ?? run.ImportedAt).ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+                <p class="hle-muted" data-testid="he-latest-run">Fra @run.FileName, importert @run.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"). <Button Variant="ButtonVariant.Link" Href="@($"/{H.ResultsRoute}")" Title="Åpner Resultater med stegene og kjeden for hver testflyt" data-testid="he-latest-open">Se stegene under Resultater</Button></p>
+                <Table Caption="Siste resultat per testflyt" Compact="true" Stacked="true" data-testid="he-latest-table">
+                    <thead><tr><th scope="col">Testflyt</th><th scope="col">Status</th><th scope="col">Når</th></tr></thead>
+                    <tbody>
+                        @foreach (var flow in overview.Flows)
+                        {
+                            <tr data-testid="he-latest-flow" data-flow="@flow.FlowId" data-status="@flow.Status">
+                                <th scope="row"><span class="hle-row">@flow.Name @if (flow.IsIntegration) { <Tag Text="@H.IntegrationTag" Color="UiColor.Warning" Title="@H.IntegrationTagTooltip" /> }</span></th>
+                                <td data-label="Status"><Tag Text="@(H.StatusText(flow.Status) + (flow.Cause is { } c ? $" · {c}" : ""))" Color="@H.Color(flow.Status)" Title="@(flow.Message.Length > 0 ? flow.Message : H.StatusTooltip(flow.Status))" data-testid="he-flow-status" /></td>
+                                <td data-label="Når">@at</td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
             }
             else
             {
-                <p class="hle-muted" data-testid="he-no-results">Ingen resultater ennå. Når pipelinen har kjørt, importer TRX-filen under <a href="/@H.ResultsRoute">Resultater</a>.</p>
+                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen har kjørt, importer TRX-filen under Resultater." data-testid="he-no-results">
+                    <Actions><Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Href="@($"/{H.ResultsRoute}")" Title="Åpner Resultater, der du velger TRX-filen fra pipelinen">Åpne Resultater</Button></Actions>
+                </EmptyState>
             }
-            @foreach (var flow in overview.Flows) { @FlowResult(flow, false) }
         </section>
 
         @SourceGroups(overview.SourceGroups)
@@ -202,22 +224,25 @@
         {
             <section class="hle-section" aria-labelledby="he-last-send-h" data-testid="he-last-send">
                 <h2 id="he-last-send-h">Sist sendt</h2>
-                <DescriptionList Dense="true" Entries="@([new("Gren", last.Branch, true), new("Sendt", last.SentAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")), new("Godkjent av", last.ApprovedBy)])" />
-                @PullRequestLink(last.PullRequestCreateUrl)
+                <DescriptionList WideTerms="true" Entries="@([new("Gren", last.Branch, true), new("Sendt", last.SentAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")), new("Godkjent av", last.ApprovedBy)])" />
+                <div>@PullRequestLink(last.PullRequestCreateUrl)</div>
             </section>
         }
     };
 
-    /// <summary>«Neste steg»: the one next action (setup → flow → approve → send → pipeline → results), with the place to do it.</summary>
+    /// <summary>«Neste steg»: the one next action (setup → flow → approve → send → pipeline → results), with the place to do it, in one compact callout.</summary>
     private RenderFragment NextStepCard(HeadlessE2eNextStep next) => __builder =>
     {
-        <Card Title="@($"Neste steg ({next.Number} av {next.Of}): {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
-            <p data-testid="he-next-step-text">@next.Text <GuideLink Href="@H.GuideHref(H.GuideForNextStep(next.Key).Anchor)" Title="@H.GuideForNextStep(next.Key).Tooltip" data-testid="he-next-step-guide" data-anchor="@H.GuideForNextStep(next.Key).Anchor" /></p>
-            <ActionBar Label="Neste steg" DisabledReason="@(_busy ? "Venter på BirkNext …" : null)">
+        <Callout Title="@($"Neste steg ({next.Number} av {next.Of}): {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
+            <ChildContent>
+                <p data-testid="he-next-step-text">@next.Text <GuideLink Href="@H.GuideHref(H.GuideForNextStep(next.Key).Anchor)" Title="@H.GuideForNextStep(next.Key).Tooltip" data-testid="he-next-step-guide" data-anchor="@H.GuideForNextStep(next.Key).Anchor" /></p>
+                @if (_pipelineError is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-pipeline-error">@error</Alert> }
+            </ChildContent>
+            <Actions>
                 @if (next.Key == "pipeline")
                 {
                     <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => ConfirmPipelineAsync(true)" Busy="@_busy" Disabled="@_busy"
-                            Title="Trykk når pipelinen finnes i Azure DevOps og har tilgang til variabelgruppen. Det lagres bare på denne maskinen" data-testid="he-next-step-action">@next.ActionText</Button>
+                            Title="@(_busy ? "Venter på BirkNext …" : "Trykk når pipelinen finnes i Azure DevOps og har tilgang til variabelgruppen. Det lagres bare på denne maskinen")" data-testid="he-next-step-action">@next.ActionText</Button>
                 }
                 else
                 {
@@ -227,9 +252,8 @@
                 {
                     <Button Href="@external" Target="_blank" Icon="IconName.ExternalLink" Title="Åpner Azure DevOps i en ny fane" data-testid="he-next-step-external">@next.ExternalText</Button>
                 }
-            </ActionBar>
-            @if (_pipelineError is { } error) { <Alert Severity="AlertSeverity.Warning" data-testid="he-pipeline-error">@error</Alert> }
-        </Card>
+            </Actions>
+        </Callout>
     };
 
     private async Task ConfirmPipelineAsync(bool created)
@@ -244,67 +268,104 @@
         finally { _busy = false; }
     }
 
-    /// <summary>The flows per source with each flow's history: made, approved, sent (with the pull request link) and imported results.</summary>
+    /// <summary>The testflyter in one line with a link to the tab (the list lives there), and each flow's history folded: made, approved, sent
+    /// (with the pull request link) and imported results.</summary>
     private RenderFragment SourceGroups(IReadOnlyList<HeadlessE2eSourceGroup> groups) => __builder =>
     {
+        var events = groups.Sum(g => g.Flows.Sum(f => f.History.Count));
         <section class="hle-section" aria-labelledby="he-groups-h" data-testid="he-source-groups">
-            <h2 id="he-groups-h">Testflyter per kilde</h2>
-            @if (groups.Count == 0)
+            <h2 id="he-groups-h">Testflyter</h2>
+            <p class="hle-row" data-testid="he-flows-summary">
+                <span title="Godkjent genereres; Utkast genereres ikke; Utdatert må oppdateres og godkjennes på nytt">@H.FlowsSummary(groups)</span>
+                <Button Variant="ButtonVariant.Link" IconAfter="IconName.ArrowRight" Href="@($"/{H.FlowsRoute}")" Title="Åpner Testflyter: listen, og hver testflyt for seg"
+                        data-testid="@(groups.Count == 0 ? "he-groups-empty" : "he-flows-open")">@(groups.Count == 0 ? "Lag en under Testflyter" : "Åpne Testflyter")</Button>
+            </p>
+            @if (events > 0)
             {
-                <EmptyState Icon="IconName.Branching" Title="Ingen testflyter" Message="Lag en testflyt under Testflyter: fra lagrede kall, fra koden eller for hånd." Compact="true" data-testid="he-groups-empty">
-                    <Actions><Button Href="@($"/{H.FlowsRoute}")" Icon="IconName.Plus" Title="Gå til Testflyter">Åpne Testflyter</Button></Actions>
-                </EmptyState>
-            }
-            @foreach (var group in groups)
-            {
-                <Details Summary="@($"{group.SourceText} ({group.Flows.Count})")" Quiet="true" Open="true" data-testid="he-source-group" data-source="@group.Source">
-                    @foreach (var flow in group.Flows)
+                <Details Summary="@($"Historikk per testflyt ({H.Plural(events, "hendelse", "hendelser")})")" Quiet="true" Open="@_historyOpen" OpenChanged="v => _historyOpen = v"
+                         SummaryTitle="Når hver testflyt ble laget, godkjent, sendt og fikk resultater" data-testid="he-history">
+                    @foreach (var group in groups)
                     {
-                        <div class="hle-group-flow" data-testid="he-group-flow" data-flow="@flow.FlowId">
-                            <div class="hle-row">
-                                <strong>@flow.Name</strong>
-                                <Tag Text="@H.StateText(flow.State)" Title="Utkast genereres ikke; Godkjent genereres; Utdatert må oppdateres fra nyeste kall" />
-                                <Tag Text="@(flow.LastResult is { } r ? H.StatusText(r) : "Ikke kjørt")" Color="@(flow.LastResult is { } c ? H.Color(c) : UiColor.Neutral)" Title="Siste importerte resultat" />
-                            </div>
-                            <Details Summary="@($"Historikk ({flow.History.Count})")" Quiet="true" data-testid="he-flow-history">
-                                <Table Caption="@($"Historikk for {flow.Name}")" Compact="true" Stacked="true">
+                        @foreach (var flow in group.Flows.Where(f => f.History.Count > 0))
+                        {
+                            <div class="hle-group-flow" data-testid="he-group-flow" data-flow="@flow.FlowId" data-source="@group.Source">
+                                <div class="hle-row">
+                                    <strong>@flow.Name</strong>
+                                    <Tag Text="@group.SourceText" Title="Hvor testflyten kommer fra" />
+                                    <Tag Text="@H.StateText(flow.State)" Title="Utkast genereres ikke; Godkjent genereres; Utdatert må oppdateres fra nyeste kall" />
+                                    <Tag Text="@(flow.LastResult is { } r ? H.StatusText(r) : "Ikke kjørt")" Color="@(flow.LastResult is { } c ? H.Color(c) : UiColor.Neutral)" Title="Siste importerte resultat" />
+                                </div>
+                                <Table Caption="@($"Historikk for {flow.Name}")" Compact="true" Stacked="true" data-testid="he-flow-history">
                                     <thead><tr><th scope="col">Når</th><th scope="col">Hva</th><th scope="col">Detaljer</th></tr></thead>
                                     <tbody>
                                         @foreach (var e in flow.History)
                                         {
                                             <tr data-testid="he-history-event" data-kind="@e.Kind">
-                                                <td>@e.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                                <td data-label="Når">@e.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
                                                 <th scope="row">@H.HistoryKindText(e.Kind)</th>
-                                                <td>@e.Text @if (e.Href is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Target="_blank" Title="Åpner pull request-siden i Azure DevOps">Pull request</Button> }</td>
+                                                <td data-label="Detaljer">@e.Text @if (e.Href is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Target="_blank" Title="Åpner pull request-siden i Azure DevOps">Pull request</Button> }</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </Table>
-                            </Details>
-                        </div>
+                            </div>
+                        }
                     }
                 </Details>
             }
         </section>
     };
 
+    /// <summary>The prerequisites per group, what is open (missing, not confirmed, the user's word) first; what BirkNext saw itself is folded.</summary>
     private RenderFragment Prerequisites(IReadOnlyList<HeadlessE2ePrerequisite> list) => __builder =>
     {
-        <CheckList Label="Forutsetninger" data-testid="he-prereqs">
-            @foreach (var p in list)
+        var open = H.Grouped(list.Where(p => !H.InOrder(p.State)));
+        var done = H.Grouped(list.Where(p => H.InOrder(p.State)));
+        var doneCount = list.Count(p => H.InOrder(p.State));
+        <div class="hle-prereqs" data-testid="he-prereqs">
+            @foreach (var (group, items) in open) { @PrerequisiteGroup(group, items) }
+            @if (open.Count == 0 && list.Count > 0)
+            {
+                <p class="hle-muted" data-testid="he-prereqs-none-open">Ingenting mangler.</p>
+            }
+            @if (doneCount > 0)
+            {
+                <Details Summary="@($"{doneCount} i orden")" Quiet="true" Open="@_doneOpen" OpenChanged="v => _doneOpen = v"
+                         SummaryTitle="Det BirkNext har sett selv: en push, en importert kjøring eller noe funnet på denne maskinen" data-testid="he-prereqs-done">
+                    @foreach (var (group, items) in done) { @PrerequisiteGroup(group, items) }
+                </Details>
+            }
+        </div>
+    };
+
+    private RenderFragment PrerequisiteGroup(string group, IReadOnlyList<HeadlessE2ePrerequisite> items) => __builder =>
+    {
+        <CheckList Compact="true" Heading="@group" Label="@($"Forutsetninger: {group}")" data-testid="he-prereq-group" data-group="@group">
+            @foreach (var p in items)
             {
                 <CheckRow Label="@p.Title" Detail="@p.Detail" Status="@H.CheckOf(p.State)" StatusText="@p.StateText" data-testid="he-prereq" data-key="@p.Key" data-state="@p.State"
                           StatusTooltip="@(p.State == HeadlessE2ePrerequisiteState.UserConfirmed ? "Du har bekreftet dette; BirkNext har ikke sjekket det selv" : null)">
                     <Actions>
                         @if (p.FixText is { Length: > 0 } fix)
                         {
-                            @if (p.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href">@fix</Button> }
+                            @if (p.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Title="@fix">@fix</Button> }
                             else { <span class="hle-muted">@fix</span> }
                         }
                     </Actions>
                 </CheckRow>
             }
         </CheckList>
+    };
+
+    /// <summary>A field's own status on Oppsett (the whole list lives on Oversikt): the prerequisite's words and colour, never greener.</summary>
+    private RenderFragment FieldStatus(string key, string label) => __builder =>
+    {
+        @if ((_overview?.Prerequisites ?? []).FirstOrDefault(p => p.Key == key) is { } p)
+        {
+            <FactRow Label="@label" Class="hle-field-status" data-testid="he-prereq" data-key="@p.Key" data-state="@p.State" data-status="@H.CheckOf(p.State)">
+                <Tag Text="@p.StateText" Color="@H.Color(p.State)" Title="@($"{p.Detail}{(p.FixText is { Length: > 0 } fix ? $" {fix}" : "")}")" />
+            </FactRow>
+        }
     };
 
     private RenderFragment FlowResult(HeadlessE2eFlowResultView flow, bool open) => __builder =>
