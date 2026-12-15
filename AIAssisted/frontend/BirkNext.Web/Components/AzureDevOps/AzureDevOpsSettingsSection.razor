@@ -2,7 +2,9 @@
 
 @*
     System Settings › Azure DevOps (2026-12-15, user: rename «Azure DevOps – Test Plans» to «Azure DevOps» with kit tabs). English.
-    Connection: the organization and the encrypted PAT connection (shared with Test Plans and Delivery Reporting). Test Plans: unchanged (default
+    Connection: the organization and the encrypted PAT connection (shared with Test Plans and Delivery Reporting) and, since 2026-12-15, «Work items
+    and code» (AdoWorkItemsSettings): the project, default repository and branch Change Traceability, Pipeline Review, Dependency Review and Story
+    closure read through the same connection (the old Platform card «Azure DevOps Integration» is gone; ?section=platform opens this tab). Test Plans: unchanged (default
     destination, field defaults, creates to check). Pipelines: Headless E2E's variable group, identities and ID-porten TEST variable names — shown
     only when Feature Visibility shows Headless E2E. «…&tab=connection|test-plans|pipelines» opens a tab; the old section id
     azure-devops-test-plans opens Test Plans (SystemSettings redirects it). A hidden or unknown tab opens Test Plans.
@@ -10,7 +12,7 @@
 <section class="ado-section" aria-labelledby="ado-title" data-testid="ado-section">
     <header class="ado-header">
         <h2 id="ado-title" class="ado-title">Azure DevOps</h2>
-        <p class="ado-muted">The connection BirkNext uses for Azure DevOps, where manual test cases go, and what Headless E2E's pipeline reads.</p>
+        <p class="ado-muted">The one connection every Azure DevOps feature uses, where manual test cases go, and what Headless E2E's pipeline reads.</p>
     </header>
     <Tabs Items="Items" Selected="@_tab" SelectedChanged="SelectAsync" Label="Azure DevOps settings" TestIdPrefix="ado-tab-" IdPrefix="ado-tab-" PanelIdPrefix="ado-panel-" />
     <div id="@("ado-panel-" + _tab)" role="tabpanel" aria-labelledby="@("ado-tab-" + _tab)" class="ado-panel" data-testid="ado-panel" data-tab="@_tab">
@@ -18,6 +20,7 @@
         {
             case ConnectionTab:
                 <AdoTestPlansSettingsCard @key="ConnectionTab" Part="AdoTestPlansSettingsCard.AdoSettingsPart.Connection" />
+                <AdoWorkItemsSettings @key="@(ConnectionTab + "-work")" />
                 break;
             case PipelinesTab:
                 <AdoPipelinesSettings @key="PipelinesTab" />
@@ -33,6 +36,8 @@
     public const string SectionId = "azure-devops";
     /// <summary>The section's id until 2026-12-15; its links open the Test Plans tab.</summary>
     public const string RetiredTestPlansSectionId = "azure-devops-test-plans";
+    /// <summary>The Platform section («Azure DevOps (Change Traceability)», read-only appsettings) until 2026-12-15; its links open the Connection tab.</summary>
+    public const string RetiredPlatformSectionId = "platform";
     public const string ConnectionTab = "connection";
     public const string TestPlansTab = "test-plans";
     public const string PipelinesTab = "pipelines";
@@ -52,7 +57,7 @@
 
     private IReadOnlyList<Tabs.TabItem> Items =>
     [
-        new(ConnectionTab, "Connection", IconName.Link, Tip: "The organization and the personal access token (stored encrypted), shared with Test Plans and Delivery Reporting"),
+        new(ConnectionTab, "Connection", IconName.Link, Tip: "The organization and the personal access token (stored encrypted) every Azure DevOps feature uses, and the project Change Traceability, Pipeline Review, Dependency Review and Story closure read"),
         new(TestPlansTab, "Test Plans", IconName.Tasklist, Tip: "Where manual test cases go: the default test plan and test suite, and field defaults"),
         .. PipelinesShown
             ? new Tabs.TabItem[] { new(PipelinesTab, "Pipelines", IconName.Rocket, Tip: "The variable group, identities and ID-porten TEST variable names Headless E2E's pipeline reads. Names only") }

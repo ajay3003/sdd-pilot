@@ -83,6 +83,8 @@ builder.Services.AddHttpClient<ISpecificationFormatApiService, SpecificationForm
 // Plan & prepare → Export to Azure DevOps: offline XLSX / CSV import files (no Azure DevOps connection).
 builder.Services.AddHttpClient<IAdoExportApiService, AdoExportApiService>(client => client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IAdoTestPlansApiService, AdoTestPlansApiService>(client => client.BaseAddress = backendBase);
+// 2026-12-15: System Settings › Azure DevOps › Connection › «Work items and code» (the one connection every Azure DevOps feature uses).
+builder.Services.AddHttpClient<ISourceControlSettingsApiService, SourceControlSettingsApiService>(client => client.BaseAddress = backendBase);
 
 builder.Services.AddSingleton<FeatureVisibilityService>();
 builder.Services.AddSingleton<SchemaStudioService>();

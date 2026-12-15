@@ -1,0 +1,142 @@
+@using BirkNext.SourceControl
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* System Settings › Azure DevOps › Connection › «Work items and code» (2026-12-15, user: «Azure DevOps (Change Traceability) — this also looks
+   duplicate and OLD?? Maybe remove and change the feature to use the new.»). The old read-only «Azure DevOps Integration» card (appsettings +
+   ADO_PAT) is gone: Change Traceability, Pipeline Review, Dependency Review (Renovate runs) and Story closure use the connection above, with the
+   project, default repository and default branch chosen here. English like every System Settings section; kit components only. Opening the tab
+   reads BirkNext's own settings; Azure DevOps is contacted only by «Check project and repository». Not configured is never shown as a pass. *@
+@if (_api is not null)
+{
+    <Card Title="Work items and code" Icon="IconName.Branching" Compact="true" data-testid="ado-work"
+          Description="What Change Traceability, Pipeline Review, Dependency Review (Renovate runs) and Story closure read through this connection. Saving is local: nothing changes in Azure DevOps.">
+        <Actions>
+            @if (_status is { } head)
+            {
+                <StatusPill Text="@(head.Configured ? "Configured" : "Not configured")" Color="@(head.Configured ? UiColor.Success : UiColor.Neutral)" Live="true"
+                            Tooltip="@(head.Configured ? "A connection with a stored token and a project are known" : head.Reason)" data-testid="ado-work-state" />
+            }
+        </Actions>
+        <ChildContent>
+            @if (_status is not { } s)
+            {
+                @if (_loadError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="ado-work-loading">@_loadError
+                        <Button Size="UiSize.Sm" OnClick="LoadAsync" Title="Read these settings again" data-testid="ado-work-retry">Retry</Button></Alert>
+                }
+                else { <Spinner Label="Reading the settings…" data-testid="ado-work-loading" /> }
+            }
+            else
+            {
+                @if (!s.Configured) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="ado-work-reason">@s.Reason</Alert> }
+                <DescriptionList WideTerms="true" data-testid="ado-work-summary" Entries="@([
+                    new("Connection", s.Organization is null ? "None yet" : s.ConnectionName != s.Organization ? $"{s.Organization} · {s.ConnectionName}" : s.Organization, TestId: "ado-work-org"),
+                    new("Project", s.Project is null ? "Not chosen" : s.ProjectOrigin is { } origin ? $"{s.Project} (from {origin})" : s.Project, TestId: "ado-work-project-value"),
+                    new("Default repository", s.Repository ?? "Not set: each feature names its repository", TestId: "ado-work-repository-value"),
+                    new("Default branch", s.Branch, Mono: true, TestId: "ado-work-branch-value")])" />
+                <Details Summary="Change" Quiet="true" Open="@_editOpen" OpenChanged="v => _editOpen = v" SummaryTestId="ado-work-edit-toggle"
+                         SummaryTitle="Choose the connection, project, default repository and default branch" data-testid="ado-work-edit">
+                    <FormStack>
+                        @if (s.Connections.Count > 1)
+                        {
+                            <Select Label="Connection" Items="ConnectionItems(s)" Value="@(_connectionId?.ToString() ?? "")" ValueChanged="v => _connectionId = Guid.TryParse(v, out var id) ? id : null"
+                                    Help="Empty: the Test Plans default connection, else the first one" TestId="ado-work-connection" />
+                        }
+                        <TextInput Label="Project (optional)" Help="Empty: the project of the Test Plans default destination" Placeholder="@(s.ProjectOrigin == "Test Plans default destination" ? s.Project : "M2LB")"
+                                   @bind-Value="_project" TestId="ado-work-project" />
+                        <TextInput Label="Default repository (optional)" Help="The repository name or id Change Traceability and Renovate runs read when none is named" @bind-Value="_repository" TestId="ado-work-repository" />
+                        <TextInput Label="Default branch (optional)" Help="Empty: main" Placeholder="main" @bind-Value="_branch" TestId="ado-work-branch" />
+                    </FormStack>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_busy" OnClick="SaveAsync"
+                            Title="@(_busy ? "Saving …" : "Saves these defaults on this machine; nothing changes in Azure DevOps")" data-testid="ado-work-save">Save</Button>
+                </Details>
+                @if (_tester is not null)
+                {
+                    <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Disabled="@(_busy || !s.Configured)" OnClick="CheckAsync"
+                            Title="@(!s.Configured ? "Add a connection and choose a project first" : _busy ? "Waiting for Azure DevOps …" : "Reads the organization, the project and the default repository (read-only)")"
+                            data-testid="ado-work-check">Check project and repository</Button>
+                }
+                @if (_check is { } check)
+                {
+                    <Alert Severity="@(check.OverallSuccess ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="ado-work-check-result">
+                        @(check.OverallSuccess ? "The organization, the project and the default repository answer." : check.ErrorMessage)</Alert>
+                    @if (check.Checks.Count > 0)
+                    {
+                        <Table Caption="Checks" Compact="true" Stacked="true">
+                            <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Detail</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in check.Checks)
+                                {
+                                    <tr data-testid="ado-work-check-row">
+                                        <th scope="row">@c.Name</th>
+                                        <td data-label="Result"><Tag Text="@(c.Success ? "OK" : "Failed")" Color="@(c.Success ? UiColor.Success : UiColor.Danger)" /></td>
+                                        <td data-label="Detail">@c.Detail</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </Table>
+                    }
+                }
+                @if (_notice is { } notice) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="ado-work-notice">@notice</Alert> }
+                @if (_error is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="ado-work-error">@error</Alert> }
+            }
+        </ChildContent>
+    </Card>
+}
+
+@code {
+    private ISourceControlSettingsApiService? _api;
+    private ImplementationTraceabilityApiService? _tester;
+    private SourceControlStatus? _status;
+    private AzureDevOpsConnectionTestResultDto? _check;
+    private string? _loadError, _notice, _error, _project, _repository, _branch;
+    private Guid? _connectionId;
+    private bool _busy, _editOpen;
+
+    private static IReadOnlyList<Select.Item> ConnectionItems(SourceControlStatus s) =>
+        [new("", "Default"), .. s.Connections.Select(c => new Select.Item(c.Id.ToString(), c.DisplayName != c.Organization ? $"{c.Organization} · {c.DisplayName}" : c.Organization))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Optional services: a host without them (a component test of the Connection tab) shows the connection card only.
+        _api = Services.GetService(typeof(ISourceControlSettingsApiService)) as ISourceControlSettingsApiService;
+        _tester = Services.GetService(typeof(ImplementationTraceabilityApiService)) as ImplementationTraceabilityApiService;
+        if (_api is not null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        var (status, error) = await _api!.StatusAsync();
+        if (status is null) { _loadError = "The settings could not be read." + (error is null ? "" : $" ({error})"); return; }
+        Apply(status);
+    }
+
+    private void Apply(SourceControlStatus status)
+    {
+        _status = status;
+        (_connectionId, _project, _repository, _branch) = (status.Defaults.ConnectionId, status.Defaults.Project, status.Defaults.Repository, status.Defaults.Branch);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || _api is null) return;
+        (_busy, _notice, _error, _check) = (true, null, null, null);
+        var (status, error) = await _api.SaveDefaultsAsync(new SourceControlDefaults { ConnectionId = _connectionId, Project = _project, Repository = _repository, Branch = _branch });
+        _busy = false;
+        if (status is null) { _error = error ?? "The settings could not be saved."; return; }
+        Apply(status);
+        _editOpen = false;
+        _notice = "Saved on this machine. Nothing was changed in Azure DevOps.";
+    }
+
+    private async Task CheckAsync()
+    {
+        if (_busy || _tester is null) return;
+        (_busy, _notice, _error) = (true, null, null);
+        _check = await _tester.TestConnectionAsync();
+        _busy = false;
+    }
+}

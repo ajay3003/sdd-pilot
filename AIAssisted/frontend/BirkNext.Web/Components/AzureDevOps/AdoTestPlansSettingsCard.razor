@@ -77,13 +77,13 @@
     {
         var view = _view!;
         <Card Title="Connection" Icon="IconName.Link" Compact="true" data-testid="ats-connection"
-              Description="The organization and personal access token (PAT) Test Plans and Delivery Reporting use. Headless E2E never uses it: its push goes through your own Git and Git Credential Manager.">
+              Description="The organization and personal access token (PAT) every Azure DevOps feature uses: Test Plans, Delivery Reporting, Change Traceability, Pipeline Review, Dependency Review and Story closure. Headless E2E never uses it: its push goes through your own Git and Git Credential Manager.">
             <Actions>@if (Part != AdoSettingsPart.All) { @Overall() }</Actions>
             <ChildContent>
                 @if (view.Connections.Count == 0)
                 {
                     <EmptyState Inline="true" Icon="IconName.Link" Title="No Azure DevOps connection yet." data-testid="ats-no-connection"
-                                Message="Add the organization and a personal access token (PAT) once. Delivery Reporting uses the same connection." />
+                                Message="Not configured: add the organization and a personal access token (PAT) once. Every Azure DevOps feature uses the same connection." />
                 }
                 else
                 {
@@ -110,7 +110,7 @@
                              SummaryTitle="The organization and a personal access token, stored encrypted on this machine" data-testid="ats-add">
                         <FormStack>
                             <TextInput Label="Organization" Help="The name in https://dev.azure.com/organization, or the whole address" Placeholder="myorganization" @bind-Value="_org" TestId="ats-org" />
-                            <TextInput Label="Personal access token (PAT)" Type="password" Help="Stored encrypted on this machine and never shown again. Needs read and write access to Test Management and Work Items"
+                            <TextInput Label="Personal access token (PAT)" Type="password" Help="Stored encrypted on this machine and never shown again. Needs read and write access to Test Management and Work Items, and read access to Code and Build for Change Traceability, Pipeline Review and Story closure"
                                        @bind-Value="_pat" TestId="ats-pat" />
                         </FormStack>
                         <div class="ats-actions">
