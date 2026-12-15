@@ -87,6 +87,28 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
+    public void A_high_finding_makes_the_pill_Not_ready_but_never_disables_the_action()
+    {
+        // 2026-12-15 user rule for every ReviewPage: findings feed the pill's state, never RunDisabledReason; only prerequisites disable the action.
+        ReadinessActionContext? seen = null;
+        var cut = Page(p => p.Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })));
+
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "the pill says the same as the findings summary");
+        cut.Find("[data-testid=rv-readiness-card]").GetAttribute("data-state").Should().Be("NotReady");
+        seen!.DisabledReason.Should().BeNull("a finding is a result, not a missing prerequisite: Check again stays enabled");
+        seen.CanRun.Should().BeTrue();
+
+        var blocked = Page(p => p.Add(x => x.Report, ReadinessReport.From([new ReadinessNeed("No analysed source")], "Ready to run.", null))
+            .Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => { seen = ctx; return Text("action", "Run review"); })));
+        seen!.DisabledReason.Should().Be("No analysed source", "a real prerequisite still disables the action");
+        blocked.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
+
+        Page(data: Default with { Findings = [.. Findings.Where(f => f.Severity == ReviewSeverity.Medium)] })
+            .Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("Ready", "Medium and Low never make the pill Not ready");
+    }
+
+    [Fact]
     public void Identical_findings_across_environments_are_one_card_with_environment_badges_and_production_is_never_shown()
     {
         var cut = Page();

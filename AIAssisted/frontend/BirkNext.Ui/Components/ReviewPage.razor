@@ -13,10 +13,13 @@
         severity group is one muted line;
      8. the review's own extras (Contract Testing, Kjør som, testplans …) as kit Tabs through a slot;
      9. history: the latest runs + «Compare» (CompareHref, where the review has a compare view), in a fold-out.
+   2026-12-15 (user rule for every ReviewPage): a High/Critical finding makes the pill and the card «Not ready», the same as the result summary,
+   but the action (Run / Check again) stays enabled: findings feed the pill's state, never RunDisabledReason; only the page's prerequisites
+   (Report) disable the action.
    Built-in guarantees: one readiness, no banner per tab, the summary = the findings, the text budget, no flicker (the state is the reported one;
    fold-outs are kit Details), no product names in the title (they are evidence), severity colours from the kit. *@
 <ReadinessPage Title="@Title" Evidence="@Evidence" Purpose="@Purpose" GuideHref="@GuideHref" GuideTitle="@GuideTitle" GuideText="@GuideText"
-               Report="@Report" OnPillClick="OnPillClick" OnCheckAgain="OnCheckAgain" OnFix="OnFix" CardGuideHref="@CardGuideHref" CardContent="@CardContent"
+               Report="@PillReport" ActionReport="@Report" OnPillClick="OnPillClick" OnCheckAgain="OnCheckAgain" OnFix="OnFix" CardGuideHref="@CardGuideHref" CardContent="@CardContent"
                Latest="@Latest" LatestHref="@LatestHref" LatestLinkText="@LatestLinkText"
                Loading="@Loading" LoadingText="@LoadingText" Error="@Error" Empty="@Empty" Action="@Action" ActionDisabledReason="@ActionDisabledReason"
                Language="@Language" TestIdPrefix="@TestIdPrefix" Class="@UiClass.Join("ui-review-page", Class)" data-ui-review-page @attributes="AdditionalAttributes">
@@ -269,6 +272,18 @@
 
     /// <summary>The summary, from the same findings as the cards.</summary>
     public ReviewSummary Summary => ReviewFindings.Summarize(Findings, Coverage);
+
+    /// <summary>The pill's and card's report: the page's prerequisites (<see cref="Report"/>) plus a blocker for the High/Critical findings, so the
+    /// pill says the same as the summary. The action keeps <see cref="Report"/> (ReadinessPage.ActionReport): findings never disable it.</summary>
+    public ReadinessReport? PillReport
+    {
+        get
+        {
+            if (Report is not { } report || report.State is ToolReadinessState.Checking or ToolReadinessState.NotReady) return Report;
+            var serious = Summary.Evaluation.Blockers.FirstOrDefault(f => f.Area == "findings");
+            return serious is null ? report : ReadinessReport.Evaluate([serious, .. report.Evaluation.Facts], checkedAt: report.CheckedAt);
+        }
+    }
 
     private IReadOnlyList<ReviewFinding> Shown => _node is null ? Merged : Merged.Where(f => f.Nodes.Contains(_node)).ToList();
 

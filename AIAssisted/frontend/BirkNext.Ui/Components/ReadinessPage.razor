@@ -136,6 +136,9 @@
     [Parameter] public RenderFragment<ReadinessActionContext>? Action { get; set; }
     /// <summary>What only the action knows (e.g. «Waiting for git …»); said after the report's blocker.</summary>
     [Parameter] public string? ActionDisabledReason { get; set; }
+    /// <summary>2026-12-15 (user rule for every review): the prerequisites only, when they differ from <see cref="Report"/> (ReviewPage adds its
+    /// High/Critical findings to the pill and the card, never to the action). The action's disabled reason comes from this report.</summary>
+    [Parameter] public ReadinessReport? ActionReport { get; set; }
     /// <summary>The latest result or summary, from the same data as the details.</summary>
     [Parameter] public RenderFragment? Results { get; set; }
     /// <summary>Findings and history, folded when long.</summary>
@@ -154,7 +157,8 @@
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private ReadinessActionContext ActionContext => new(Report?.RunDisabledReason ?? ActionDisabledReason, Report?.CanRun ?? true, Report);
+    private ReadinessReport? Prerequisites => ActionReport ?? Report;
+    private ReadinessActionContext ActionContext => new(Prerequisites?.RunDisabledReason ?? ActionDisabledReason, Prerequisites?.CanRun ?? true, Prerequisites);
 
     protected override void OnParametersSet()
     {

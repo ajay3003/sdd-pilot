@@ -128,6 +128,23 @@ public sealed class MessagingReviewPageTests : BunitContext
     }
 
     [Fact]
+    public void A_publish_before_commit_finding_makes_the_pill_Not_ready_and_Run_stays_enabled()
+    {
+        _review = Review() with
+        {
+            Findings = [.. Review().Findings, new("publish-before-commit:OrderService:Create:20", MessagingFindingKind.PublishBeforeCommit, MessagingFindingSeverity.High,
+                "OrderService.Create: sends before the data is saved", MessagingReviewText.PublishBeforeCommitText, "OrderService.Create", [Ref(18), Ref(20)])],
+        };
+        var page = Page();
+
+        page.Find("[data-testid=mr-summary]").GetAttribute("data-state").Should().Be("NotReady");
+        page.Find("[data-testid=mr-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "the pill says the same as the findings summary");
+        var run = page.Find("[data-testid=mr-run]");
+        run.HasAttribute("disabled").Should().BeFalse("findings never disable Run: only prerequisites do");
+        run.GetAttribute("aria-disabled").Should().NotBe("true");
+    }
+
+    [Fact]
     public void The_message_flow_diagram_is_built_from_the_analysed_handlers()
     {
         var page = Page();
