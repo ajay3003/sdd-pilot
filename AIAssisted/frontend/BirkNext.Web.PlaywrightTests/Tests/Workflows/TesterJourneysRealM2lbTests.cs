@@ -213,16 +213,17 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         Log("Import queue: " + string.Join(" | ", states));
         // The pages' «Prosjekt» is M2LB (a journey that imports another project leaves that one selected).
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        var select = page.GetByTestId("project-selector-select");
-        await select.WaitForAsync(new() { Timeout = 240000 });
-        var selected = (await select.EvaluateAsync<string>("s => s.options[s.selectedIndex]?.textContent?.trim() ?? ''")) ?? "";
+        // 2026-12-15: the project is chosen in the header context bar («Prosjekt: X ▾»), the same on every page.
+        var trigger = page.GetByTestId("context-bar-project-trigger");
+        await trigger.WaitForAsync(new() { Timeout = 240000 });
+        var selected = ProjectName(await trigger.InnerTextAsync());
         if (selected != "M2LB")
         {
-            var options = await select.EvaluateAsync<string[][]>("s => [...s.options].map(o => [o.value, o.textContent.trim()])");
-            Log($"Prosjekt was «{selected}»; choosing M2LB among: " + string.Join(", ", options.Select(o => o[1])));
-            await select.SelectOptionAsync(options.Last(o => o[1] == "M2LB")[0]);
-            await Assertions.Expect(page.GetByTestId("project-selector-switching")).ToHaveCountAsync(0, new() { Timeout = 240000 });
-            (await select.EvaluateAsync<string>("s => s.options[s.selectedIndex]?.textContent?.trim() ?? ''")).Should().Be("M2LB");
+            await trigger.ClickAsync();
+            var options = page.GetByTestId("context-bar-project-option");
+            Log($"Prosjekt was «{selected}»; choosing M2LB among: " + string.Join(", ", (await options.AllInnerTextsAsync()).Select(t => t.Trim())));
+            await options.Filter(new() { HasTextRegex = new Regex("^\\s*M2LB\\s*$") }).Last.ClickAsync();
+            await Assertions.Expect(trigger).ToHaveTextAsync(new Regex(":\\s*M2LB\\s*$"), new() { Timeout = 240000 });
         }
         return string.Join(" | ", states);
     }
@@ -1349,7 +1350,7 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
             catch (PlaywrightException)
             {
                 Log($"Dependency Review · Automation ({(fresh ? "page load" : "in-app link")}): «{(await automation.GetByTestId("rc-cases-no-project").InnerTextAsync()).Trim()}» while «Prosjekt» is "
-                    + (await page.GetByTestId("project-selector-select").CountAsync() > 0 ? await page.GetByTestId("project-selector-select").EvaluateAsync<string>("s => s.options[s.selectedIndex]?.textContent?.trim() ?? ''") : "(no selector on this page)"));
+                    + (await page.GetByTestId("context-bar-project-trigger").CountAsync() > 0 ? ProjectName(await page.GetByTestId("context-bar-project-trigger").InnerTextAsync()) : "(no context bar on this page)"));
                 return null;
             }
         }
@@ -1473,6 +1474,9 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         if (await page.GetByTestId("mtp-approve-anyway").CountAsync() > 0) await page.GetByTestId("mtp-approve-anyway").ClickAsync();
         await Assertions.Expect(page.GetByTestId("mtp-status")).ToHaveAttributeAsync("data-state", expectState, new() { Timeout = 30000 });
     }
+
+    /// <summary>«Prosjekt: M2LB» (the context bar's trigger text) → «M2LB».</summary>
+    private static string ProjectName(string trigger) => trigger.Contains(':') ? trigger[(trigger.IndexOf(':') + 1)..].Trim() : trigger.Trim();
 
     private static ILocator DtrGroup(IPage page, string id) => page.Locator($"[data-testid=dtr-group][data-group='{id}']");
 

@@ -116,22 +116,27 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             var linkResponse = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation", new() { Headers = ApiHeaders });
             linkBefore = linkResponse.Status == 200 ? await linkResponse.TextAsync() : null;
 
-            await steps.RunAsync("The menu has its own Headless E2E section; Oversikt shows the prerequisites, none green before a push or a run", async () =>
+            await steps.RunAsync("The menu has its own Headless E2E section; Oversikt is one readiness card, never Klar before a push or a run", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.Locator("nav a[href$='headless-e2e/review']").First).ToBeAttachedAsync(new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
-                var states = await page.GetByTestId("he-prereq").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
-                foreach (var key in new[] { "repository", "secret", "sign-in", "pipeline" })
-                    states.Should().NotContain($"{key}=Verified", $"{key} is never green before BirkNext saw it");
-                var open = await page.Locator("[data-testid=he-prereqs] > [data-testid=he-prereq-group] [data-testid=he-prereq]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-state'))");
-                open.Should().NotContain(new[] { "Verified", "Found" }, "what is in order is folded under «N i orden», never among the open rows");
+                var card = page.GetByTestId("he-readiness-card");
+                await Assertions.Expect(card).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 60000 });
+                var state = await card.GetAttributeAsync("data-state");
+                state.Should().NotBe("Ready", "the repository, the secret, the sign-in and the pipeline are never green before BirkNext saw them");
+                await Assertions.Expect(page.GetByTestId("he-readiness-pill")).ToHaveAttributeAsync("data-state", state!);
+                var items = await card.GetByTestId("he-readiness-card-items").Locator("li").AllInnerTextsAsync();
                 await Assertions.Expect(page.GetByTestId("he-no-results")).ToContainTextAsync("Resultater");
-                await Assertions.Expect(page.GetByTestId("he-next-step")).ToBeVisibleAsync();
-                await Assertions.Expect(page.GetByTestId("he-next-step-action")).ToHaveCountAsync(1);
-                (await page.GetByTestId("he-next-step").GetAttributeAsync("data-key")).Should().NotBeNullOrEmpty("«Neste steg» always names one action");
+                if (state == "NotReady")
+                    await Assertions.Expect(page.GetByTestId("he-next-step")).ToHaveCountAsync(0); // the card's first blocker is the next step
+                else
+                {
+                    await Assertions.Expect(page.GetByTestId("he-next-step-action")).ToHaveCountAsync(1);
+                    (await page.GetByTestId("he-next-step").GetAttributeAsync("data-key")).Should().NotBeNullOrEmpty("«Neste steg» always names one action");
+                }
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-overview-1440.png"), FullPage = true });
-                return string.Join(", ", states);
+                return state + ": " + string.Join(" | ", items.Select(i => i.Split('\n')[0].Trim()));
             });
 
             await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Headless E2E overview")).ToString());
@@ -184,40 +189,35 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await section.GetByTestId("ado-pipelines-variable-names-text").TextContentAsync() ?? "";
             });
 
-            await steps.RunAsync("Oversikt: the active stand-in QA is taken into use and the linked repository is named", async () =>
+            await steps.RunAsync("Oversikt: the stand-in QA chosen in the header is taken into use (no button) and the linked repository is the repository item's detail", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                var env = page.GetByTestId("he-environment");
-                await Assertions.Expect(env).ToBeVisibleAsync(new() { Timeout = 120000 });
-                await Assertions.Expect(env).Not.ToHaveAttributeAsync("data-kind", "Unknown", new() { Timeout = 60000 });
-                var kind = await env.GetAttributeAsync("data-kind");
-                kind.Should().BeOneOf("NotSaved", "Differs", "Saved", "the active profile is the stand-in QA");
-                if (kind != "Saved")
-                {
-                    (await env.Locator("select, input").CountAsync()).Should().Be(0, "the environment is chosen in Target Environments only, never switched silently");
-                    await env.GetByTestId("he-environment-use").ClickAsync();
-                }
-                await Assertions.Expect(env).ToHaveAttributeAsync("data-kind", "Saved", new() { Timeout = 60000 });
-                await Assertions.Expect(page.GetByTestId("he-environment-text")).ToContainTextAsync("Kjører mot: M2LB QA (stand-in)");
-                await Assertions.Expect(page.GetByTestId("he-repository-text")).ToContainTextAsync("Skriver til:");
-                await Assertions.Expect(page.GetByTestId("he-repository-change")).ToHaveAttributeAsync("href", "/admin/system-settings?section=git-sources#gss-test-automation");
-                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=repository]")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.GetByTestId("context-bar-environment-trigger")).ToContainTextAsync("M2LB QA (stand-in)", new() { Timeout = 120000 });
+                var card = page.GetByTestId("he-readiness-card");
+                await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
+                var items = card.GetByTestId("he-readiness-card-items").Locator("li");
+                var differs = items.Filter(new() { HasText = "Lagret QA-miljø er et annet" });
+                if (await differs.CountAsync() > 0) await differs.GetByTestId("he-readiness-card-fix-action").ClickAsync(); // an earlier saved one: only on request
+                await Assertions.Expect(items.Filter(new() { HasText = "QA-miljø" })).ToHaveCountAsync(0, new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByText("Bruk det aktive miljøet")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.GetByTestId("he-environment")).ToHaveCountAsync(0); // no separate box
+                var settings = await (await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings", new() { Headers = ApiHeaders })).TextAsync();
+                settings.Should().Contain("M2LB QA (stand-in)", "the active QA is saved for Headless E2E");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-overview-environment-1440.png"), FullPage = true });
-                return kind + " → Saved";
+                return "Saved";
             });
 
-            await steps.RunAsync("Sjekk oppsettet on Oversikt: git, the repository address, the test account and QA each with a state; no password asked", async () =>
+            await steps.RunAsync("Sjekk oppsettet on Oversikt («Sjekk på nytt» in the readiness card): checked time shown, nothing about QA missing, no password asked", async () =>
             {
-                await page.GetByTestId("he-setup-check").ClickAsync();
-                var items = page.GetByTestId("he-setup-check-items");
-                await Assertions.Expect(items).ToBeVisibleAsync(new() { Timeout = 60000 });
-                foreach (var key in new[] { "git", "repository", "account", "environment" })
-                    await Assertions.Expect(items.Locator($"[data-testid=he-check-item][data-key={key}]")).ToHaveCountAsync(1);
-                await Assertions.Expect(items.Locator("[data-testid=he-check-item][data-key=environment]")).ToHaveAttributeAsync("data-state", "Ok");
+                var card = page.GetByTestId("he-readiness-card");
+                await card.GetByTestId("he-readiness-card-check-again").ClickAsync();
+                await Assertions.Expect(card.GetByTestId("he-readiness-card-checked")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 60000 });
+                await Assertions.Expect(card.GetByTestId("he-readiness-card-items").Locator("li").Filter(new() { HasText = "QA-miljø" })).ToHaveCountAsync(0);
                 (await page.Locator("[data-testid=he-page] input[type=password]").CountAsync()).Should().Be(0);
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-setup-check-1440.png"), FullPage = true });
-                var states = await items.GetByTestId("he-check-item").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
-                return string.Join(", ", states);
+                var items = await card.Locator("li").AllInnerTextsAsync();
+                return (await card.GetAttributeAsync("data-state")) + ": " + string.Join(" | ", items.Select(i => i.Split('\n')[0].Trim()));
             });
 
             await steps.RunAsync("Generer og gjennomgå: files, the library as its own group, send disabled with its reason until a name is given", async () =>
@@ -273,7 +273,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/headless-e2e$"), new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("he-readiness-card")).ToBeVisibleAsync(new() { Timeout = 120000 });
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e?tab=setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/headless-e2e$"), new() { Timeout = 120000 });
                 await Assertions.Expect(page.Locator("nav a[href$='headless-e2e/setup']")).ToHaveCountAsync(0);
@@ -285,7 +285,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 var wide = await steps.NoHorizontalScrollAsync();
                 await page.SetViewportSizeAsync(390, 844);
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("he-readiness-card")).ToBeVisibleAsync(new() { Timeout = 120000 });
                 var narrow = await steps.NoHorizontalScrollAsync();
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-390-overview.png"), FullPage = true });
                 wide.Should().BeTrue("no horizontal scroll at 1440 px");
@@ -651,8 +651,8 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await idporten.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-setup-1440.png") });
 
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=integration-client]")).ToHaveCountAsync(1, new() { Timeout = 120000 });
-                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=integration-client]")).Not.ToHaveAttributeAsync("data-status", "Passed");
+                // Never green before a nightly run showed it: the ID-porten TEST client is listed in the readiness card (missing or a limit).
+                await Assertions.Expect(page.GetByTestId("he-readiness-card-items").Locator("li").Filter(new() { HasText = "ID-porten TEST-klient" })).ToHaveCountAsync(1, new() { Timeout = 120000 });
                 return reporter;
             });
 

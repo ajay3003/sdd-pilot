@@ -150,11 +150,12 @@ public static class SyntheticProjects
     }
 
     /// <summary>
-    /// The shared project selector (workspace header, page header or Plan & prepare's context bar) has <paramref name="name"/> selected — the
-    /// selected option, not merely an option in the list (every project's name is in the control).
+    /// The header context bar (2026-12-15: one «Prosjekt: X ▾» for every page) has <paramref name="name"/> chosen — the trigger's text, not
+    /// merely an item in the menu (every project's name is in the menu).
     /// </summary>
     public static Task ExpectSelectedProjectAsync(IPage page, string name, float timeoutMs = 120000) =>
-        Assertions.Expect(page.Locator("[data-testid=project-selector-select] option:checked").First).ToHaveTextAsync(name, new() { Timeout = timeoutMs });
+        Assertions.Expect(page.GetByTestId("context-bar-project-trigger")).ToHaveTextAsync(
+            new System.Text.RegularExpressions.Regex(@":\s*" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s*$"), new() { Timeout = timeoutMs });
 
     /// <summary>
     /// Imports <paramref name="archive"/> as <paramref name="name"/>, makes it the current project and confirms it after a reload (the selection is
