@@ -14,23 +14,23 @@ namespace BirkNext.Web.Services;
 public static class InfrastructureReviewPresentation
 {
     public const string Route = InfrastructureReviewNames.Route;
-    public const string OverviewView = "overview", EnvironmentsView = "environments", ChecksView = "checks", TestplanView = "testplan";
+    public const string ChecksView = "checks", EnvironmentsView = "environments", TestplanView = "testplan";
     public const string FeatureVisibilityHref = "/admin/system-settings?section=feature-visibility";
     public const string SourceInfrastructureHref = "/source-analysis?area=quality-evidence&view=infrastructure";
     public const string TargetEnvironmentsHref = "/admin/system-settings?section=target-environments";
     public const string AllEnvironments = "all";
+    public const string NoCodeTitle = "No infrastructure code for a test environment";
 
-    public static IReadOnlyList<Tabs.TabItem> Views(int environments, int attention) =>
+    /// <summary>2026-12-15 (ReviewPage): the review's extra tabs below the findings: the checks by area, the environments, the testplan.</summary>
+    public static IReadOnlyList<Tabs.TabItem> Views(int environments, int plans) =>
     [
-        new(OverviewView, "Overview", IconName.PieChart, Href: Route, Tip: "Readiness and a count per check."),
+        new(ChecksView, "Checks", IconName.ShieldCheckmark, Href: Route, Tip: "Each check area: what was found and what is stated."),
         new(EnvironmentsView, "Environments", IconName.Globe, Count: environments > 0 ? environments : null, Href: $"{Route}?view={EnvironmentsView}",
-            Tip: "QA, TT02 and the other test environments Terraform declares, with the Target Environment each matches. Production is never shown."),
-        new(ChecksView, "Checks", IconName.ShieldCheckmark, Count: attention > 0 ? attention : null, Href: $"{Route}?view={ChecksView}",
-            Tip: "Every check with the file and line it was read from, what it means and what to do."),
-        new(TestplanView, "Testplan", IconName.ClipboardCheckmark, Href: $"{Route}?view={TestplanView}", Tip: $"«{InfrastructureReviewNames.SmokePlanName}»: the cases a tester runs in QA."),
+            Tip: "The test environments the code declares, with the Target Environment each matches. Production is never shown."),
+        new(TestplanView, "Testplan", IconName.ClipboardCheckmark, Count: plans > 0 ? plans : null, Href: $"{Route}?view={TestplanView}", Tip: $"«{InfrastructureReviewNames.SmokePlanName}»: the cases a tester runs in QA."),
     ];
 
-    public static string View(string? value) => value is EnvironmentsView or ChecksView or TestplanView ? value : OverviewView;
+    public static string View(string? value) => value is EnvironmentsView or TestplanView ? value : ChecksView;
 
     // ── Target Environments → request ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -63,7 +63,7 @@ public static class InfrastructureReviewPresentation
         else switch (review.State)
         {
             case InfraReviewStates.NoTerraform:
-                facts.Add(ReadinessFacts.RequiredMissing(ReadinessAreas.Infrastructure, "No Terraform for QA or TT02 in this source", review.StateReason, analyse));
+                facts.Add(ReadinessFacts.RequiredMissing(ReadinessAreas.Infrastructure, NoCodeTitle, review.StateReason, analyse));
                 break;
             case InfraReviewStates.NeedsReanalysis:
                 facts.Add(ReadinessFact.Blocker(ReadinessAreas.Freshness, "The source was analysed before Infrastructure Review", review.StateReason, analyse));
@@ -72,28 +72,36 @@ public static class InfrastructureReviewPresentation
                 facts.Add(ReadinessFacts.RequiredMissing(ReadinessAreas.Sources, "No imported source", review.StateReason, new("Open Prosjektkilder", "/project-import")));
                 break;
             default:
+                // 2026-12-15: a High finding (G-WAF) makes the pill «Not ready» through the kit ReviewPage (the findings blocker), never here.
                 if (!review.Environments.Any(e => e.Kind == "QA"))
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Scope, "Terraform declares no QA environment", "the smoke test runs in QA; see Environments"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Scope, "No QA environment in the infrastructure code", "the smoke test runs in QA; see Environments"));
                 if (targets == 0)
                     facts.Add(ReadinessFact.Limit(ReadinessAreas.Target, "No QA or test Target Environment to compare with", "addresses are not compared",
                         new("Open Target Environments", TargetEnvironmentsHref)));
                 var attention = review.Count(InfraOutcome.Attention);
                 if (attention > 0)
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} need attention", "see Checks"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Configuration, $"{Plural(attention, "finding")} worth a look", "see the findings"));
                 var limits = review.Count(InfraOutcome.Limit);
                 if (limits > 0)
-                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{Plural(limits, "fact")} not stated or not comparable", "a limit, not a pass: see Checks"));
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{Plural(limits, "fact")} not stated or not comparable", "a limit, not a pass: see the findings"));
                 if (review.ProductionHidden > 0 || review.HiddenEnvironments > 0)
                     facts.Add(ReadinessFact.Info(ReadinessAreas.Scope, "Production and unknown environments are not shown", "they are removed before the checks run"));
                 break;
         }
         var ready = review is { State: InfraReviewStates.Reviewed } r
-            ? $"Ready: {Plural(r.Environments.Count, "environment")} read from {r.ArchiveName}; every check is backed by Terraform." : "Ready.";
+            ? $"Ready: {Plural(r.Environments.Count, "environment")} read from {r.ArchiveName}; every check is backed by the code." : "Ready.";
         return ReadinessReport.Evaluate(facts, new(Ready: ready), checkedAt);
     }
 
     public static string? Latest(InfraReviewResult? review) => review?.AnalyzedAt is { } at
         ? $"Source analysis {at.ToLocalTime():dd.MM.yyyy HH:mm} · {review.ArchiveName} (read on every open; nothing is called)" : null;
+
+    /// <summary>Checks › one area card: its findings that are cards (not stated facts), and its stated facts.</summary>
+    public static (int Cards, int Stated) AreaCounts(InfraReviewResult review, InfraCheck check, string environment)
+    {
+        var rows = Findings(review, check, environment);
+        return (rows.Count(f => f.Outcome != InfraOutcome.Ok), rows.Count(f => f.Outcome == InfraOutcome.Ok));
+    }
 
     // ── Outcomes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -189,4 +197,5 @@ public static class InfrastructureReviewPresentation
         : "The testplan holds no result for this case in its current round. Run it in QA from the testplan.";
 
     public static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+    public static string Plural(int n, string word, string plural) => $"{n} {(n == 1 ? word : plural)}";
 }

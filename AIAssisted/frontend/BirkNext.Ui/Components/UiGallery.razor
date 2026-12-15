@@ -419,6 +419,8 @@
             <EnvironmentPicker Options="_galleryEnvironments" TestId="ui-gallery-env-none" />
             @* 2026-12-15 (Gateway Review): an «Environment filter» on a tool page (English), with the base configuration of a source. *@
             <EnvironmentPicker Options="_galleryFilterEnvironments" Value="QA" Norwegian="false" Label="Environment filter" Tooltip="Whose configuration the page shows" TestId="ui-gallery-env-filter" />
+            @* 2026-12-15 (Infrastructure Review): «All environments» as the first option of an «Environment filter». *@
+            <EnvironmentPicker Options="_galleryAllEnvironments" Value="all" Norwegian="false" Label="Environment filter" Tooltip="Which environments the page shows" TestId="ui-gallery-env-all" />
         </div>
     </Card>
 
@@ -710,6 +712,8 @@
     ];
     private static readonly IReadOnlyList<EnvironmentPicker.Option> _galleryFilterEnvironments =
         [new("Default", "Base configuration", "base", "The settings every environment starts from"), new("Development", "Development", "development"), new("QA", "Qa", "qa")];
+    private static readonly IReadOnlyList<EnvironmentPicker.Option> _galleryAllEnvironments =
+        [new("all", "All environments", "all", "Every test environment the code declares"), new("QA", "QA", "qa"), new("DEV", "DEV", "development")];
     private bool? _answer;
     private string _name = "Iterasjon 14";
     private string? _tab = "overview";

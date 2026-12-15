@@ -1,101 +1,83 @@
 @page "/infrastructure-review"
 @using BirkNext.InfrastructureReview
+@using BirkNext.Reviews
+@using BirkNext.SourceDomains
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using I = BirkNext.Web.Services.InfrastructureReviewPresentation
+@using F = BirkNext.Web.Services.InfrastructureReviewFindings
 @implements IDisposable
 @inject IInfrastructureReviewApiService Api
 @inject FeatureVisibilityService Features
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IServiceProvider Services
 
 @*
-    2026-12-14: Infrastructure Review (Verktøy). The Terraform of the imported project, read by Source Analysis (BirkNext never parses Terraform
-    here), for QA, TT02 and the other test environments only — production and unknown environments are removed on the server before any check
-    runs, and never shown. Compared with this browser's Target Environments (addresses, health endpoint). Nothing is called. Every finding has
-    its file:line, what it means and what to do; «Not stated in Terraform» is a limit, never a pass. A secret is named by its key only.
-    Testplan: the seeded «Infrastruktur røyktest i QA». English page; the testplan is Norwegian. BirkNext.Ui only. Hidden when Feature Visibility says so.
+    2026-12-14: Infrastructure Review (Verktøy): what the imported infrastructure code (read by Source Analysis) declares for the test environments,
+    compared with this browser's Target Environments. Nothing is called; production and unknown environments are removed on the server and never
+    shown. 2026-12-15 (the review template): rendered through the kit ReviewPage (title + detected format as evidence + the one pill → purpose →
+    «What was reviewed» (kit Diagram from the reviewed resources) → scope («Environment filter») → the one readiness card → the summary and the
+    findings (Services/InfrastructureReviewFindings.cs, incl. the shared G-WAF firewall check and I-ALERT) → Checks, Environments and Testplan as
+    the review's extra tabs). A High finding makes the pill «Not ready» but disables nothing. English page; the testplan is Norwegian.
 *@
 <PageTitle>@InfrastructureReviewNames.PageTitle</PageTitle>
 
-<div class="irv" data-testid="ir-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
-    @if (!Features.InfrastructureReview)
-    {
-        <PageTitleRow Title="@InfrastructureReviewNames.PageTitle" HeadingClass="irv-title" />
-        @* A deep link to a hidden page says why and where to switch it on; nothing else of the page is shown. *@
-        <EmptyState Icon="IconName.EyeSlash" Title="Infrastructure Review is turned off" data-testid="ir-hidden"
-                    Message="An administrator has hidden Infrastructure Review in System Settings › Feature Visibility, so its menu entry and this page are not shown.">
-            <Actions><Button Href="@I.FeatureVisibilityHref" Icon="IconName.Cog" Title="Switch Infrastructure Review on again in System Settings › Feature Visibility" data-testid="ir-hidden-settings">Open Feature Visibility</Button></Actions>
-        </EmptyState>
-    }
-    else
-    {
-        <PageTitleRow Title="@InfrastructureReviewNames.PageTitle" HeadingClass="irv-title">
-            <Status><ReadinessPill Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="ir-readiness-pill" /></Status>
-        </PageTitleRow>
-        <p class="irv-lead">See what the Terraform declares for QA and TT02 — addresses, health probes, HTTPS, access to secrets — and whether it matches your Target Environments, before you smoke-test the infrastructure in QA.</p>
-
-        <Tabs Items="@I.Views(_review?.Environments.Count ?? 0, _review?.Count(InfraOutcome.Attention) ?? 0)" Selected="@View" Label="Infrastructure Review views" data-testid="ir-views" />
-
-        @if (!_loaded)
+@{
+    var review = Features.InfrastructureReview && _review is { State: InfraReviewStates.Reviewed } reviewed ? reviewed : null;
+    var diagram = review is null ? default : F.WhatWasReviewed(review, _environment);
+}
+<ReviewPage Title="@InfrastructureReviewNames.PageTitle" Evidence="@(review is null ? null : F.Evidence(review))"
+            Purpose="Checks what your infrastructure code says about the test environments. Nothing is called."
+            GuideHref="/user-guide#infrastructure-review" Report="@(Features.InfrastructureReview ? ReadinessNow() : null)" OnCheckAgain="LoadAsync"
+            Latest="@I.Latest(_review)" TestIdPrefix="ir"
+            Loading="@(Features.InfrastructureReview && !_loaded)" LoadingText="Reading the infrastructure code from the source …"
+            Error="@(Features.InfrastructureReview && _loaded && _review is null ? _error : null)" Empty="@EmptyContent(review)"
+            DiagramNodes="@diagram.Nodes" DiagramEdges="@diagram.Edges" DiagramTitle="What was reviewed"
+            Findings="@(review is null ? null : F.Findings(review))" Coverage="@(review is null ? null : F.Coverage(review))" ResultIdentity="@F.Identity(review)"
+            NoFindingsText="No findings in the infrastructure code."
+            ExtraTabs="@(review is null ? null : I.Views(review.Environments.Count, _plans?.Plans.Count ?? 0))"
+            SelectedExtra="@View" SelectedExtraChanged="SelectView" ExtrasLabel="Infrastructure Review views"
+            data-testid="ir-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
+    <Scope>
+        @if (review is not null)
         {
-            <Spinner Label="Reading the Terraform from the source …" data-testid="ir-loading" />
+            <div class="irv-scope">
+                <EnvironmentPicker Options="@F.EnvironmentOptions(review)" Value="@_environment" ValueChanged="ChooseEnvironment" Norwegian="false" Label="Environment filter"
+                                   Tooltip="Which environments the diagram and the checks show. The findings always cover every test environment." TestId="ir-env-filter" />
+                @if (review.ProductionHidden > 0 || review.HiddenEnvironments > 0 || _notSent > 0)
+                {
+                    <Tag Variant="TagVariant.Outline" Icon="IconName.EyeSlash" data-testid="ir-hidden-envs"
+                         Title="@HiddenTip(review)">Production not shown</Tag>
+                }
+            </div>
         }
-        else
+    </Scope>
+    <Extras>
+        @if (review is not null)
         {
-            <ReadinessCard Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="ir-readiness-card" OnCheckAgain="LoadAsync" Latest="@I.Latest(_review)" />
-
-            <Details Summary="How to read this page" Quiet="true" Class="irv-how" data-testid="ir-how-to-read">
-                <ul class="irv-list">
-                    <li>Everything comes from the <strong>Terraform</strong> Source Analysis read from the imported ZIP. BirkNext calls nothing: declared is not deployed.</li>
-                    <li>Only <strong>QA, TT02 and other test environments</strong> are shown. Production and unknown environments are removed before the checks run and are never shown.</li>
-                    <li><strong>@InfrastructureReviewNames.NotStated</strong> is a limit, never a pass: the value may be set in the portal, the pipeline or a module BirkNext could not read.</li>
-                    <li>A secret written as a plain value is named by its <strong>key only</strong>. Its value is never read into BirkNext.</li>
-                    <li>Addresses are compared with your <strong>Target Environments</strong> (QA, test and dev kinds; this browser's list). Production Target Environments are never sent.</li>
-                    <li>The full Terraform inventory (resources, variables, access) is in <a href="@I.SourceInfrastructureHref" data-testid="ir-source-link-how">Source Analysis › Infrastructure</a>.</li>
-                </ul>
-            </Details>
-
-            @if (_review is { State: not InfraReviewStates.Reviewed } state)
-            {
-                <EmptyState Icon="IconName.Cloud" Title="@EmptyTitle(state.State)" Message="@state.StateReason" data-testid="ir-state" data-state="@state.State">
-                    <Actions>
-                        <Button Href="/project-import" Variant="ButtonVariant.Primary" Title="Import the project that holds the Terraform">Open Prosjektkilder</Button>
-                        <Button Href="@I.SourceInfrastructureHref" Title="See what Source Analysis read, or analyse the ZIP again">Open Source Analysis › Infrastructure</Button>
-                    </Actions>
-                </EmptyState>
-            }
-            else if (_review is { } review)
-            {
-                @if (View == I.EnvironmentsView) { @EnvironmentsView(review) }
-                else if (View == I.ChecksView) { @ChecksView(review) }
-                else if (View == I.TestplanView) { @TestplanView() }
-                else { @OverviewView(review) }
-            }
-            else if (_error is { } error)
-            {
-                <Alert Severity="AlertSeverity.Warning" data-testid="ir-error">@error</Alert>
-            }
+            @if (View == I.EnvironmentsView) { @EnvironmentsView(review) }
+            else if (View == I.TestplanView) { @TestplanView() }
+            else { @ChecksView(review) }
         }
-    }
-</div>
+    </Extras>
+</ReviewPage>
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
 
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _checkedAt;
     private InfraReviewSources _sources = new(true, [], null);
     private InfraReviewResult? _review;
     private InfraTestplansView? _plans;
-    private string? _error, _plansError, _project;
+    private string? _error, _plansError, _project, _view;
     private string _environment = I.AllEnvironments;
     private bool _loaded, _plansLoading;
     private int _targets, _notSent;
 
-    private string View => I.View(ViewParam);
+    private string View => _view ?? I.View(ViewParam);
     private ReadinessReport ReadinessNow() => I.Readiness(_loaded, _sources, _review, _error, _targets, _checkedAt);
 
     protected override async Task OnInitializedAsync()
@@ -131,6 +113,7 @@
         return settings.Settings.Profiles;
     }
 
+    /// <summary>2026-12-15 (bug fix): the reviewed snapshot goes along, so its Terraform seeds the plan when the project's own import has none.</summary>
     private async Task LoadPlansAsync()
     {
         _plansLoading = true; _plansError = null;
@@ -139,157 +122,177 @@
             _project = null;
             if (Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
                 try { _project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
-            (_plans, _plansError) = _project is null ? (null, null) : await Api.TestplansAsync(_project);
+            var reviewed = _review is { State: InfraReviewStates.Reviewed } r ? r.SnapshotId : null;
+            (_plans, _plansError) = _project is null ? (null, null) : await Api.TestplansAsync(_project, default, reviewed);
         }
         finally { _plansLoading = false; }
     }
 
     private static string EmptyTitle(string state) => state switch
     {
-        InfraReviewStates.NoTerraform => "No Terraform for QA or TT02 in this source",
+        InfraReviewStates.NoTerraform => I.NoCodeTitle,
         InfraReviewStates.NeedsReanalysis => "Analyse the source again",
         _ => "No imported source yet",
     };
 
+    /// <summary>The first-run states (ReviewPage's Empty slot): hidden in Feature Visibility, or no reviewed infrastructure code.</summary>
+    private RenderFragment? EmptyContent(InfraReviewResult? review)
+    {
+        if (!Features.InfrastructureReview)
+            return __builder =>
+            {
+                <EmptyState Icon="IconName.EyeSlash" Title="Infrastructure Review is turned off" data-testid="ir-hidden"
+                            Message="An administrator has hidden Infrastructure Review in System Settings › Feature Visibility.">
+                    <Actions><Button Href="@I.FeatureVisibilityHref" Icon="IconName.Cog" Title="Switch Infrastructure Review on again in System Settings › Feature Visibility" data-testid="ir-hidden-settings">Open Feature Visibility</Button></Actions>
+                </EmptyState>
+            };
+        if (review is null && _review is { } state)
+            return __builder =>
+            {
+                <EmptyState Icon="IconName.Cloud" Title="@EmptyTitle(state.State)" Message="@state.StateReason" data-testid="ir-state" data-state="@state.State">
+                    <Actions>
+                        <Button Href="/project-import" Variant="ButtonVariant.Primary" Title="Import the project that holds the infrastructure code">Open Prosjektkilder</Button>
+                        <Button Href="@I.SourceInfrastructureHref" Title="See what Source Analysis read, or analyse the source again">Open Source Analysis</Button>
+                    </Actions>
+                </EmptyState>
+            };
+        return null;
+    }
+
+    private string HiddenTip(InfraReviewResult review)
+    {
+        var parts = new List<string> { "Production and unknown environments are removed before the checks run and are never shown." };
+        if (review.HiddenEnvironments > 0) parts.Add($"{I.Plural(review.HiddenEnvironments, "environment")} left out.");
+        if (review.ProductionHidden > 0) parts.Add(InfrastructureProduction.HiddenNote(review.ProductionHidden));
+        if (_notSent > 0) parts.Add($"{I.Plural(_notSent, "Target Environment")} of other kinds not compared.");
+        return string.Join(" ", parts);
+    }
+
     private void ChooseEnvironment(string value) => _environment = value;
 
-    private IReadOnlyList<ToggleGroup.ToggleItem> EnvironmentItems(InfraReviewResult review) =>
-        [new(I.AllEnvironments, "All"), .. review.Environments.Select(e => new ToggleGroup.ToggleItem(e.Label, e.Label))];
-
-    private RenderFragment HiddenNotice(InfraReviewResult review) => __builder =>
+    private void SelectView(string view)
     {
-        @if (review.ProductionHidden > 0 || review.HiddenEnvironments > 0 || review.HiddenTargets > 0 || _notSent > 0)
-        {
-            <p class="irv-muted" data-testid="ir-hidden-envs">
-                <Icon Name="IconName.ShieldLock" /> Production and unknown environments are not shown@(review.HiddenEnvironments > 0 ? $" ({I.Plural(review.HiddenEnvironments, "environment")} left out)" : "")@(_notSent > 0 ? $"; {I.Plural(_notSent, "Target Environment")} of other kinds (production, RC, local, custom) not compared" : "").
-            </p>
-        }
-    };
+        _view = I.View(view);
+        Navigation.NavigateTo(_view == I.ChecksView ? I.Route : $"{I.Route}?view={_view}", replace: true);
+    }
 
-    // ── Overview ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private RenderFragment OverviewView(InfraReviewResult review) => __builder =>
-    {
-        <section class="irv-section" aria-labelledby="ir-overview-h" data-testid="ir-overview">
-            <div class="irv-head">
-                <h2 id="ir-overview-h">Overview</h2>
-                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Href="@I.SourceInfrastructureHref" Icon="IconName.ExternalLink" data-testid="ir-source-link"
-                        Title="The full Terraform inventory: resources, variables, access assignments and environments">Source Analysis › Infrastructure</Button>
-            </div>
-            <StatusSummary Headline="@($"{review.ArchiveName} · {string.Join(", ", review.Environments.Select(e => e.Label))}")" HeadlineTestId="ir-headline"
-                           Status="@I.OverallState(review)" Counts="@I.Counts(review)" Note="Declared in Terraform, compared with your Target Environments. Nothing is called." data-testid="ir-summary" />
-            @HiddenNotice(review)
-            <CheckList Label="Checks" data-testid="ir-check-overview">
-                @foreach (var check in Enum.GetValues<InfraCheck>())
-                {
-                    var findings = I.Findings(review, check, I.AllEnvironments);
-                    <CheckRow Label="@InfrastructureReviewNames.Label(check)" Detail="@InfrastructureReviewNames.Tooltip(check)"
-                              Value="@(findings.Count == 0 ? null : $"{findings.Count(f => f.Outcome == InfraOutcome.Attention)} attention · {findings.Count(f => f.Outcome == InfraOutcome.Limit)} limits · {findings.Count(f => f.Outcome == InfraOutcome.Ok)} stated")"
-                              Status="@I.CheckStateOf(findings)" StatusText="@I.CheckText(findings)" StatusTooltip="Never greener than its rows: one attention row makes the check need attention; a limit is never a pass."
-                              data-testid="ir-check-summary" data-check="@check">
-                        <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@($"{I.Route}?view={I.ChecksView}#ir-check-{check}")" Icon="IconName.ArrowRight" Title="See the rows of this check">Details</Button></Actions>
-                    </CheckRow>
-                }
-            </CheckList>
-            @if (review.Limitations.Count > 0)
-            {
-                <Details Summary="What this review cannot see" Quiet="true" data-testid="ir-limitations">
-                    <ul class="irv-list">@foreach (var l in review.Limitations) { <li>@l</li> }</ul>
-                </Details>
-            }
-        </section>
-    };
-
-    // ── Environments ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private RenderFragment EnvironmentsView(InfraReviewResult review) => __builder =>
-    {
-        <section class="irv-section" aria-labelledby="ir-envs-h" data-testid="ir-environments">
-            <h2 id="ir-envs-h">Environments</h2>
-            <p class="irv-muted">The test environments the Terraform declares, how BirkNext knows (variable file, folder or workspace), and the Target Environment each is compared with.</p>
-            @HiddenNotice(review)
-            @if (review.Environments.Count == 0) { <p class="irv-muted" data-testid="ir-no-envs">No QA or test environment in the Terraform.</p> }
-            @foreach (var e in review.Environments)
-            {
-                <Details Open="true" Class="irv-env" data-testid="ir-env" data-env="@e.Label">
-                    <SummaryContent>
-                        <span class="irv-env-name">@e.Label</span>
-                        <Tag Color="@(e.Kind == "QA" ? UiColor.Info : UiColor.Neutral)" Title="The kind of environment">@e.Kind</Tag>
-                        @if (e.Targets.Count == 0) { <Tag Color="UiColor.Warning" Title="No Target Environment of this kind and name: its addresses are not compared">No Target Environment</Tag> }
-                    </SummaryContent>
-                    <ChildContent>
-                        <div class="irv-facts">
-                            <FactRow Label="How BirkNext knows" Value="@e.Basis" Tooltip="A variable file (qa.tfvars), a folder (environments/qa) or a workspace name." />
-                            <FactRow Label="Resources" Value="@e.Resources.ToString()" Tooltip="Resources declared for this environment (shared ones included)." />
-                            <FactRow Label="Addresses" Value="@e.Addresses.ToString()" Tooltip="Host names and URLs Terraform declares for this environment." />
-                            <FactRow Label="Target Environment" Value="@(e.Targets.Count == 0 ? "None" : string.Join(", ", e.Targets))" Tooltip="The Target Environments of this kind and name (System Settings › Target Environments)." data-testid="ir-env-targets" />
-                            <FactRow Label="Files" Tooltip="Where the environment is declared.">
-                                <span class="irv-refs">@foreach (var f in e.Files.Take(8)) { <SourceRef File="@f" /> }</span>
-                            </FactRow>
-                        </div>
-                    </ChildContent>
-                </Details>
-            }
-            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Href="@I.TargetEnvironmentsHref" Icon="IconName.Cog" Title="Add or change the Target Environments addresses are compared with">Open Target Environments</Button>
-        </section>
-    };
-
-    // ── Checks ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── Checks: one card per area; the stated facts folded ────────────────────────────────────────────────────────────────────
 
     private RenderFragment ChecksView(InfraReviewResult review) => __builder =>
     {
-        <section class="irv-section" aria-labelledby="ir-checks-h" data-testid="ir-checks">
-            <div class="irv-head">
-                <h2 id="ir-checks-h">Checks</h2>
-                <ToggleGroup Label="Environment filter" Value="@_environment" ValueChanged="ChooseEnvironment" Items="@EnvironmentItems(review)" data-testid="ir-env-filter"
-                             title="Show the rows of one environment. Production is never shown." />
-            </div>
-            @HiddenNotice(review)
-            @foreach (var check in Enum.GetValues<InfraCheck>())
-            {
-                var findings = I.Findings(review, check, _environment);
-                <div class="irv-check" id="@($"ir-check-{check}")" data-testid="ir-check" data-check="@check">
-                    <h3 class="irv-sub">@InfrastructureReviewNames.Label(check)
-                        <Tooltip Text="@InfrastructureReviewNames.Tooltip(check)" Focusable="true"><Icon Name="IconName.Information" /></Tooltip>
-                    </h3>
-                    @if (findings.Count == 0)
-                    {
-                        <p class="irv-muted" data-testid="ir-check-empty">Nothing to check in @(_environment == I.AllEnvironments ? "these environments" : _environment).</p>
-                    }
-                    else
-                    {
-                        <CheckList Label="@InfrastructureReviewNames.Label(check)">
-                            @foreach (var f in findings)
+        var areas = Enum.GetValues<InfraCheck>().Select(c => (Check: c, Counts: I.AreaCounts(review, c, _environment))).ToList();
+        var empty = areas.Where(a => a.Counts.Cards + a.Counts.Stated == 0).Select(a => InfrastructureReviewNames.Area(a.Check)).ToList();
+        <section class="irv-section" aria-label="Checks" data-testid="ir-checks">
+            <div class="irv-cards">
+                @foreach (var (check, counts) in areas.Where(a => a.Counts.Cards + a.Counts.Stated > 0))
+                {
+                    var rows = I.Findings(review, check, _environment);
+                    <Card Element="article" Compact="true" HeadingLevel="3" Title="@InfrastructureReviewNames.Area(check)" Class="irv-area" data-testid="ir-check" data-check="@check">
+                        <Header>
+                            <Tag Color="@StateColor(I.CheckStateOf(rows))" Title="Never greener than its rows: a finding makes the area need a look; a limit is never a pass." data-testid="ir-check-state">@I.CheckText(rows)</Tag>
+                            <Tooltip Text="@InfrastructureReviewNames.Tooltip(check)" Focusable="true"><Icon Name="IconName.Information" /></Tooltip>
+                        </Header>
+                        <ChildContent>
+                            <span class="irv-badges">
+                                @if (counts.Cards > 0) { <Tag Variant="TagVariant.Outline" Title="Findings of this area: see the findings above">@I.Plural(counts.Cards, "finding")</Tag> }
+                                @if (counts.Stated > 0) { <Tag Variant="TagVariant.Outline" Color="UiColor.Success" Title="What the code states, as a test environment needs it">@($"{counts.Stated} stated")</Tag> }
+                            </span>
+                            @if (counts.Stated > 0)
                             {
-                                <CheckRow Label="@f.Title" LabelTooltip="@f.Explanation" TechnicalId="@I.EnvironmentsText(f)" TechnicalIdTooltip="The environments this row is about"
-                                          Value="@I.ValuesText(f)" MoreLabel="Show all" Detail="@I.DetailText(f)"
-                                          Status="@I.State(f.Outcome)" StatusText="@f.State" StatusTooltip="@(f.State == InfrastructureReviewNames.NotStated ? InfrastructureReviewNames.NotStatedTooltip : I.Tip(f.Outcome))"
-                                          data-testid="ir-finding" data-id="@f.Id" data-outcome="@f.Outcome" data-state="@f.State">
-                                    <Actions>@foreach (var e in f.Evidence.Take(3)) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" /> }</Actions>
-                                </CheckRow>
+                                <Details Quiet="true" Summary="Stated facts" data-testid="ir-check-stated">
+                                    <CheckList Label="@InfrastructureReviewNames.Label(check)">
+                                        @foreach (var f in rows.Where(f => f.Outcome == InfraOutcome.Ok))
+                                        {
+                                            <CheckRow Label="@f.Title" LabelTooltip="@f.Explanation" TechnicalId="@I.EnvironmentsText(f)" TechnicalIdTooltip="The environments this row is about"
+                                                      Value="@I.ValuesText(f)" MoreLabel="Show all" Status="@I.State(f.Outcome)" StatusText="@f.State" StatusTooltip="@I.Tip(f.Outcome)"
+                                                      data-testid="ir-fact" data-id="@f.Id" data-outcome="@f.Outcome" data-state="@f.State">
+                                                <Actions>@foreach (var e in f.Evidence.Take(3)) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" /> }</Actions>
+                                            </CheckRow>
+                                        }
+                                    </CheckList>
+                                </Details>
                             }
-                        </CheckList>
-                    }
-                </div>
+                        </ChildContent>
+                    </Card>
+                }
+            </div>
+            @if (empty.Count > 0) { <p class="irv-muted" data-testid="ir-check-empty">@($"Nothing to check: {string.Join(", ", empty)}.")</p> }
+            @if (review.DriftNote is { } note) { <p class="irv-muted" data-testid="ir-drift-note">@note</p> }
+            @if (review.Limitations.Count > 0)
+            {
+                <Details Quiet="true" Summary="What this review cannot see" data-testid="ir-limitations">
+                    <ul class="irv-list">@foreach (var l in review.Limitations) { <li>@l</li> }</ul>
+                </Details>
             }
+            <span>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Href="@I.SourceInfrastructureHref" Icon="IconName.ExternalLink" data-testid="ir-source-link"
+                        Title="The full inventory: resources, variables, access assignments and environments">Open the full inventory</Button>
+            </span>
         </section>
     };
 
-    // ── Testplan ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    private static UiColor StateColor(CheckState state) => state switch
+    {
+        CheckState.Warning => UiColor.Warning,
+        CheckState.Passed => UiColor.Success,
+        CheckState.Info => UiColor.Info,
+        _ => UiColor.Neutral,
+    };
+
+    // ── Environments: one card each ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment EnvironmentsView(InfraReviewResult review) => __builder =>
+    {
+        <section class="irv-section" aria-label="Environments" data-testid="ir-environments">
+            @if (review.Environments.Count == 0) { <p class="irv-muted" data-testid="ir-no-envs">No test environment in the infrastructure code.</p> }
+            <div class="irv-cards">
+                @foreach (var e in review.Environments.Where(e => _environment == I.AllEnvironments || e.Label == _environment))
+                {
+                    <Card Element="article" Compact="true" HeadingLevel="3" Title="@F.Display(e.Label)" Class="irv-env" data-testid="ir-env" data-env="@e.Label">
+                        <Header>
+                            <Tag Color="@(e.Kind == "QA" ? UiColor.Info : UiColor.Neutral)" Title="The kind of environment">@(e.Kind == "QA" ? "QA" : e.Kind)</Tag>
+                        </Header>
+                        <ChildContent>
+                            <span class="irv-badges">
+                                <Tag Variant="TagVariant.Outline" Title="Resources declared for this environment (shared ones included)">@I.Plural(e.Resources, "resource")</Tag>
+                                <Tag Variant="TagVariant.Outline" Title="Host names and URLs the code declares for this environment">@I.Plural(e.Addresses, "address", "addresses")</Tag>
+                                @if (e.Targets.Count == 0)
+                                {
+                                    <Tag Color="UiColor.Warning" Title="No Target Environment of this kind and name: its addresses are not compared" data-testid="ir-env-targets">No Target Environment</Tag>
+                                }
+                                else
+                                {
+                                    @foreach (var t in e.Targets)
+                                    {
+                                        var state = F.AddressState(review, e, t);
+                                        <Tag Color="@(state == "differs" ? UiColor.Warning : state == "matches" ? UiColor.Success : UiColor.Neutral)"
+                                             Title="@($"Target Environment {t}: address {state}")" data-testid="ir-env-targets">@($"{t}: address {state}")</Tag>
+                                    }
+                                }
+                            </span>
+                            <Details Quiet="true" Summary="How BirkNext knows" data-testid="ir-env-basis">
+                                <FactRow Label="Declared by" Value="@e.Basis" Tooltip="A variable file, a folder or a workspace name." />
+                                <span class="irv-refs">@foreach (var f in e.Files.Take(8)) { <SourceRef File="@f" /> }</span>
+                            </Details>
+                        </ChildContent>
+                    </Card>
+                }
+            </div>
+            <span>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Href="@I.TargetEnvironmentsHref" Icon="IconName.Cog" Title="Add or change the Target Environments addresses are compared with">Open Target Environments</Button>
+            </span>
+        </section>
+    };
+
+    // ── Testplan: one compact card, or an empty state that says why ───────────────────────────────────────────────────────────
 
     private RenderFragment TestplanView() => __builder =>
     {
-        <section class="irv-section" aria-labelledby="ir-plan-h" data-testid="ir-testplan">
-            <div class="irv-head">
-                <h2 id="ir-plan-h">Testplan</h2>
-                <Button Icon="IconName.ArrowsCirclepath" Size="UiSize.Sm" Disabled="@_plansLoading" OnClick="LoadPlansAsync" data-testid="ir-plan-refresh"
-                        Title="@(_plansLoading ? "Reading the testplans …" : "Read the testplans again")">Refresh</Button>
-            </div>
-            <p class="irv-muted">«@InfrastructureReviewNames.SmokePlanName» is added once when the imported project has Terraform for a test environment. It is editable and deletable like any testplan. A tester runs it in QA after a Terraform change; the Story closure check counts only a passed result in QA after the merge.</p>
+        <section class="irv-section" aria-label="Testplan" data-testid="ir-testplan">
             @if (_project is null && !_plansLoading)
             {
                 <EmptyState Icon="IconName.ClipboardCheckmark" Compact="true" Title="Choose a project first" data-testid="ir-plan-no-project"
-                            Message="The testplan belongs to a project. Choose one in the header to see it." />
+                            Message="The testplan belongs to a project. Choose one in the header." />
             }
             else if (_plansError is { } plansError)
             {
@@ -300,30 +303,40 @@
                 @if (view.Plans.Count == 0)
                 {
                     <EmptyState Icon="IconName.ClipboardCheckmark" Compact="true" Title="No infrastructure testplan yet" data-testid="ir-plan-none"
-                                Message="@($"«{view.SmokePlanName}» is added when the imported project has Terraform for QA or a test environment.")" />
+                                Message="@($"«{view.SmokePlanName}» is added when the reviewed code declares a test environment and the project has an import.")" />
                 }
-                @foreach (var plan in view.Plans)
-                {
-                    <Details Open="@(!plan.Archived)" Class="irv-plan" data-testid="ir-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey"
-                             title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)">
-                        <SummaryContent>
-                            <span class="irv-env-name">@plan.PlanName</span>
-                            @if (plan.SeedKey is { Length: > 0 }) { <Tag Color="UiColor.Info" Title="Added by BirkNext from the Terraform in the source; editable and deletable like any testplan">Fra BirkNext</Tag> }
-                            @if (plan.Archived) { <Tag Color="UiColor.Neutral" Title="@ApiTestPlansPresentation.ArchivedTip">Archived</Tag> }
-                            <Tag Color="UiColor.Neutral" Title="Cases in this testplan">@I.Plural(plan.Cases.Count, "case")</Tag>
-                        </SummaryContent>
-                        <ChildContent>
-                            <p><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@I.PlanHref(plan)" Title="Open the testplan in Planlegg og klargjør to run it in QA" data-testid="ir-plan-open">Open the testplan</Button></p>
-                            <CheckList Label="@plan.PlanName">
-                                @foreach (var c in plan.Cases)
-                                {
-                                    <CheckRow Label="@c.Title" TechnicalId="@c.StableId" TechnicalIdTooltip="@($"Priority {c.Priority ?? "—"}")" Detail="Manual: a tester runs it in QA."
-                                              Status="@I.RecordedState(c)" StatusText="@I.RecordedText(c)" StatusTooltip="@I.RecordedTip(c)" data-testid="ir-plan-case" data-case="@c.CaseId" />
-                                }
-                            </CheckList>
-                        </ChildContent>
-                    </Details>
-                }
+                <div class="irv-cards">
+                    @foreach (var plan in view.Plans)
+                    {
+                        var passed = plan.Cases.Count(c => I.RecordedState(c) == CheckState.Passed);
+                        <Card Element="article" Compact="true" HeadingLevel="3" Title="@plan.PlanName" Class="irv-plan" data-testid="ir-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
+                            <Header>
+                                @if (plan.SeedKey is { Length: > 0 }) { <Tag Color="UiColor.Info" Title="Added by BirkNext from the infrastructure code; editable and deletable like any testplan">Fra BirkNext</Tag> }
+                                @if (plan.Archived) { <Tag Color="UiColor.Neutral" Title="@ApiTestPlansPresentation.ArchivedTip">Archived</Tag> }
+                            </Header>
+                            <ChildContent>
+                                <span class="irv-badges">
+                                    <Tag Variant="TagVariant.Outline" Title="Cases in this testplan">@I.Plural(plan.Cases.Count, "case")</Tag>
+                                    <Tag Variant="TagVariant.Outline" Color="@(passed == plan.Cases.Count && passed > 0 ? UiColor.Success : UiColor.Neutral)" Title="Cases with a passed result in the current round">@($"{passed} passed")</Tag>
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@I.PlanHref(plan)" Title="Open the testplan in Planlegg og klargjør to run it in QA" data-testid="ir-plan-open">Open the testplan</Button>
+                                </span>
+                                <Details Quiet="true" Summary="Cases" data-testid="ir-plan-cases">
+                                    <CheckList Label="@plan.PlanName">
+                                        @foreach (var c in plan.Cases)
+                                        {
+                                            <CheckRow Label="@c.Title" TechnicalId="@c.StableId" TechnicalIdTooltip="@($"Priority {c.Priority ?? "—"}")"
+                                                      Status="@I.RecordedState(c)" StatusText="@I.RecordedText(c)" StatusTooltip="@I.RecordedTip(c)" data-testid="ir-plan-case" data-case="@c.CaseId" />
+                                        }
+                                    </CheckList>
+                                </Details>
+                            </ChildContent>
+                        </Card>
+                    }
+                </div>
+                <span>
+                    <Button Icon="IconName.ArrowsCirclepath" Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Disabled="@_plansLoading" DisabledReason="@(_plansLoading ? "Reading the testplans …" : null)" OnClick="LoadPlansAsync" data-testid="ir-plan-refresh"
+                            Title="@(_plansLoading ? "Reading the testplans …" : "Read the testplans again")">Refresh</Button>
+                </span>
             }
             else if (_plansLoading)
             {
