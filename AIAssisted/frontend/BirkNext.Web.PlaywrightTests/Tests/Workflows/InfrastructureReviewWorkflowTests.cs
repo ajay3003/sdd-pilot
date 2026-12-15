@@ -12,8 +12,10 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// <item>A synthetic shop with Terraform for qa, tt02 and prod is imported (journey-data/infrastructure-workspace/terraform with the overlay in
 /// journey-data/infrastructure-review/terraform; zipped in memory, nothing is written to testdata). This browser has a QA Target Environment
 /// whose REST address differs from the Terraform, and a Production one that must never be sent or shown.</item>
-/// <item>Verktøy holds Infrastructure Review right after Pipeline Review; Overview shows QA and TT02 only, the link to Source Analysis › Infrastructure.</item>
-/// <item>Checks: the API address «Differs», the plain secret is named by its key only — its value is nowhere; no production name, host or file.</item>
+/// <item>Verktøy holds Infrastructure Review right after Pipeline Review; the page (kit ReviewPage, 2026-12-15) shows the two test environments only
+/// in its result line and diagram, readiness never greener than the findings, the link to Source Analysis › Infrastructure.</item>
+/// <item>Findings: the API address «Differs» (Medium card), the plain secret is named by its key only — its value is nowhere; Checks › Stated facts
+/// holds the matching frontend address; no production name, host or file.</item>
 /// <item>Testplan: «Infrastruktur røyktest i QA» is seeded with five cases.</item>
 /// <item>The Feature Visibility switch off (the flags the app reads, switched in this browser only) removes the menu entry and the page says so.</item>
 /// <item>Stable on open; no horizontal scroll at 1440 and 390 px; screenshots of every step.</item>
@@ -114,13 +116,15 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
                 return string.Join(" → ", order);
             });
 
-            await steps.RunAsync("Overview: QA and TT02 only, readiness never greener than the checks, link to Source Analysis", async () =>
+            await steps.RunAsync("Overview: two test environments only, readiness never greener than the findings, link to Source Analysis", async () =>
             {
-                var headline = page.GetByTestId("ir-headline");
-                await Assertions.Expect(headline).ToContainTextAsync("QA, TT02", new() { Timeout = 120000 });
+                var headline = page.GetByTestId("ir-result-identity");
+                await Assertions.Expect(headline).ToContainTextAsync("2 environments", new() { Timeout = 120000 });
                 await Assertions.Expect(page.GetByTestId("ir-readiness-card")).Not.ToHaveAttributeAsync("data-state", "Ready");
+                await Assertions.Expect(page.GetByTestId("ir-summary")).Not.ToHaveAttributeAsync("data-state", "Ready");
+                await Assertions.Expect(page.Locator("[data-testid=ir-diagram-node][data-node^='env:']")).ToHaveCountAsync(2);
                 await Assertions.Expect(page.GetByTestId("ir-source-link")).ToHaveAttributeAsync("href", "/source-analysis?area=quality-evidence&view=infrastructure");
-                await Assertions.Expect(page.GetByTestId("ir-hidden-envs")).ToContainTextAsync("Production and unknown environments are not shown");
+                await Assertions.Expect(page.GetByTestId("ir-hidden-envs")).ToHaveAttributeAsync("title", new Regex("never shown"));
                 await ExpectNoProductionAsync(page, "Overview");
                 reviews.Should().NotBeEmpty();
                 reviews.Should().OnlyContain(body => !body.Contains("Shop PROD") && !body.Contains("shop-prod"), "a Production Target Environment never leaves the browser");
@@ -130,26 +134,24 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
 
             await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Infrastructure Review overview")).ToString());
 
-            await steps.RunAsync("Checks: the API address differs, the secret is named by its key only", async () =>
+            await steps.RunAsync("Findings: the API address differs, the secret is named by its key only", async () =>
             {
-                await page.GetByTestId("ir-views").GetByText("Checks").ClickAsync();
-                await Assertions.Expect(page).ToHaveURLAsync(new Regex("infrastructure-review\\?view=checks"), new() { Timeout = 60000 });
-                var api = page.Locator("[data-testid=ir-finding][data-id$=':ir-shop-qa:api']");
-                await Assertions.Expect(api).ToHaveAttributeAsync("data-state", "Differs", new() { Timeout = 60000 });
-                await Assertions.Expect(api).ToContainTextAsync("wrong-api.example.test");
-                await Assertions.Expect(page.Locator("[data-testid=ir-finding][data-id$=':ir-shop-qa:frontend']")).ToHaveAttributeAsync("data-state", "Matches");
-                var secret = page.Locator("[data-testid=ir-check][data-check=Secrets] [data-testid=ir-finding]", new() { HasText = "db_admin_password" }).First;
+                var api = page.Locator("[data-testid=ir-finding][data-finding$=':ir-shop-qa:api']");
+                await Assertions.Expect(api).ToHaveAttributeAsync("data-severity", "Medium", new() { Timeout = 60000 });
+                await Assertions.Expect(api.GetByTestId("ir-finding-environment")).ToHaveTextAsync("QA");
+                await Assertions.Expect(page.Locator("[data-testid=ir-fact][data-id$=':ir-shop-qa:frontend']")).ToHaveAttributeAsync("data-state", "Matches");
+                var secret = page.Locator("[data-testid=ir-finding][data-area='Plain-value secrets']", new() { HasText = "db_admin_password" }).First;
                 await Assertions.Expect(secret).ToBeVisibleAsync();
                 await Assertions.Expect(secret.Locator("[data-ui-source-ref]").First).ToHaveAttributeAsync("data-source-ref", new Regex("qa\\.tfvars:3$"));
-                await Assertions.Expect(page.Locator("[data-testid=ir-finding][data-state='TLS 1.0 allowed']").First).ToBeVisibleAsync();
+                await Assertions.Expect(page.Locator("[data-testid=ir-finding][data-area='HTTPS and TLS']").First).ToBeVisibleAsync();
                 await ExpectNoProductionAsync(page, "Checks");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "ir-checks-1440.png"), FullPage = true });
-                return $"{await page.GetByTestId("ir-finding").CountAsync()} rows; API Differs; db_admin_password without its value";
+                return $"{await page.GetByTestId("ir-finding").CountAsync()} finding cards; API Differs; db_admin_password without its value";
             });
 
-            await steps.RunAsync("Environments: QA and TT02, QA matched with the Target Environment", async () =>
+            await steps.RunAsync("Environments: the two test environments, QA matched with the Target Environment", async () =>
             {
-                await page.GetByTestId("ir-views").GetByText("Environments").ClickAsync();
+                await page.GetByTestId("ir-extras").GetByText("Environments").ClickAsync();
                 var envs = page.GetByTestId("ir-env");
                 await Assertions.Expect(envs).ToHaveCountAsync(2, new() { Timeout = 60000 });
                 (await envs.EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-env'))")).Should().Equal("QA", "TT02");
@@ -160,13 +162,13 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
 
             await steps.RunAsync("Testplan: «Infrastruktur røyktest i QA» is seeded", async () =>
             {
-                await page.GetByTestId("ir-views").GetByText("Testplan").ClickAsync();
+                await page.GetByTestId("ir-extras").GetByText("Testplan").ClickAsync();
                 var plan = page.Locator("[data-testid=ir-plan]", new() { HasText = "Infrastruktur røyktest i QA" });
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(plan.GetByTestId("ir-plan-case")).ToHaveCountAsync(5);
                 await Assertions.Expect(plan).ToContainTextAsync("Fra BirkNext");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "ir-testplan-1440.png"), FullPage = true });
-                return $"5 cases, «{await plan.GetByTestId("ir-plan-case").First.Locator(".ui-check-row-label").InnerTextAsync()}» first";
+                return $"5 cases, «{(await plan.GetByTestId("ir-plan-case").First.Locator(".ui-check-row-label").TextContentAsync())?.Trim()}» first (folded under «Cases»)";
             });
 
             await steps.RunAsync("No horizontal scroll at 1440 and 390 px", async () =>
@@ -204,7 +206,7 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
                 await Assertions.Expect(page.Locator("nav a[href$='infrastructure-review']")).ToHaveCountAsync(0, new() { Timeout = 30000 });
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/infrastructure-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.GetByTestId("ir-hidden")).ToContainTextAsync("Feature Visibility", new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId("ir-views")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.GetByTestId("ir-extras")).ToHaveCountAsync(0);
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "ir-hidden.png"), FullPage = true });
                 await page.UnrouteAsync("**/api/admin/feature-visibility");
                 return "no menu entry; the page names Feature Visibility";

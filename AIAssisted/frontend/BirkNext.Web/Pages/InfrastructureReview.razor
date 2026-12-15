@@ -41,6 +41,11 @@
             SelectedExtra="@View" SelectedExtraChanged="SelectView" ExtrasLabel="Infrastructure Review views"
             data-testid="ir-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
     <Scope>
+        @if (Features.InfrastructureReview && _sources.Snapshots.Count > 0)
+        {
+            <SourcePicker Options="@SourceOptions" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="ir-snapshot"
+                          Tooltip="Infrastructure Review reads the infrastructure code Source Analysis stored; nothing is uploaded or parsed again." />
+        }
         @if (review is not null)
         {
             <div class="irv-scope">
@@ -73,6 +78,7 @@
     private InfraReviewResult? _review;
     private InfraTestplansView? _plans;
     private string? _error, _plansError, _project, _view;
+    private Guid? _snapshotId;
     private string _environment = I.AllEnvironments;
     private bool _loaded, _plansLoading;
     private int _targets, _notSent;
@@ -97,8 +103,8 @@
         _targets = targets.Count;
         _notSent = I.NotSent(profiles);
         _sources = await Api.SourcesAsync();
-        var snapshot = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.DefaultSnapshotId;
-        (_review, _error) = await Api.ReviewAsync(new InfraReviewRequest(snapshot, targets));
+        _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == (_snapshotId ?? SnapshotParam))?.Id ?? _sources.DefaultSnapshotId;
+        (_review, _error) = await Api.ReviewAsync(new InfraReviewRequest(_snapshotId, targets));
         if (_review is { } r && _environment != I.AllEnvironments && r.Environments.All(e => e.Label != _environment)) _environment = I.AllEnvironments;
         await LoadPlansAsync();
         _checkedAt = DateTimeOffset.Now;
@@ -169,6 +175,18 @@
     }
 
     private void ChooseEnvironment(string value) => _environment = value;
+
+    /// <summary>The analysed sources; one without infrastructure code cannot be chosen (it says why).</summary>
+    private IReadOnlyList<SourcePicker.Option> SourceOptions =>
+        [.. _sources.Snapshots.Select(s => new SourcePicker.Option(s.Id.ToString(), s.ArchiveName, s.AnalyzedAt, s.HasTerraform ? "infrastructure code" : null,
+            Disabled: !s.HasTerraform, DisabledReason: s.HasTerraform ? null : "No infrastructure code in this source"))];
+
+    private async Task SnapshotChanged(string value)
+    {
+        if (!Guid.TryParse(value, out var id) || id == _snapshotId) return;
+        _snapshotId = id;
+        await LoadAsync();
+    }
 
     private void SelectView(string view)
     {

@@ -106,8 +106,9 @@ public static class AlertDeployment
         return new(findings, count, null);
     }
 
+    // Not the file name: several alert rules in one file («alerts_billing.tf») would all carry its words.
     private static IEnumerable<string> ResourceKeys(InfrastructureResource r) =>
-        Keys(r.LogicalName).Concat(Keys(r.DeclaredName)).Concat(Keys(Path.GetFileNameWithoutExtension(r.File))).Concat(r.EnvironmentNames.SelectMany(n => Keys(n.Name)));
+        Keys(r.LogicalName).Concat(Keys(r.DeclaredName)).Concat(r.EnvironmentNames.SelectMany(n => Keys(n.Name)));
 
     private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 }

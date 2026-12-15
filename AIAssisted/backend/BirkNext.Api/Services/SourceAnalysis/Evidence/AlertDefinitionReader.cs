@@ -31,7 +31,7 @@ internal static partial class AlertDefinitionReader
         var p = path.Replace('\\', '/');
         var segments = p.Split('/');
         var name = segments[^1];
-        var extension = Path.GetExtension(name).ToLowerInvariant();
+        var extension = System.IO.Path.GetExtension(name).ToLowerInvariant();
         var inMarker = segments[..^1].Any(MarkerFolders.Contains);
         if (extension == ".kql") return inMarker || Regex.IsMatch(name, @"(?i)alert");
         if (extension == ".json")
@@ -60,7 +60,7 @@ internal static partial class AlertDefinitionReader
             if (facts.Definitions.Count >= MaxDefinitions) break;
             if (InfrastructureProduction.Marked(file.Path) || InfrastructureProduction.MarkedSettingsFile(file.Path)) continue;
             var service = ServiceOf(file.Path);
-            var name = Path.GetFileNameWithoutExtension(file.Path);
+            var name = System.IO.Path.GetFileNameWithoutExtension(file.Path);
             var kind = file.Path.EndsWith(".kql", StringComparison.OrdinalIgnoreCase) ? "Query"
                 : Regex.IsMatch(name, "(?i)workbook") ? "Workbook" : "Alert rules";
             var identities = new List<string> { service };
