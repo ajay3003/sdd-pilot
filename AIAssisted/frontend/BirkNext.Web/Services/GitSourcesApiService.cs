@@ -34,6 +34,11 @@ public interface IGitSourcesApiService
     Task<(IReadOnlyList<GitSourceMatch> Items, string? Error)> MatchesAsync(string linkId, string environmentId, CancellationToken ct = default);
     Task<(GitSourceLink? Link, string? Error)> DecideAsync(string linkId, string environmentId, GitAssociationRequest request, CancellationToken ct = default);
     Task<(GitImportResult? Result, string? Error)> ImportAsync(GitImportRequest request, CancellationToken ct = default);
+    /// <summary>2026-12-15: the repository linked with the role «Test automation» (Headless E2E writes branches there); null when none.</summary>
+    Task<(GitSourceLink? Link, string? Error)> TestAutomationAsync(CancellationToken ct = default) => Task.FromResult<(GitSourceLink?, string?)>((null, null));
+    /// <summary>Links (or replaces) the test automation repository and its target branch. Nothing is cloned or fetched.</summary>
+    Task<(GitSourceLink? Link, string? Error)> SetTestAutomationAsync(GitTestAutomationRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(GitSourceLink?, string?)>((null, "Not available."));
 }
 
 public sealed class GitSourcesApiService(HttpClient http) : IGitSourcesApiService
@@ -107,6 +112,23 @@ public sealed class GitSourcesApiService(HttpClient http) : IGitSourcesApiServic
 
     public Task<(GitImportResult?, string?)> ImportAsync(GitImportRequest request, CancellationToken ct = default) =>
         SendAsync<GitImportResult>(HttpMethod.Post, "api/git-sources/import", request, ct);
+
+    public async Task<(GitSourceLink?, string?)> TestAutomationAsync(CancellationToken ct = default)
+    {
+        const string url = "api/git-sources/test-automation";
+        try
+        {
+            using var response = await http.GetAsync(url, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return (null, null);
+            if (!response.IsSuccessStatusCode) return (null, $"{Title} request failed ({(int)response.StatusCode}).");
+            return (await response.Content.ReadFromJsonAsync<GitSourceLink>(Json, ct), null);
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e))
+        { return (null, BackendRequestClassifier.FromException(Title, e, $"GET {url}", ct).UserMessage); }
+    }
+
+    public Task<(GitSourceLink?, string?)> SetTestAutomationAsync(GitTestAutomationRequest request, CancellationToken ct = default) =>
+        SendAsync<GitSourceLink>(HttpMethod.Put, "api/git-sources/test-automation", request, ct);
 
     private async Task<(T?, string?)> SendAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct) where T : class
     {

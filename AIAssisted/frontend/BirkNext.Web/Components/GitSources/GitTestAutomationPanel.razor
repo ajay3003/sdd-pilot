@@ -1,0 +1,137 @@
+@using BirkNext.GitSources
+@using BirkNext.HeadlessE2E
+@inject IGitSourcesApiService Git
+@inject IServiceProvider Services
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@*
+    System Settings › Git Sources › Test automation repository (2026-12-15, user: Headless E2E reuses Git Sources instead of a section of its own).
+    The repository linked with the role «Test automation: BirkNext writes branches here» (M2lbE2eTests) and the target branch its pull requests go
+    to. Headless E2E reads this link; it uses the Git and Git Credential Manager shown above (the same check, not a second one). The working folder
+    is BirkNext's own clone and only shown. Rules: git signs in with Git Credential Manager (no PAT for pushing), and BirkNext never writes to the
+    target branch. Linking only records the address: nothing is cloned or fetched. Shown only when Feature Visibility shows Headless E2E.
+    ?role=test-automation (from Headless E2E › Oversikt) opens the form and brings the card into view. English; BirkNext.Ui only.
+*@
+@if (Visible)
+{
+    <Card Id="gss-test-automation" Title="Test automation repository" Icon="IconName.Robot" Compact="true" data-testid="gss-test-automation"
+          Description="@GitTestAutomation.RoleLabel">
+        <Actions>
+            @if (_loaded)
+            {
+                <Tag Text="@(_link is null ? "Not linked" : "Linked")" Color="@(_link is null ? UiColor.Warning : UiColor.Success)"
+                     Title="@(_link is null ? "Headless E2E cannot write tests until a repository is linked" : "Headless E2E writes its branches to this repository")" data-testid="gss-ta-state" />
+            }
+        </Actions>
+        <ChildContent>
+            @if (!_loaded)
+            {
+                <Spinner Label="Reading the test automation repository …" data-testid="gss-ta-loading" />
+            }
+            else
+            {
+                @if (_link is { } link)
+                {
+                    <DescriptionList WideTerms="true" data-testid="gss-ta-link" Entries="@Entries(link)" />
+                }
+                else
+                {
+                    <EmptyState Inline="true" Icon="IconName.Branching" Title="No test automation repository is linked." data-testid="gss-ta-empty"
+                                Message="Link M2lbE2eTests so Headless E2E can write the generated tests to a branch and open a pull request." />
+                }
+                <Callout Icon="IconName.ShieldLock" Title="Rules" Color="UiColor.Neutral" data-testid="gss-ta-rules">
+                    Git signs in with your own Git Credential Manager: no personal access token (PAT) is used for pushing. BirkNext writes only its own
+                    branches (@HeadlessE2eNames.BranchPrefix…) and never pushes to the target branch; changes reach it through a pull request.
+                </Callout>
+                <Details Summary="@(_link is null ? "Link the test automation repository" : "Change the repository or target branch")" Quiet="true" Open="@_formOpen" OpenChanged="v => _formOpen = v"
+                         SummaryTitle="Records the address and target branch only; nothing is cloned or fetched" data-testid="gss-ta-form">
+                    <FormStack>
+                        <TextInput Label="Repository address" Help="The Azure DevOps Git address of M2lbE2eTests (a local folder only for tests). Never with a password or token in it"
+                                   Placeholder="https://dev.azure.com/organization/project/_git/M2lbE2eTests" @bind-Value="_url" TestId="gss-ta-url" />
+                        <TextInput Label="Target branch" Help="The branch the pull requests go to. BirkNext never pushes to it" Placeholder="main" @bind-Value="_branch" TestId="gss-ta-branch" />
+                    </FormStack>
+                    <div class="gta-actions">
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Link" OnClick="SaveAsync" Busy="@_busy" Disabled="@(_busy || string.IsNullOrWhiteSpace(_url))"
+                                Title="@(_busy ? "Saving …" : string.IsNullOrWhiteSpace(_url) ? "Enter the repository address first" : "Links the repository with the role «Test automation». Nothing is cloned or fetched")"
+                                data-testid="gss-ta-save">@(_link is null ? "Link the test automation repository" : "Save")</Button>
+                    </div>
+                </Details>
+                @if (_error is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gss-ta-error">@error</Alert> }
+                @if (_notice is { } notice) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="gss-ta-notice">@notice</Alert> }
+                <p class="gta-muted">Status for the generated tests is on <a href="/headless-e2e" data-testid="gss-ta-headless">Headless E2E › Oversikt</a>.</p>
+            }
+        </ChildContent>
+    </Card>
+}
+
+@code {
+    /// <summary>Raised after a link is saved, so the repository list above can read it again.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private GitSourceLink? _link;
+    private string? _workingFolder, _error, _notice;
+    private string _url = "", _branch = "main";
+    private bool _loaded, _busy, _formOpen, _revealed;
+
+    private bool Visible => Services.GetService(typeof(FeatureVisibilityService)) is FeatureVisibilityService f && f.HeadlessE2E;
+
+    /// <summary>True when the address asks for this card (Headless E2E › Oversikt «Link the test automation repository»).</summary>
+    private bool Requested
+    {
+        get
+        {
+            var uri = new Uri(Nav.Uri);
+            return uri.Fragment == "#gss-test-automation" || Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("role", out var role) && role == "test-automation";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Visible) return;
+        var (link, error) = await Git.TestAutomationAsync();
+        (_link, _error) = (link, error);
+        if (link is not null) (_url, _branch) = (GitTestAutomation.RepositoryOf(link), link.Branch.Length > 0 ? link.Branch : "main");
+        if (Services.GetService(typeof(IHeadlessE2eApiService)) is IHeadlessE2eApiService headless)
+        {
+            var (settings, _) = await headless.SettingsAsync();
+            _workingFolder = settings?.WorkingFolder;
+        }
+        // The form opens once for a first link or when Oversikt sent the person here; afterwards it is the browser's state (no flicker).
+        _formOpen = link is null || Requested;
+        _loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_revealed || !_loaded || !Requested) return;
+        _revealed = true;
+        try { await JS.InvokeVoidAsync("birknextRevealSection", "gss-test-automation"); }
+        catch (Exception e) when (e is JSException or InvalidOperationException) { }
+    }
+
+    private IReadOnlyList<DescriptionList.Entry> Entries(GitSourceLink link) =>
+    [
+        new("Repository", GitTestAutomation.RepositoryOf(link), Mono: true, TestId: "gss-ta-repository"),
+        new("Target branch", link.Branch.Length > 0 ? link.Branch : "main", TestId: "gss-ta-target-branch"),
+        new("Role", GitTestAutomation.RoleLabel),
+        .. _workingFolder is { Length: > 0 } folder
+            ? new DescriptionList.Entry[] { new("Working folder", folder, Mono: true, Tooltip: "BirkNext's own clone on this computer. Shown only; BirkNext manages it", TestId: "gss-ta-working-folder") }
+            : [],
+    ];
+
+    private async Task SaveAsync()
+    {
+        if (_busy) return;
+        (_busy, _error, _notice) = (true, null, null);
+        try
+        {
+            var (link, error) = await Git.SetTestAutomationAsync(new GitTestAutomationRequest(_url.Trim(), string.IsNullOrWhiteSpace(_branch) ? "main" : _branch.Trim()));
+            if (link is null) { _error = error ?? "The repository was not linked."; return; }
+            _link = link;
+            _notice = $"{link.Repository} is linked for test automation. Nothing was cloned or fetched.";
+            await OnChanged.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
+}

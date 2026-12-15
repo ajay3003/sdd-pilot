@@ -8,12 +8,13 @@
 
 @* System Settings → Git Sources, Git-only: the person's Git (Git for Windows) and its credential helper (Git Credential Manager, or SSH keys)
    connect and authenticate. There is no Microsoft Entra app registration, client id, tenant or BirkNext sign-in, and BirkNext stores no
-   credential. Opening this section reads only local state; fetch and import are explicit actions, read-only against the remote. *@
+   credential. Opening this section reads only local state; fetch and import are explicit actions, read-only against the remote.
+   2026-12-15: the «Test automation repository» card (GitTestAutomationPanel) links M2lbE2eTests for Headless E2E, which writes branches there. *@
 <section class="gsx" aria-labelledby="gss-title" data-testid="gss">
     <header class="gsx-header">
         <div>
             <h2 id="gss-title" class="gsx-title">Git Sources</h2>
-            <p class="gsx-subtitle">Import and refresh source evidence with your own Git. BirkNext only reads repositories: no push, and your working folders are never changed.</p>
+            <p class="gsx-subtitle">Import and refresh source evidence with your own Git. Evidence repositories are only read: no push, and your working folders are never changed. The one exception is the test automation repository below, where Headless E2E writes its own branches.</p>
         </div>
         @if (_status is { } s)
         {
@@ -97,6 +98,9 @@
             }
             @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="gss-error">@error</p> }
         </div>
+
+        @* 2026-12-15: the repository Headless E2E writes to (role «Test automation»), kit only; hidden when Feature Visibility hides Headless E2E. *@
+        <GitTestAutomationPanel OnChanged="ReloadAsync" />
 
         @* Add repository *@
         <div class="gsx-panel" data-testid="gss-add">
