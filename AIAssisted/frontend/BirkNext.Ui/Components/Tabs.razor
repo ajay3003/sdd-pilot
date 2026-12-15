@@ -103,7 +103,7 @@ else
         <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
                 aria-describedby="@describedBy"
                 id="@(IdPrefix is null ? null : IdPrefix + item.Key)" aria-controls="@(PanelIdPrefix is not null ? PanelIdPrefix + item.Key : PanelId)"
-                data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key" title="@item.Tip"
+                data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? "0" : "-1")" data-key="@item.Key" title="@item.Tip"
                 @ref="_buttons[item.Key]" @onkeydown="e => KeyAsync(e, item.Key)" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>
     };
 
