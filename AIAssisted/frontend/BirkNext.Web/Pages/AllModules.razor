@@ -9,84 +9,124 @@
    off in Feature Visibility is listed as off (not linked); product availability is shown, never hidden. No module list of its own. *@
 <PageTitle>All modules</PageTitle>
 
-<div class="am" data-testid="am">
-    <header class="am-head">
-        <h1 class="am-title">All modules</h1>
-        <p class="am-lead">Every module of BirkNext, grouped by area. The workspace you choose only decides what the sidebar lists first — it never removes access: everything stays here, in search and at its own address.</p>
+@* 2026-12-15 (DashboardPage): the module overview renders through the kit template (AIAssisted/docs/dashboard-inventory.md): the figures count
+   the modules by what the workspace means for them (a click filters the list), the search is the filter, and every area is a section. *@
+@{ var groups = Shown().GroupBy(m => m.Section.Id).ToList(); }
+<DashboardPage Title="All modules" Language="en" TestIdPrefix="am" Class="am" data-testid="am"
+               Purpose="Every module by area; the workspace only decides what the sidebar lists first."
+               GuideHref="@UserGuideContent.Href("workspaces")" Tiles="@Tiles" OnTileClick="ToggleReach" KpiLabel="Modules by workspace">
+    <Notices>
         <p class="am-context" data-testid="am-workspace">Current workspace: <strong>@WorkspaceViews.Of(_state.View).Label</strong>@(_state.View == WorkspaceView.AllModules ? "" : " — modules outside it are marked below.")</p>
-    </header>
-
-    @{ var groups = Shown().GroupBy(m => m.Section.Id).ToList(); }
-    @if (groups.Count > 1)
-    {
-        @* Jump to an area: one compact row above the search, so Tab from the search goes straight to the results. *@
-        <nav class="am-jump" aria-label="Areas" data-testid="am-jump">
-            @foreach (var g in groups)
+    </Notices>
+    <Filters>
+        <div class="am-filters">
+            <SearchInput Label="Find a module" ShowLabel="true" Value="@_query" ValueChanged="v => _query = v" Placeholder="Name, earlier name or what it does"
+                         autocomplete="off" data-testid="am-search" aria-describedby="am-count" />
+            @if (_reach is { } reach)
             {
-                var jumpArea = g.First().Section;
-                <button type="button" class="am-jump-btn" data-testid="am-jump-area" data-group="@jumpArea.Id" @onclick="() => JumpAsync(jumpArea.Id)">@jumpArea.Label <span class="am-jump-n">@g.Count()</span></button>
+                <Chip Kind="ChipKind.Removable" Text="@ReachLabel(reach)" OnRemove="() => _reach = null" data-testid="am-reach-filter" />
             }
-        </nav>
-    }
-
-    <label class="am-search" for="am-search-input"><span>Find a module</span>
-        <input id="am-search-input" type="search" value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" placeholder="Name, earlier name or what it does"
-               autocomplete="off" data-testid="am-search" aria-describedby="am-count" /></label>
-    <p id="am-count" class="am-muted" role="status" data-testid="am-count">@Shown().Count() of @_modules.Count modules@(_query.Length > 0 ? $" match \"{_query}\"" : "")</p>
-
-    @if (groups.Count == 0)
-    {
-        <p class="am-muted" data-testid="am-none">No module matches. Try another word, an earlier name or what the module does.</p>
-    }
-    @foreach (var group in groups)
-    {
-        var area = group.First().Section;
-        <section class="am-group" aria-labelledby="@($"am-g-{area.Id}")" data-testid="am-group" data-group="@area.Id">
-            <h2 id="@($"am-g-{area.Id}")" class="am-h2" tabindex="-1">@area.Label</h2>
-            <ul class="am-list">
-                @foreach (var m in group)
+        </div>
+        @if (groups.Count > 1)
+        {
+            @* Jump to an area: one compact row under the search. *@
+            <nav class="am-jump" aria-label="Areas" data-testid="am-jump">
+                @foreach (var g in groups)
                 {
-                    var item = m.Item;
-                    var others = m.Reach == ModuleReach.HiddenByWorkspaceView ? WorkspaceViews.Holding(item) : [];
-                    <li class="am-item" data-testid="am-module" data-route="@item.Route" data-reach="@m.Reach" data-enabled="@(m.Enabled ? "true" : "false")">
-                        @if (m.Enabled)
-                        {
-                            <a class="am-link" href="@item.Route" data-testid="am-module-link"><span class="nav-icon @item.Icon" aria-hidden="true"></span>@item.Label</a>
-                        }
-                        else
-                        {
-                            <span class="am-link am-off"><span class="nav-icon @item.Icon" aria-hidden="true"></span>@item.Label</span>
-                        }
-                        @if (item.Hint is { Length: > 0 } hint) { <span class="am-desc">@hint</span> }
-                        <span class="am-tags">
-                            @switch (m.Reach)
-                            {
-                                case ModuleReach.InView when _state.View != WorkspaceView.AllModules:
-                                    <span class="am-chip am-chip-in" data-testid="am-in-view">In this workspace</span>
-                                    break;
-                                case ModuleReach.AddedByYou:
-                                    <span class="am-chip am-chip-in">Added by you</span>
-                                    break;
-                                case ModuleReach.HiddenByWorkspaceView:
-                                    <span class="am-chip" data-testid="am-outside">Outside this workspace@(others.Count > 0 ? $" · in {string.Join(", ", others.Select(o => o.Label))}" : "")</span>
-                                    break;
-                                case ModuleReach.DisabledByFeatureVisibility:
-                                    <span class="am-chip am-chip-off" data-testid="am-disabled">Turned off in System Settings → Feature Visibility</span>
-                                    break;
-                            }
-                            @if (m.Unavailable) { <span class="am-chip am-chip-off">Not available in this installation</span> }
-                        </span>
-                    </li>
+                    var jumpArea = g.First().Section;
+                    <Chip Kind="ChipKind.Action" Text="@jumpArea.Label" Count="@g.Count()" Color="UiColor.Neutral" Title="@($"Go to {jumpArea.Label}")"
+                          OnClick="() => JumpAsync(jumpArea.Id)" data-testid="am-jump-area" data-group="@jumpArea.Id" />
                 }
-            </ul>
-        </section>
-    }
-</div>
+            </nav>
+        }
+        <p id="am-count" class="am-muted" role="status" data-testid="am-count">@Shown().Count() of @_modules.Count modules@(_query.Length > 0 ? $" match \"{_query}\"" : "")</p>
+    </Filters>
+    <Sections>
+        @if (groups.Count == 0)
+        {
+            <EmptyState Inline="true" Icon="IconName.MagnifyingGlass" Title="No module matches" Message="Try another word, an earlier name or what the module does." data-testid="am-none" />
+        }
+        @foreach (var group in groups)
+        {
+            var area = group.First().Section;
+            <DashboardSection Title="@area.Label" Count="@group.Count()" CountLabel="@($"{group.Count()} modules")" Wide="true" Id="@($"am-g-{area.Id}")" tabindex="-1"
+                              Class="am-group" TestId="am-group" data-group="@area.Id">
+                <ul class="am-list">
+                    @foreach (var m in group)
+                    {
+                        var item = m.Item;
+                        var others = m.Reach == ModuleReach.HiddenByWorkspaceView ? WorkspaceViews.Holding(item) : [];
+                        <li class="am-item" data-testid="am-module" data-route="@item.Route" data-reach="@m.Reach" data-enabled="@(m.Enabled ? "true" : "false")">
+                            @if (m.Enabled)
+                            {
+                                <a class="am-link" href="@item.Route" data-testid="am-module-link"><span class="nav-icon @item.Icon" aria-hidden="true"></span>@item.Label</a>
+                            }
+                            else
+                            {
+                                <span class="am-link am-off"><span class="nav-icon @item.Icon" aria-hidden="true"></span>@item.Label</span>
+                            }
+                            @if (item.Hint is { Length: > 0 } hint) { <ClampText Text="@hint" Lines="2" Class="am-desc" MoreText="Show more" LessText="Show less" MoreTooltip="Shows the whole text" LessTooltip="Shows only the first lines" /> }
+                            <span class="am-labels">
+                                @switch (m.Reach)
+                                {
+                                    case ModuleReach.InView when _state.View != WorkspaceView.AllModules:
+                                        <Tag Color="UiColor.Success" Text="In this workspace" data-testid="am-in-view" />
+                                        break;
+                                    case ModuleReach.AddedByYou:
+                                        <Tag Color="UiColor.Success" Text="Added by you" />
+                                        break;
+                                    case ModuleReach.HiddenByWorkspaceView:
+                                        <Tag Color="UiColor.Neutral" Wrap="true" Text="@($"Outside this workspace{(others.Count > 0 ? $" · in {string.Join(", ", others.Select(o => o.Label))}" : "")}")" data-testid="am-outside" />
+                                        break;
+                                    case ModuleReach.DisabledByFeatureVisibility:
+                                        <Tag Color="UiColor.Warning" Wrap="true" Text="Turned off in System Settings → Feature Visibility" data-testid="am-disabled" />
+                                        break;
+                                }
+                                @if (m.Unavailable) { <Tag Color="UiColor.Warning" Text="Not available in this installation" /> }
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </DashboardSection>
+        }
+    </Sections>
+</DashboardPage>
 
 @code {
     private NavigationSectionState _state = new();
     private IReadOnlyList<NavModule> _modules = [];
     private string _query = "";
+    /// <summary>The figure the tester clicked: the list shows only those modules (null: all).</summary>
+    private string? _reach;
+
+    /// <summary>The figures, from the same module list as the sections (G-DB3: each equals the modules its click shows).</summary>
+    private IReadOnlyList<DashboardTile> Tiles
+    {
+        get
+        {
+            var tiles = new List<DashboardTile> { new("all", "Modules", _modules.Count, UiColor.Accent, "Every module of BirkNext.") { Clickable = true } };
+            if (_state.View != WorkspaceView.AllModules)
+                tiles.Add(new("in-view", "In this workspace", _modules.Count(m => InReach("in-view", m)), UiColor.Success, "Modules the sidebar lists for the current workspace, including those you added.") { Clickable = true });
+            tiles.Add(new("outside", "Outside workspace", _modules.Count(m => InReach("outside", m)), UiColor.Neutral, "Modules the current workspace does not list; they stay open here, in search and at their own address.") { Clickable = true });
+            tiles.Add(new("off", "Turned off", _modules.Count(m => InReach("off", m)), UiColor.Warning, "Modules turned off in System Settings → Feature Visibility.") { Clickable = true });
+            return tiles;
+        }
+    }
+
+    internal static bool InReach(string key, NavModule m) => key switch
+    {
+        "in-view" => m.Reach is ModuleReach.InView or ModuleReach.AddedByYou,
+        "outside" => m.Reach == ModuleReach.HiddenByWorkspaceView,
+        "off" => m.Reach == ModuleReach.DisabledByFeatureVisibility,
+        _ => true,
+    };
+
+    private static string ReachLabel(string key) => key switch
+    {
+        "in-view" => "In this workspace", "outside" => "Outside workspace", "off" => "Turned off", _ => "All modules",
+    };
+
+    private void ToggleReach(DashboardTile tile) => _reach = tile.Key == "all" || _reach == tile.Key ? null : tile.Key;
 
     private async Task JumpAsync(string areaId)
     {
@@ -110,9 +150,11 @@
     /// <summary>The modules matching the search (the sidebar's own ranking: labels, earlier names, descriptions, group names), in catalog order.</summary>
     private IEnumerable<NavModule> Shown()
     {
-        if (string.IsNullOrWhiteSpace(_query)) return _modules;
+        var reach = _reach;
+        var modules = reach is null ? _modules : _modules.Where(m => InReach(reach, m));
+        if (string.IsNullOrWhiteSpace(_query)) return modules;
         var hits = NavigationModules.Search(_query, Features, _state).Select(r => r.Item.Route).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return _modules.Where(m => hits.Contains(m.Item.Route));
+        return modules.Where(m => hits.Contains(m.Item.Route));
     }
 
     public void Dispose()

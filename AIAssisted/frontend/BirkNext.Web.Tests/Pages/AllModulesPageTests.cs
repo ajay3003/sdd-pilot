@@ -20,6 +20,7 @@ public sealed class AllModulesPageTests : BunitContext
         Services.AddSingleton<FeatureVisibilityService>();
         Services.AddSingleton(_state);
         JSInterop.Mode = JSRuntimeMode.Loose;
+        BirkNext.Ui.UiServiceCollectionExtensions.AddBirkNextUi(Services);
     }
 
     private static List<NavItem> Catalog => [.. NavigationCatalog.Sections.SelectMany(s => s.Items)];
@@ -97,5 +98,27 @@ public sealed class AllModulesPageTests : BunitContext
 
         cut.Find("[data-testid=am-search]").Input("zzzz-no-module");
         cut.FindAll("[data-testid=am-jump]").Should().BeEmpty("no areas to jump to when nothing matches");
+    }
+
+    /// <summary>G-DB3 (dashboard-inventory.md): the figures come from the same module list as the sections, so each equals the modules it
+    /// counts; a click on a figure shows exactly those modules.</summary>
+    [Fact]
+    public void G_DB3_the_figures_equal_the_modules_they_count_and_a_click_shows_them()
+    {
+        _state.SetView(WorkspaceView.ManualTesting);
+        Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto { SpecDrift = false, SourceAnalysis = true });
+        var cut = Render<AllModules>();
+        cut.Find("[data-ui-dashboard-page]").Should().NotBeNull("All modules renders through the kit DashboardPage");
+        BirkNext.Web.Tests.UiTemplate.DashboardPageTests.TilesEqualDetails(cut.Find("[data-ui-dashboard-page]"), new Dictionary<string, string>
+        {
+            ["all"] = "[data-testid=am-module]",
+            ["in-view"] = "[data-testid=am-module][data-reach=InView], [data-testid=am-module][data-reach=AddedByYou]",
+            ["outside"] = "[data-testid=am-module][data-reach=HiddenByWorkspaceView]",
+            ["off"] = "[data-testid=am-module][data-reach=DisabledByFeatureVisibility]",
+        });
+
+        cut.Find("[data-testid=am-tile-outside-open]").Click();
+        cut.FindAll("[data-testid=am-module]").Should().OnlyContain(m => m.GetAttribute("data-reach") == nameof(ModuleReach.HiddenByWorkspaceView));
+        cut.Find("[data-testid=am-reach-filter]").Should().NotBeNull("the active figure is a removable filter");
     }
 }

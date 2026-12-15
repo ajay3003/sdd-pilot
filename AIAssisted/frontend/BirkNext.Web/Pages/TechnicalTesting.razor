@@ -5,64 +5,57 @@
 @inject IServiceProvider ServiceProvider
 
 @* Technical Testing home: which project and target, which technical areas apply, what each needs, what was verified, and one next step — from
-   stored state of the specialist modules only. Nothing runs from here; the three stages are destinations, never gates. *@
+   stored state of the specialist modules only. Nothing runs from here; the three stages are destinations, never gates.
+   2026-12-15: the page renders through the kit DashboardPage (TechnicalDashboard fills its slots; AIAssisted/docs/dashboard-inventory.md). *@
 <PageTitle>Teknisk testoversikt</PageTitle>
 
 <div class="mt tt msb-page mto-page" data-testid="tt" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Teknisk testoversikt"
-        ProjectName="@_ws?.Facts.ProjectName" Context="@Context"
-        Lead="Hva kan testes teknisk i prosjektet, hva er forberedt, hva er kjørt — og hva er neste steg.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
-    </BirkNext.Web.Components.TestingWorkspaceHeader>
-
-    @if (_loading)
-    {
-        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter prosjektets tekniske grunnlag …" Stages="@(_steps?.Stages ?? [])" TestId="tt-loading" HeadingId="@($"tt-loading-heading-{GetHashCode()}")" />
-    }
-    else if (_ws is null)
-    {
-        <p class="mt-alert" role="alert" data-testid="tt-error">Teknisk testoversikt kunne ikke hentes. <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tt-retry">Prøv igjen</Button></p>
-    }
-    else
-    {
-        var facts = _ws.Facts;
-        @if (facts.Error is { } error)
-        {
-            <p class="mt-alert" role="alert" data-testid="tt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tt-retry">Prøv igjen</Button></p>
-        }
-        @* 2026-12-06: the environment prerequisite in Norwegian with the action that resolves it (Target Environments › Project). *@
-        <BirkNext.Web.Components.TechnicalEnvironmentPrerequisite Facts="facts" />
-
-        @if (facts.ProjectKey is null)
-        {
-            var start = T.Next(facts);
-            <section class="mt-next" aria-labelledby="tt-next-title" data-testid="tt-next">
-                <h2 id="tt-next-title" class="mt-h">Neste steg</h2>
-                <p class="mt-muted" data-testid="tt-next-why">Teknisk testing arbeider med det valgte prosjektets kilde og testmiljøer.</p>
-                <a class="btn btn-primary" href="@start.Href" data-testid="tt-next-action">Importer eller velg et prosjekt</a>
-            </section>
-        }
-        @* With a project, the ONE next step comes from the testing status (TechnicalDashboard, TechnicalTestingDashboard.Next). *@
-        @if (facts.ProjectKey is { } dashboardProject) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@dashboardProject" /> }
-
-
-        @*
-            2026-12-06 (user decision): no «Arbeidsflyt» or «Verktøy» section on the overview. The three stages are the tabs at the top and the next
-            step is in the figures card; the tools are in the sidebar's «Verktøy» group. What is left: the areas the source does not support, and the
-            boundary of what a result means.
-        *@
-        @if (facts.ProjectKey is not null)
-        {
-            @if (facts.Areas.Except(T.InScope(facts)).ToList() is { Count: > 0 } other)
+    <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@_ws?.Facts.ProjectKey" PageLoading="_loading" OnRetry="LoadAsync"
+        PageError="@(!_loading && _ws is null ? "Teknisk testoversikt kunne ikke hentes." : null)">
+        <Navigation>
+            <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Teknisk testoversikt"
+                ProjectName="@_ws?.Facts.ProjectName" Context="@Context" NavigationOnly="true" />
+        </Navigation>
+        <Notices>
+            @* 2026-12-06: the environment prerequisite in Norwegian with the action that resolves it (Target Environments › Project). *@
+            @if (_ws?.Facts is { } facts)
             {
-                <p class="mt-muted msb-small" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
-                    <a href="@T.AssessRoute">Se hvorfor</a>.</p>
+                @if (facts.Error is { } error)
+                {
+                    <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="tt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tt-retry">Prøv igjen</Button></Alert>
+                }
+                <BirkNext.Web.Components.TechnicalEnvironmentPrerequisite Facts="facts" />
             }
-            <BirkNext.Web.Components.ProjectExtensionQuickRunCards />
-            @* 2026-12-07 (noise): the boundary statement is behind «Om tallene» instead of a paragraph under the page. *@
-            <details class="mt-muted msb-small mt-boundary" data-testid="tt-boundary"><summary>Om tallene</summary>Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</details>
-        }
-    }
+        </Notices>
+        <PageLoadingContent>
+            <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter prosjektets tekniske grunnlag …" Stages="@(_steps?.Stages ?? [])" TestId="tt-loading" HeadingId="@($"tt-loading-heading-{GetHashCode()}")" />
+        </PageLoadingContent>
+        <NoProject>
+            @{ var start = T.Next(_ws!.Facts); }
+            <EmptyState Icon="IconName.FolderFile" Title="Velg et prosjekt" data-testid="tt-next">
+                <ChildContent><p class="ui-empty-text" data-testid="tt-next-why">Teknisk testing arbeider med det valgte prosjektets kilde og testmiljøer.</p></ChildContent>
+                <Actions><Button Href="@start.Href" Variant="ButtonVariant.Primary" data-testid="tt-next-action">Importer eller velg et prosjekt</Button></Actions>
+            </EmptyState>
+        </NoProject>
+        <PageContent>
+            @*
+                2026-12-06 (user decision): no «Arbeidsflyt» or «Verktøy» section on the overview. The three stages are the tabs at the top and the next
+                step is in «Trenger oppmerksomhet»; the tools are in the sidebar's «Verktøy» group. What is left: the areas the source does not support,
+                and the boundary of what a result means.
+            *@
+            @if (_ws?.Facts is { ProjectKey: not null } f)
+            {
+                @if (f.Areas.Except(T.InScope(f)).ToList() is { Count: > 0 } other)
+                {
+                    <p class="tt-other-areas" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
+                        <a href="@T.AssessRoute">Se hvorfor</a>.</p>
+                }
+                <BirkNext.Web.Components.ProjectExtensionQuickRunCards />
+                @* 2026-12-07 (noise): the boundary statement is behind «Om tallene» instead of a paragraph under the page. *@
+                <Details Summary="Om tallene" Quiet="true" Class="tt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</Details>
+            }
+        </PageContent>
+    </BirkNext.Web.Components.TechnicalDashboard>
 </div>
 
 @code {

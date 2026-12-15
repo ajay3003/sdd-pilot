@@ -15,9 +15,12 @@
                }</a>
         }
     </nav>
-    <div class="twh-eyebrow">@Workspace@(CurrentStage is { } s ? $" · {s.Question}" : "") @Help</div>
-    <h1 class="twh-title" data-testid="twh-title">@Title</h1>
-    @if (Lead is not null) { <p class="twh-lead">@Lead</p> }
+    @if (!NavigationOnly)
+    {
+        <div class="twh-eyebrow">@Workspace@(CurrentStage is { } s ? $" · {s.Question}" : "") @Help</div>
+        <h1 class="twh-title" data-testid="twh-title">@Title</h1>
+        @if (Lead is not null) { <p class="twh-lead">@Lead</p> }
+    }
     @if (ShowProject)
     {
         @* 2026-12-15: the project and the test environment are in the app header's context bar (HeaderContextBar), the same on every page; the
@@ -98,6 +101,9 @@
         && (part == $"Importert pakke {project}" || part == $"Prosjektkilde: {project}");
     /// <summary>False when the page shows its own project context bar (so the project is not repeated).</summary>
     [Parameter] public bool ShowProject { get; set; } = true;
+    /// <summary>2026-12-15 (DashboardPage): only the stage navigation and the notices; the kit DashboardPage renders the title, the purpose
+    /// and the guide link (Testoversikt and Teknisk testoversikt).</summary>
+    [Parameter] public bool NavigationOnly { get; set; }
     /// <summary>Optional help link in the eyebrow.</summary>
     [Parameter] public RenderFragment? Help { get; set; }
 

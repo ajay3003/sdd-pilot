@@ -567,7 +567,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k.GetAttribute("data-value"));
         cut.Find("[data-testid=ttd-primary][data-key=no-known-test]").GetAttribute("data-value").Should().Be(kpis[D.NoKnownTest], "the same figure as under the details");
         cut.Find("[data-testid=ttd-primary][data-key=automated]").GetAttribute("data-value").Should().Be(kpis[D.Automated]);
-        cut.Find("[data-testid=ttd-next]").GetAttribute("data-next").Should().NotBe("coverage");
+        cut.Find("[data-testid=ttd-next]").GetAttribute("data-key").Should().NotBe("coverage");
         cut.Find("[data-testid=ttd-next-why]").TextContent.Should().NotContain("tekniske scenarioforslag, ingen forberedt", "never «analyse every suggestion»");
     }
 }

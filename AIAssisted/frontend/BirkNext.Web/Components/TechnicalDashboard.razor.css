@@ -1,46 +1,5 @@
-.ttd { margin: 1rem 0; }
-.ttd-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0 0.6rem; }
-.ttd-kpi { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border-color, #d8dde6); border-radius: 0.5rem; min-width: 0; }
-.ttd-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
-.ttd-open { background: none; border: 0; padding: 0; text-align: left; color: var(--link-color, #1d5fbf); cursor: pointer; text-decoration: underline; text-underline-offset: 0.15em; }
-.ttd-label { font-weight: 650; overflow-wrap: anywhere; }
-.ttd-detail { font-size: 0.82rem; overflow-wrap: anywhere; }
-.ttd-group { font-size: 0.95rem; margin: 0.8rem 0 0.2rem; }
-/* Technical Testing UI review (2026-11-30): four primary figures, one next step, the rest under «Vis flere detaljer». */
-.ttd-primary-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
-@media (max-width: 900px) { .ttd-primary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .ttd-primary-row { grid-template-columns: minmax(0, 1fr); } }
-.ttd-primary .ttd-value { font-size: 1.8rem; }
-.ttd-next { margin: 0.75rem 0; }
-.ttd-more > summary { cursor: pointer; font-weight: 600; margin: 0.5rem 0; }
-/* 2026-12-06 workflow correction: five figures, each its own population (inventory, automation, planned, recorded, unverified). */
-.ttd-primary-row-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .ttd-primary-row-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .ttd-primary-row-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .ttd-primary-row-5 { grid-template-columns: minmax(0, 1fr); } }
-.ttd-group-k { font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--clr-text-muted, #64748b); }
-.ttd-primary[data-group="unverified"] { border-style: dashed; }
-
-/* 2026-12-06: the Manual Testing board look (mto-* from manual-testing.css); five core cards instead of four, the rest unchanged. */
-.ttd { margin: .5rem 0 1rem; }
-.ttd-core.mto-kpis-core { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .ttd-core.mto-kpis-core { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .ttd-core.mto-kpis-core { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .ttd-core.mto-kpis-core { grid-template-columns: minmax(0, 1fr); } }
-.ttd-primary[data-group="unverified"] { border-style: dashed; }
-.mto-kpi-icon.is-auto::before { content: "⚙"; }
-.mto-kpi-icon.is-unverified::before { content: "?"; font-weight: 800; }
-.mto-kpi-icon.is-unverified { background: color-mix(in srgb, #b45309 14%, transparent); color: #b45309; }
-.ttd-open { background: none; border: 0; padding: 0; text-align: left; color: var(--link-color, #1d5fbf); cursor: pointer; text-decoration: underline; text-underline-offset: 0.15em; }
-.ttd-scope-line .ttd-about { display: inline-block; margin-left: .4rem; }
-.ttd-scope-line .ttd-about > summary { cursor: pointer; display: inline; }
-.ttd-scope-line .ttd-about p { margin: .3rem 0 0; }
-.ttd-more > summary { cursor: pointer; }
-/* 2026-12-06: the summary is a flex heading (mto-band-h), which drops the disclosure marker — «Flere tall» looked like an empty heading. */
-.ttd-more > summary::before { content: "▸"; font-size: .85em; }
-.ttd-more[open] > summary::before { content: "▾"; }
-.ttd-group { margin-top: .6rem; }
-.ttd-plans, .ttd-tool-results { margin: 1rem 0; }
-
-/* 2026-12-06: «Vis forklaring til nøkkeltall» off in the shared setup — the one-line explanations are hidden. */
-.ttd.is-compact .mto-kpi-e { display: none; }
+/* 2026-12-15: Teknisk testoversikt on the kit DashboardPage; only what the template does not lay out itself (kit tokens). */
+.ttd-detail { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-font-size-sm); font-weight: 400; color: var(--ui-color-neutral-text-subtle); }
+.ttd-scope-line { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; width: 100%; }
+.ttd-group { margin: var(--ui-space-3) 0 var(--ui-space-1); font-size: var(--ui-font-size-md); }
+.ttd-boundary, .ttd-e2e-plan { margin: var(--ui-space-2) 0 0; color: var(--ui-color-neutral-text-subtle); }
