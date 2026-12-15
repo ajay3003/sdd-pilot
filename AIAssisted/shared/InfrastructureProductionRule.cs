@@ -184,8 +184,19 @@ public static class InfrastructureProduction
             GeneratedArtifacts = [.. e.GeneratedArtifacts.Where(a => !Any(a.Name, a.PathTemplate) && (a.GeneratedBy.Length == 0 || scriptIds.Contains(a.GeneratedBy) || !e.Scripts.Any(s => s.Id == a.GeneratedBy)))],
             ScriptRelationships = [.. e.ScriptRelationships.Where(r => scriptIds.Contains(r.ScriptId) && !Marked(r.Target))],
             ScriptInvocations = [.. e.ScriptInvocations.Where(i => scriptIds.Contains(i.ScriptId) && !Any(i.Reference, i.Pipeline, i.Stage, i.Job, i.Step, i.File, i.Trigger))],
+            Firewall = e.Firewall is { } firewall ? HideFirewall(firewall, hidden) : null,
         };
     }
+
+    /// <summary>2026-12-15 (G-WAF): firewall facts without production policies, removed policies, routes and gateways.</summary>
+    private static InfrastructureFirewallFacts HideFirewall(InfrastructureFirewallFacts f, IReadOnlySet<string> hidden) => f with
+    {
+        Policies = [.. f.Policies.Where(p => !hidden.Contains(p.Id) && !Any(p.Id, p.LogicalName, p.File)).Select(p => p with { ExceptionPaths = [.. p.ExceptionPaths.Where(x => !Marked(x))] })],
+        Removed = [.. f.Removed.Where(r => !Any(r.From, r.LogicalName, r.File))],
+        PublicRoutes = [.. f.PublicRoutes.Where(r => !hidden.Contains(r.Id) && !IsProduction(r.Environment) && !Any(r.Id, r.Name, r.File, r.PolicyReference))
+            .Select(r => r with { Paths = [.. r.Paths.Where(x => !Marked(x))] })],
+        Gateways = [.. f.Gateways.Where(g => !hidden.Contains(g) && !Marked(g))],
+    };
 }
 
 // ── «Don't show production infrastructure» for the whole snapshot (2026-12-14, second round) ─────────────────────────────────

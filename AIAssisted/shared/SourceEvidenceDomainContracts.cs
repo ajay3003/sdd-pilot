@@ -227,6 +227,46 @@ public sealed record InfrastructureEvidence : SourceDomainResult
     public bool ProductionFiltered { get; init; }
     /// <summary>Declarations removed because they belong, or may belong, to production (set with <see cref="ProductionFiltered"/>).</summary>
     public int ProductionHidden { get; init; }
+
+    /// <summary>2026-12-15 (G-WAF): web application firewall policies, removed policies and internet-facing routes, read by Source Analysis for
+    /// the shared <see cref="PublicRouteFirewall"/> check. Null on analyses made before they were read (a limit, never «none found»).</summary>
+    public InfrastructureFirewallFacts? Firewall { get; init; }
+}
+
+/// <summary>
+/// 2026-12-15 (G-WAF «Public route without its own firewall policy»): what the infrastructure source says about web application firewalls.
+/// Names and references only: no rule bodies, no values. Production is removed by <see cref="InfrastructureProduction.Hide"/> like every fact.
+/// </summary>
+public sealed record InfrastructureFirewallFacts
+{
+    /// <summary>Declared WAF policies (Application Gateway, Front Door, API gateway), with the paths they make an exception or exclusion for.</summary>
+    public List<InfrastructureFirewallPolicy> Policies { get; init; } = [];
+    /// <summary>WAF policies the source removes on purpose (Terraform <c>removed {}</c>).</summary>
+    public List<InfrastructureRemovedDeclaration> Removed { get; init; } = [];
+    /// <summary>Internet-facing routes: gateway path rules, Front Door routes, and apps with external ingress.</summary>
+    public List<InfrastructurePublicRoute> PublicRoutes { get; init; } = [];
+    /// <summary>Ids of the gateways (Application Gateway, Front Door, API Management) declared in this source; none = their routing lives elsewhere.</summary>
+    public List<string> Gateways { get; init; } = [];
+}
+
+/// <summary>A WAF policy as declared. <see cref="ExceptionPaths"/>: request paths it skips rules for («/scim/v2/»), as written.</summary>
+public sealed record InfrastructureFirewallPolicy(string Id, string ResourceType, string LogicalName, string File, int Line)
+{
+    public List<string> ExceptionPaths { get; init; } = [];
+    /// <summary>Declared under count/for_each: it may not exist in every environment.</summary>
+    public bool Conditional { get; init; }
+}
+
+/// <summary>A declaration the source removes on purpose (<c>removed { from = … }</c>); <see cref="Destroy"/> true = it is destroyed, not only forgotten.</summary>
+public sealed record InfrastructureRemovedDeclaration(string From, string ResourceType, string LogicalName, bool Destroy, string File, int Line);
+
+/// <summary>One internet-facing route. <see cref="PolicyReference"/>: the WAF policy the route or its listener names; null = none named.</summary>
+/// <param name="Kind">«Gateway path rule», «Front Door route» or «App with external ingress».</param>
+public sealed record InfrastructurePublicRoute(string Id, string Kind, string Name, string File, int Line)
+{
+    public List<string> Paths { get; init; } = [];
+    public string? PolicyReference { get; init; }
+    public SourceEnvironmentLabel? Environment { get; init; }
 }
 
 // ── Configuration ───────────────────────────────────────────────────────────────────────────────────────────────────────

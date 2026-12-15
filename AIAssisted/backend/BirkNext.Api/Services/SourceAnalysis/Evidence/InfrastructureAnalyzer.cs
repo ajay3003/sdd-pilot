@@ -88,7 +88,7 @@ internal sealed class InfrastructureAnalyzer : ISourceEvidenceDomainAnalyzer
             UnresolvedReferences = [.. b.Unresolved.Order(StringComparer.Ordinal)], Diagnostics = b.Diagnostics, Limitations = [.. b.Limitations],
             ProviderRuns = runs, RequiredVersions = b.RequiredVersions, LockedProviders = b.LockedProviders, RemoteStates = b.RemoteStates, ExcludedFiles = b.ExcludedFiles,
             Scripts = b.Scripts, OtherScripts = b.OtherScripts, OtherScriptCount = b.OtherScriptCount, Checks = b.Checks, GeneratedArtifacts = b.Artifacts,
-            ScriptRelationships = b.ScriptRelationships, ScriptInvocations = b.Invocations,
+            ScriptRelationships = b.ScriptRelationships, ScriptInvocations = b.Invocations, Firewall = b.Firewall,
         }, SourceEvidenceDomain.Infrastructure, Version);
     }
 }

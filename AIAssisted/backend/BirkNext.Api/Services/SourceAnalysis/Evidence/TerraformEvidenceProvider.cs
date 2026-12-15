@@ -322,6 +322,7 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
         }
 
         RemoteStates(b, scopes, moduleDirs);
+        b.Firewall = Firewall(scopes); // 2026-12-15 (G-WAF): TerraformEvidenceProvider.Firewall.cs
 
         // tfvars: environment-specific variable values. Sensitive variables, secret-shaped names and values are never read out.
         foreach (var file in files.Where(f => f.Technology == "Terraform variables"))

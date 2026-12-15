@@ -29,6 +29,8 @@ internal sealed class InfrastructureEvidenceBuilder
     public HashSet<string> Technologies { get; } = new(StringComparer.Ordinal);
     public List<PendingConfigurationValue> Pending { get; } = [];
     public bool Heuristic { get; set; }
+    /// <summary>2026-12-15 (G-WAF): the firewall facts of the Terraform read (null when no Terraform was read).</summary>
+    public InfrastructureFirewallFacts? Firewall { get; set; }
 
     public void Environment(SourceEnvironmentLabel label, string file, string basis)
     {

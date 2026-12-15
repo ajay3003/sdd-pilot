@@ -157,6 +157,7 @@ public static class InfrastructureReviewRules
         findings.AddRange(DriftFindings(i, reviewed, envs));
         findings.AddRange(SecretFindings(i, configuration));
         findings.AddRange(EnvironmentFindings(envs, targetsByEnv, validTargets));
+        findings.AddRange(FirewallFindings(PublicRouteFirewall.Analyze(infrastructure)));
 
         var views = envs.Select(e => new InfraEnvironmentView(Key(e.Label), e.Text, e.Label.Kind.ToString(), Order(e.Label), e.Basis, [.. e.Files.Where(f => !InfrastructureProduction.Marked(f))],
             reviewed.Count(r => EnvsOf(r).Contains(e.Text, StringComparer.OrdinalIgnoreCase)), addressesByEnv[e.Text].Count(a => !a.Computed),
@@ -174,6 +175,27 @@ public static class InfrastructureReviewRules
             ProductionHidden = i.ProductionHidden, HiddenEnvironments = hiddenEnvironments, HiddenTargets = hiddenTargets, Limitations = limitations,
             Resilience = ResilienceFacts(reviewed, EnvsOf, r => NameIn(r, null), i.AnalyzerVersion),
         };
+    }
+
+    /// <summary>2026-12-15 (G-WAF, shared with Gateway Review): an internet-facing route without its own firewall policy is Attention under
+    /// «HTTPS, TLS and public access»; a route whose gateway or firewall facts could not be read is a Limit, never a pass.</summary>
+    public static IEnumerable<InfraFinding> FirewallFindings(PublicRouteFirewallResult result)
+    {
+        foreach (var f in result.Findings)
+            yield return new InfraFinding
+            {
+                Id = $"firewall:{f.Id}", Check = InfraCheck.Transport, Environments = f.Environments.Count > 0 ? f.Environments : [InfrastructureReviewNames.NotTied],
+                Subject = f.Subject, Outcome = InfraOutcome.Attention, State = "No own firewall policy", Title = f.Title,
+                Explanation = $"{f.Reason} {PublicRouteFirewall.Tip}", WhatToDo = PublicRouteFirewall.Fix,
+                Declared = [.. f.Evidence.Select(e => e.Text)], Evidence = [.. f.Evidence.Select(e => new InfraEvidence(e.File, e.Line, e.Text))],
+            };
+        if (result.Limit is { } limit && result.State != PublicRouteFirewallStates.NothingPublic)
+            yield return new InfraFinding
+            {
+                Id = "firewall:limit", Check = InfraCheck.Transport, Environments = [InfrastructureReviewNames.NotTied], Subject = "Firewall of public routes",
+                Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated, Title = "Firewall of public routes not read",
+                Explanation = limit, WhatToDo = "Import the source that holds the gateway and its firewall policies.",
+            };
     }
 
     private static int Rank(InfraOutcome o) => o switch { InfraOutcome.Attention => 0, InfraOutcome.Limit => 1, InfraOutcome.Ok => 2, _ => 3 };
