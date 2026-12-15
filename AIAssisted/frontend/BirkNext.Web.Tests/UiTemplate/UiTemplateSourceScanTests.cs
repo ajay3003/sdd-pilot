@@ -36,6 +36,17 @@ public sealed class UiTemplateSourceScanTests
             s => Regex.Matches(s, "style=\"[^\"]*(?:#[0-9a-fA-F]{3,8}\\b|rgba?\\()").Count),
         new("loading-text", "Use <Spinner Label=\"…\" /> (or <Skeleton />) instead of bare «Loading…» text.",
             s => Regex.Matches(s, @">\s*(?:Loading|Laster)\b[^<]{0,40}?(?:\.\.\.|…)\s*<").Count),
+        // 2026-12-15 (ui-rules.md rule 1, guard G1): every raw form control and disclosure is a kit component, and settings use the kit's cards.
+        new("raw-input", "Use the kit's <TextInput>, <NumberInput>, <Checkbox>, <Radio>, <Switch> or <FilePicker> instead of a raw <input>.",
+            s => Regex.Matches(s, @"<input\b").Count),
+        new("raw-select", "Use the kit's <Select>, <EnumSelect> or <ValueSelect> instead of a raw <select>.",
+            s => Regex.Matches(s, @"<select\b").Count),
+        new("raw-details", "Use the kit's <Details> (reported open state, @ondetailstoggle) instead of a raw <details>.",
+            s => Regex.Matches(s, @"<details\b").Count),
+        new("raw-table", "Use the kit's <Table> instead of a raw <table>.",
+            s => Regex.Matches(s, @"<table\b").Count),
+        new("settings-class", "Use the kit's Card, FormStack and Switch instead of page-local settings-* classes.",
+            s => ClassAttribute.Matches(s).Sum(m => m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(t => t.StartsWith("settings-", StringComparison.Ordinal)))),
     ];
 
     [Fact]
@@ -77,6 +88,11 @@ public sealed class UiTemplateSourceScanTests
         Count("bare-table", "<table><table class=\"ui-table\"><Table>").Should().Be(1);
         Count("inline-colour", "<span style=\"color:#b91c1c\"></span><span style=\"width:2rem\"></span>").Should().Be(1);
         Count("loading-text", "<p>Loading testplans…</p><p>Laster ...</p>").Should().Be(2);
+        Count("raw-input", "<input type=\"text\" /><TextInput Label=\"x\" /><InputText />").Should().Be(1);
+        Count("raw-select", "<select><option>a</option></select><Select />").Should().Be(1);
+        Count("raw-details", "<details><summary>x</summary></details><Details Summary=\"y\" />").Should().Be(1);
+        Count("raw-table", "<table class=\"ui-table\"><Table>").Should().Be(1);
+        Count("settings-class", "<div class=\"settings-card ui-card settings-row\">").Should().Be(2);
     }
 
     [Fact]
@@ -85,8 +101,8 @@ public sealed class UiTemplateSourceScanTests
         foreach (var file in Directory.EnumerateFiles(Path.Combine(UiTemplatePaths.Kit, "Components"), "*.razor"))
         {
             var text = Comments.Replace(File.ReadAllText(file), "");
-            foreach (var rule in Rules.Where(r => r.Id is not "raw-button"))
-                rule.Count(text).Should().Be(0, $"{Path.GetFileName(file)} breaks {rule.Id} (the kit's own controls are the only raw buttons)");
+            foreach (var rule in Rules.Where(r => !r.Id.StartsWith("raw-", StringComparison.Ordinal)))
+                rule.Count(text).Should().Be(0, $"{Path.GetFileName(file)} breaks {rule.Id} (the kit's own controls are the only raw buttons, inputs, selects, details and tables)");
         }
     }
 
