@@ -10,7 +10,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Components;
 
 /// <summary>
-/// Overfør testplan (Manual Testing, Norwegian) and System Settings → Azure DevOps – Test Plans (English), 2026-11-25: the panel always opens on
+/// Overfør testplan (Manual Testing, Norwegian) and System Settings → Azure DevOps (Connection + Test Plans) (English), 2026-11-25: the panel always opens on
 /// «Eksporter til fil»; «Send direkte til Azure DevOps» shows the test lead approval warning first (why, consequences, what does not happen), the
 /// declaration starts unchecked and alone sends nothing; only «Bekreft og send til Azure DevOps» transfers, once, with confirmation and declaration;
 /// results separate successes from problems and never claim tests ran; the history names each status with date and time. The settings section is
@@ -246,7 +246,7 @@ public sealed class AdoTransferTests : BunitContext
         cut.FindAll("[data-testid=adt-declare]").Should().BeEmpty();
     }
 
-    // ── System Settings → Azure DevOps – Test Plans (English) ──────────────────────────────────────────────────────────────────────────────
+    // ── System Settings → Azure DevOps (Connection + Test Plans) (English) ──────────────────────────────────────────────────────────────────────────────
 
     private static AzureDevOpsConnectionInfo Connection() => new(Conn, "bufdir", "bufdir", true, "Connected", DateTimeOffset.UtcNow);
 
@@ -271,7 +271,7 @@ public sealed class AdoTransferTests : BunitContext
     {
         SetupSettings([]);
         var cut = Render<AdoTestPlansSettingsCard>();
-        cut.WaitForAssertion(() => cut.Find("#ats-title").TextContent.Should().Be("Azure DevOps – Test Plans"));
+        cut.WaitForAssertion(() => cut.Find("#ats-title").TextContent.Should().Be("Azure DevOps"));
         cut.Find("[data-testid=ats-overall]").TextContent.Should().Be("Not connected");
         cut.Find("[data-testid=ats-no-connection]").TextContent.Should().Contain("No Azure DevOps connection yet.");
         cut.Find("[data-testid=ats-pat]").GetAttribute("type").Should().Be("password");

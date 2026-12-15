@@ -1,0 +1,209 @@
+@using BirkNext.HeadlessE2E
+@using BirkNext.Web.Services
+@using H = BirkNext.Web.Services.HeadlessE2ePresentation
+@inject IHeadlessE2eApiService Api
+@inject FeatureVisibilityService Features
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@*
+    System Settings › Azure DevOps › Pipelines (2026-12-15, user: reuse System Settings instead of a Headless E2E section; was the Headless E2E
+    «Oppsett» tab). English. Titled kit cards: Variable group (its name and, folded, the names of the variables it must hold, with a copy
+    button), Identities (the test account — testbruker01 by default — and other named accounts with their password variable names; add and
+    remove) and, folded, the ID-porten TEST client variable names. Names only: no password, token, client secret or identifier is entered here,
+    and the Azure DevOps PAT on the Connection tab is never used for this. The repository is System Settings › Git Sources (role «Test
+    automation»), the QA environment the active Target Environment and the test children Test Data, so this tab saves only its own fields
+    (same Headless E2E store and contract; the rest is sent back as saved). The tab is hidden when Feature Visibility hides Headless E2E; this
+    component says so itself if it is reached anyway. #ado-pipelines-* brings its card into view. BirkNext.Ui only.
+*@
+<section class="adp-pl" aria-label="Pipelines" data-testid="ado-pipelines">
+    @if (!Features.HeadlessE2E)
+    {
+        <EmptyState Icon="IconName.EyeSlash" Title="Pipelines is hidden" data-testid="ado-pipelines-hidden"
+                    Message="Feature Visibility hides Headless E2E, so the pipeline settings it uses are hidden too.">
+            <Actions><Button Href="@H.FeatureVisibilityHref" Icon="IconName.Cog" Title="Show Headless E2E again in System Settings › Feature Visibility" data-testid="ado-pipelines-hidden-link">Open Feature Visibility</Button></Actions>
+        </EmptyState>
+    }
+    else if (_settings is null)
+    {
+        @if (_error is { } error)
+        {
+            <Alert Severity="AlertSeverity.Warning" data-testid="ado-pipelines-error">
+                The pipeline settings could not be read. (@error)
+                <Button Size="UiSize.Sm" OnClick="LoadAsync" Disabled="@_busy" Title="@(_busy ? "Reading …" : "Read the settings again")" data-testid="ado-pipelines-retry">Retry</Button>
+            </Alert>
+        }
+        else { <Spinner Label="Reading the pipeline settings …" data-testid="ado-pipelines-loading" /> }
+    }
+    else
+    {
+        var s = _settings;
+        <p class="hes-muted">What Headless E2E's pipeline in M2lbE2eTests reads, by name. Passwords live only in the variable group in Azure DevOps; git signs in with Git Credential Manager, never with the PAT on the Connection tab. The repository is set in <a href="@H.GitSourcesHref" data-testid="ado-pipelines-git-sources">System Settings › Git Sources</a>, the QA environment is the active <a href="@H.TargetEnvironmentsSettingsHref">Target Environment</a> and the test children are in <a href="@H.TestDataHref">Test Data</a>. Status for everything is on <a href="/@H.Route">Headless E2E › Oversikt</a>.</p>
+
+        <Card Title="Variable group" Icon="IconName.Rocket" Id="ado-pipelines-variables" data-testid="ado-pipelines-group">
+            <FormStack>
+                <TextInput Label="Variable group" Help="The variable group in Pipelines › Library the pipeline reads" Placeholder="M2lbE2eTests" @bind-Value="_group" TestId="he-variable-group" />
+            </FormStack>
+            <Details Summary="@($"Variables the group must hold ({PipelineVariables(s).Count})")" Quiet="true" Open="@_variablesOpen" OpenChanged="v => _variablesOpen = v"
+                     SummaryTitle="The names of the variables to add to the variable group in Azure DevOps. Values are never entered in BirkNext" data-testid="ado-pipelines-variables-fold">
+                <CopyText Label="Variable names" Text="@string.Join("\n", PipelineVariables(s).Select(v => v.Name))" CopyLabel="Copy the names" CopyTooltip="Copies the names, one per line; no values"
+                          TestId="ado-pipelines-variable-names" />
+                <Table Caption="Variables in the variable group" Compact="true" Stacked="true" data-testid="ado-pipelines-variable-table">
+                    <thead><tr><th scope="col">Variable</th><th scope="col">Secret</th><th scope="col">Used for</th></tr></thead>
+                    <tbody>
+                        @foreach (var (name, secret, use) in PipelineVariables(s))
+                        {
+                            <tr><th scope="row"><code>@name</code></th><td data-label="Secret">@(secret ? "Yes – mark it secret" : "No")</td><td data-label="Used for">@use</td></tr>
+                        }
+                    </tbody>
+                </Table>
+                <p class="hes-muted">Give the pipeline access to the group. A password never ends up in the code, in testdata/qa.json or in the lock file.</p>
+            </Details>
+        </Card>
+
+        <Card Title="Identities" Icon="IconName.Person" Id="ado-pipelines-identities" data-testid="ado-pipelines-identities"
+              Description="The test account every test signs in as, and other named accounts a step can sign in as (for example one without access to Kode 6/7 children). Each has its own password variable in the variable group.">
+            <FormStack>
+                <TextInput Label="Test account" Help="The address the tests sign in with (never a password). Empty = the unattended login's test identity"
+                           Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"empty = {u} (from unattended login)" : "for example testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
+            </FormStack>
+            <Table Caption="Identities" Compact="true" Stacked="true" data-testid="he-identity-table">
+                <thead><tr><th scope="col">Name</th><th scope="col">Account</th><th scope="col">Password variable</th><th scope="col">State</th></tr></thead>
+                <tbody>
+                    @foreach (var identity in s.Identities)
+                    {
+                        <tr data-testid="he-identity" data-name="@identity.Name" data-state="@identity.State">
+                            <th scope="row">@identity.Name @if (identity.Primary) { <Tag Text="Test account" Title="The main identity; set in «Test account» above" /> }</th>
+                            <td data-label="Account">@(identity.Account.Length > 0 ? identity.Account : "–")</td>
+                            <td data-label="Password variable"><code>@identity.PasswordVariable</code></td>
+                            <td data-label="State"><Tag Text="@identity.StateText" Color="@H.Color(identity.State)" Title="@identity.Detail" data-testid="he-identity-state" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <p class="hes-muted">An identity is «mangler» (missing) until it is set up, and confirmed only when a run has signed in as it.</p>
+            <Details Summary="@($"Other identities ({_identities.Count})")" Quiet="true" Open="@_identitiesOpen" OpenChanged="v => _identitiesOpen = v"
+                     SummaryTitle="Add, change or remove identities besides the test account. Save to use them" data-testid="he-identities-fold">
+                @for (var i = 0; i < _identities.Count; i++)
+                {
+                    var row = _identities[i];
+                    var index = i;
+                    <div class="hes-identity-row" data-testid="he-identity-row">
+                        <FormStack Row="true" Class="hes-grow">
+                            <TextInput Label="Name" Help="Lower-case letters, digits and hyphens, e.g. testbruker-begrenset" @bind-Value="row.Name" TestId="@($"he-identity-name-{index}")" />
+                            <TextInput Label="Account" Help="The address the identity signs in with; never a password" @bind-Value="row.Account" TestId="@($"he-identity-account-{index}")" />
+                        </FormStack>
+                        <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => _identities.Remove(row)" Disabled="@_busy" Title="@(_busy ? "Waiting for BirkNext …" : "Removes the identity when you save. Steps that use it are blocked until it is set up again")" data-testid="he-identity-remove">Remove</Button>
+                    </div>
+                }
+                <div><Button Icon="IconName.Plus" Size="UiSize.Sm" OnClick="() => _identities.Add(new IdentityRow())" Disabled="@_busy" Title="@(_busy ? "Waiting for BirkNext …" : "Adds an empty row. Save to use it")" data-testid="he-identity-add">Add identity</Button></div>
+            </Details>
+        </Card>
+
+        <Card Title="ID-porten TEST client" Icon="IconName.ArrowRightLeft" Id="ado-pipelines-idporten" data-testid="ado-pipelines-idporten" Compact="true"
+              Description="Only for integration flows (Skolenærvær rapport, Altinn TT02). Use the same ID-porten TEST client as Integration Quality Review › Altinn test configuration.">
+            <Details Summary="@($"Variable names ({HeadlessE2eIntegrationNames.Variables.Count})")" Quiet="true" Open="@_idportenOpen" OpenChanged="v => _idportenOpen = v"
+                     SummaryTitle="The names of the variables the nightly run reads from the variable group. Values are never entered in BirkNext" data-testid="ado-pipelines-idporten-fold">
+                <CopyText Label="Variable names" Text="@string.Join("\n", HeadlessE2eIntegrationNames.Variables.Select(v => v.Name))" CopyLabel="Copy the names" CopyTooltip="Copies the names, one per line; no values"
+                          TestId="ado-pipelines-idporten-names" />
+                <Table Caption="ID-porten TEST variables" Compact="true" Stacked="true" data-testid="ado-pipelines-idporten-variables">
+                    <thead><tr><th scope="col">Variable</th><th scope="col">Secret</th></tr></thead>
+                    <tbody>
+                        @foreach (var (name, secret) in HeadlessE2eIntegrationNames.Variables)
+                        {
+                            <tr><th scope="row"><code>@name</code></th><td data-label="Secret">@(secret ? "Yes – mark it secret" : "No")</td></tr>
+                        }
+                    </tbody>
+                </Table>
+            </Details>
+        </Card>
+
+        <ActionBar Label="Save the pipeline settings" DisabledReason="@(_busy ? "Saving …" : null)">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="@(_busy ? "Saving …" : "Saves these settings on this computer. Nothing is sent to Azure DevOps")" data-testid="he-save">Save</Button>
+        </ActionBar>
+        @if (_errors.Count > 0)
+        {
+            <Alert Severity="AlertSeverity.Warning" Title="Not saved" data-testid="ado-pipelines-errors"><ul class="hes-list">@foreach (var e in _errors) { <li>@e</li> }</ul></Alert>
+        }
+        else if (_saved)
+        {
+            <Alert Severity="AlertSeverity.Success" data-testid="ado-pipelines-saved">The pipeline settings are saved. Nothing was sent to Azure DevOps.</Alert>
+        }
+    }
+</section>
+
+@code {
+    private HeadlessE2eSettingsView? _settings;
+    private string? _error;
+    private bool _busy, _saved;
+    private IReadOnlyList<string> _errors = [];
+    private string _group = "", _account = "";
+    private List<IdentityRow> _identities = [];
+    // Folded parts: the state the browser reports (kit Details), never flipped by anything else.
+    private bool _variablesOpen, _identitiesOpen, _idportenOpen;
+
+    private sealed class IdentityRow { public string Name = "", Account = ""; }
+    private bool _revealed;
+
+    /// <summary>A deep link from Headless E2E › Oversikt (#ado-pipelines-variables, -identities, -idporten) brings its card into view once the
+    /// settings are read.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_revealed || _settings is null) return;
+        _revealed = true;
+        var fragment = new Uri(Nav.Uri).Fragment.TrimStart('#');
+        if (!fragment.StartsWith("ado-pipelines-", StringComparison.Ordinal)) return;
+        try { await JS.InvokeVoidAsync("birknextRevealSection", fragment); }
+        catch (Exception e) when (e is JSException or InvalidOperationException) { }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Features.HeadlessE2E) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (settings, error) = await Api.SettingsAsync();
+            _error = settings is null ? error ?? "No answer." : null;
+            if (settings is not null) Fill(settings);
+        }
+        finally { _busy = false; }
+    }
+
+    private void Fill(HeadlessE2eSettingsView s)
+    {
+        _settings = s;
+        _group = s.VariableGroup; _account = s.TestAccount;
+        _identities = [.. s.Identities.Where(i => !i.Primary).Select(i => new IdentityRow { Name = i.Name, Account = i.Account })];
+    }
+
+    /// <summary>The variables the variable group must hold for the tests: the test account's password and each other identity's.</summary>
+    private static IReadOnlyList<(string Name, bool Secret, string Use)> PipelineVariables(HeadlessE2eSettingsView s) =>
+        [.. new[] { (HeadlessE2eNames.PasswordVariable, true, "The test account's password") }
+            .Concat(s.Identities.Where(i => !i.Primary).Select(i => (i.PasswordVariable, true, $"«{i.Name}»'s password")))
+            .DistinctBy(v => v.Item1)];
+
+    private async Task SaveAsync()
+    {
+        if (_settings is not { } s) return;
+        _busy = true; _saved = false;
+        try
+        {
+            // Only this tab's fields change; the repository (Git Sources), environment, role confirmation and integration values are sent back as saved.
+            var update = H.UpdateFrom(s) with
+            {
+                VariableGroup = _group.Trim(),
+                TestAccount = string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(),
+                Identities = [.. _identities.Where(i => i.Name.Trim().Length > 0).Select(i => new HeadlessE2eIdentityInput(i.Name.Trim(), i.Account.Trim()))],
+            };
+            var (saved, errors) = await Api.SaveSettingsAsync(update);
+            _errors = errors;
+            if (saved is not null) { Fill(saved); _saved = true; }
+        }
+        finally { _busy = false; }
+    }
+}

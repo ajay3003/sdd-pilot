@@ -6,10 +6,10 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class AdoIssueText
 {
-    public const string SettingsLink = "admin/system-settings?section=azure-devops-test-plans";
+    public const string SettingsLink = "admin/system-settings?section=azure-devops&tab=test-plans";
 
     /// <param name="Text">Plain Norwegian.</param>
-    /// <param name="FixInSettings">The value is a project default: fix it in System Settings → Azure DevOps – Test Plans → Field defaults.</param>
+    /// <param name="FixInSettings">The value is a project default: fix it in System Settings → Azure DevOps → Test Plans → Field defaults.</param>
     public sealed record Explained(string Text, bool FixInSettings, bool Translated);
 
     public static Explained Explain(string message) => message switch

@@ -1,0 +1,6 @@
+/* System Settings › Azure DevOps (2026-12-15): heading, kit tabs and one panel at a readable width. Layout only; the rest comes from BirkNext.Ui. */
+.ado-section { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 60rem; }
+.ado-header { display: grid; gap: .25rem; }
+.ado-title { margin: 0; font-size: 1.375rem; }
+.ado-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: break-word; }
+.ado-panel { min-width: 0; }

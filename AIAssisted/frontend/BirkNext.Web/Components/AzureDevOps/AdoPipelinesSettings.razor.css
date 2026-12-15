@@ -1,0 +1,8 @@
+/* System Settings › Azure DevOps › Pipelines (2026-12-15): a column of kit cards at one readable width. Layout only; colours and controls come from BirkNext.Ui. */
+.adp-pl { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 52rem; }
+.hes-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: break-word; }
+.hes-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.hes-identity-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-2, .5rem); min-width: 0; margin-bottom: var(--ui-space-3, .75rem); }
+::deep .hes-grow { flex: 1 1 20rem; }
+::deep .ui-card { margin: 0; scroll-margin-top: 4rem; }
+::deep .ui-card-body { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }

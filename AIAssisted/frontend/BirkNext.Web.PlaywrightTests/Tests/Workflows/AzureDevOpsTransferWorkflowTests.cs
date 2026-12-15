@@ -9,7 +9,7 @@ using Microsoft.Playwright;
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
 /// <summary>
-/// Azure DevOps – Test Plans and «Overfør testplan» end to end (2026-11-25) on an isolated BirkNext whose Azure DevOps is a local stand-in
+/// System Settings › Azure DevOps (Connection + Test Plans) and «Overfør testplan» end to end (2026-11-25) on an isolated BirkNext whose Azure DevOps is a local stand-in
 /// (<see cref="AzureDevOpsStandIn"/>, reached through the development-only DevelopmentBaseUrl seam; nothing external, no real organization):
 /// System Settings (English, Git Sources design) adds a connection, chooses a project, creates a NEW test plan and a NEW suite after a review, and
 /// saves the destination locally; Manual Testing opens «Overfør testplan» on «Eksporter til fil» every time, downloads a file without writing to
@@ -147,13 +147,18 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
             await page.GetByTestId("gss").WaitForAsync(new() { Timeout = 120000 });
             await ShotAsync(page, "01-git-sources", page.GetByTestId("gss"));
 
-            // ── 2. System Settings → Azure DevOps – Test Plans (English): connection, project, NEW plan and suite after review, local save.
+            // ── 2. System Settings → Azure DevOps (English; «Azure DevOps – Test Plans» until 2026-12-15, whose old address opens the Test Plans tab):
+            //    tab Connection: the connection; tab Test Plans: project, NEW plan and suite after review, local save.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=azure-devops-test-plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"section=azure-devops&tab=test-plans$"), new() { Timeout = 120000 });
             var ats = page.GetByTestId("ats");
-            await Assertions.Expect(ats.Locator("#ats-title")).ToHaveTextAsync("Azure DevOps – Test Plans", new() { Timeout = 120000 });
-            await Assertions.Expect(page.Locator("nav.ss-nav")).ToContainTextAsync("Azure DevOps – Test Plans");
-            await Assertions.Expect(page.GetByTestId("ats-no-connection")).ToBeVisibleAsync();
-            await ShotAsync(page, "02-settings-empty", ats);
+            var adoSection = page.GetByTestId("ado-section");
+            await Assertions.Expect(adoSection.Locator("#ado-title")).ToHaveTextAsync("Azure DevOps", new() { Timeout = 120000 });
+            await Assertions.Expect(page.Locator("nav.ss-nav")).ToContainTextAsync("Azure DevOps");
+            await Assertions.Expect(page.Locator("nav.ss-nav")).Not.ToContainTextAsync("Azure DevOps – Test Plans");
+            await page.GetByTestId("ado-tab-connection").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("ats-no-connection")).ToBeVisibleAsync(new() { Timeout = 60000 });
+            await ShotAsync(page, "02-settings-empty", adoSection);
             await page.GetByTestId("ats-org").FillAsync(AzureDevOpsStandIn.Organization);
             await page.GetByTestId("ats-pat").FillAsync("fake-pat-for-the-local-stand-in-0000000000000000000000");
             await page.GetByTestId("ats-add-save").ClickAsync();
@@ -161,7 +166,8 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
             await Assertions.Expect(page.GetByTestId("ats-check-result")).ToHaveTextAsync($"Connected to {AzureDevOpsStandIn.Organization}.", new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("ats-overall")).ToHaveTextAsync("Connected");
 
-            await page.GetByTestId("ats-edit").ClickAsync();
+            await page.GetByTestId("ado-tab-test-plans").ClickAsync();
+            await page.GetByTestId("ats-edit").ClickAsync(new() { Timeout = 60000 });
             await page.Locator("[data-testid=adp-project-option]", new() { HasText = "M2LB" }).ClickAsync(new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("adp-plans-empty")).ToContainTextAsync("No test plans were found in this project.", new() { Timeout = 60000 });
             await page.GetByTestId("adp-plans-empty-create").ClickAsync();

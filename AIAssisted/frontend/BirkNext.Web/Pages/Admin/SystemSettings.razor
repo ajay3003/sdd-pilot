@@ -330,7 +330,7 @@ else if (_settings is not null)
                             <p class="settings-card-note" data-testid="manual-execution-note">Off: manual tests are executed in Azure DevOps Test Plans (default). On: testers can also start a test in «Planlegg og klargjør» and record Passed, Failed or Blocked with evidence and history in BirkNext. Results are kept apart and labelled with where the test was executed. Recorded runs can always be read.</p>
                             <h3 class="settings-card-subtitle">Azure DevOps Test Plans</h3>
                             <p class="settings-card-note" data-testid="ado-export-note">Test plans are transferred from Manual Testing → Overfør testplan: as a file (XLSX or CSV, the default) to import in Azure DevOps Test Plans, or sent directly after the test lead approval is confirmed.
-                                <button type="button" class="msb-link" @onclick='() => SetSection("azure-devops-test-plans")' data-testid="ado-export-settings-link">Azure DevOps – Test Plans settings</button> hold the connection and the default test plan and test suite.</p>
+                                <button type="button" class="msb-link" @onclick='() => SetSection("azure-devops")' data-testid="ado-export-settings-link">Azure DevOps settings</button> hold the connection (tab Connection) and the default test plan and test suite (tab Test Plans).</p>
                         </div>
                             </BeforeMaintenance>
                         </BirkNext.Web.Components.Admin.FeatureVisibilityPanel>
@@ -568,9 +568,10 @@ else if (_settings is not null)
                 </div>
             }
 
-            @if (_activeSection == "azure-devops-test-plans")
+            @if (_activeSection == "azure-devops")
             {
-                <BirkNext.Web.Components.AzureDevOps.AdoTestPlansSettingsCard />
+                @* 2026-12-15: «Azure DevOps – Test Plans» became «Azure DevOps» with the tabs Connection, Test Plans and Pipelines. *@
+                <BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection InitialTab="@_initialTab" />
             }
 
             @if (_activeSection == "package-info")
@@ -1740,6 +1741,12 @@ else if (_settings is not null)
                         if (!string.IsNullOrWhiteSpace(value))
                             _activeSection = Uri.UnescapeDataString(value);
                         if (string.Equals(_activeSection, TestPlanningSectionAlias, StringComparison.OrdinalIgnoreCase)) _activeSection = "manual-testing";
+                        // 2026-12-15: «Azure DevOps – Test Plans» is now Azure DevOps › Test Plans; old links and bookmarks open that tab.
+                        if (_activeSection == BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.RetiredTestPlansSectionId)
+                        {
+                            Navigation.NavigateTo(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.TestPlansTab).TrimStart('/') + uri.Fragment, replace: true);
+                            return;
+                        }
                         // 2026-12-10: «Authentication Type» merged into Target Environments → Authentication; old links and bookmarks open it there.
                         if (_activeSection == RetiredAuthenticationSection)
                         {

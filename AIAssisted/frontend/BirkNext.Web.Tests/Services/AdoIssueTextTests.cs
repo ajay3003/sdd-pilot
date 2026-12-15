@@ -13,7 +13,7 @@ public sealed class AdoIssueTextTests
         said.Text.Should().StartWith("Område (Area Path) mangler.");
         said.FixInSettings.Should().BeTrue();
         said.Translated.Should().BeTrue();
-        AdoIssueText.SettingsLink.Should().Be("admin/system-settings?section=azure-devops-test-plans");
+        AdoIssueText.SettingsLink.Should().Be("admin/system-settings?section=azure-devops&tab=test-plans");
     }
 
     [Fact]

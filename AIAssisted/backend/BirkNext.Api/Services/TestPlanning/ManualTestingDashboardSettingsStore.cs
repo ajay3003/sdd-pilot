@@ -5,7 +5,7 @@ namespace BirkNext.Api.Services.TestPlanning;
 
 /// <summary>
 /// System Settings → Manuell testing → Testoversikt (2026-11-25): which dashboard parts are shown. One installation-wide setup (like Translation and
-/// Azure DevOps – Test Plans), stored in App_Data as JSON; only explicit choices are written, so a widget's default applies until someone changes
+/// Azure DevOps › Test Plans), stored in App_Data as JSON; only explicit choices are written, so a widget's default applies until someone changes
 /// it. Changing it never touches plans, cases or source data and writes no plan revision.
 /// </summary>
 public sealed class ManualTestingDashboardSettingsStore(string directory)

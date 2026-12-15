@@ -72,7 +72,7 @@ public sealed record StoryClosureEvidence
 /// <summary>Links the page uses as fixes.</summary>
 public static class ClosureLinks
 {
-    public const string AdoSettings = "admin/system-settings?section=azure-devops-test-plans";
+    public const string AdoSettings = "admin/system-settings?section=azure-devops&tab=connection";
     public const string ProjectSources = "project-import";
     public const string PipelineReview = "pipeline-review";
     public const string DependencyReview = "dependency-review";

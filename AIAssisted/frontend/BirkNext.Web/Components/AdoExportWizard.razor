@@ -75,7 +75,7 @@
         <fieldset class="adx-step" data-testid="adx-configure">
             <legend class="adx-legend"><span class="adx-n">2</span> Felter i Azure DevOps</legend>
             <p class="adx-muted adx-small" data-testid="adx-fields-summary">@FieldsSummary
-                · <a href="admin/system-settings?section=azure-devops-test-plans" data-testid="adx-settings-link">Standardverdier i Systeminnstillinger</a></p>
+                · <a href="admin/system-settings?section=azure-devops&tab=test-plans" data-testid="adx-settings-link">Standardverdier i Systeminnstillinger</a></p>
             <details class="adx-advanced" data-testid="adx-fields-edit" open="@(_mode == AdoExportMode.UpdateExisting || Unsaved || FieldsNeedFix)">
             <summary>Endre felter for denne eksporten</summary>
             <div class="adx-grid">
@@ -246,7 +246,7 @@
             <summary>Vis importveiledning</summary>
             <p class="adx-muted" data-testid="adx-format-note">Filen er i formatet til <strong>Azure Test Plans → Import test cases</strong> (Microsoft: «Bulk import or export test cases»): én rad per steg med handling og forventet resultat. Den importeres i en testgruppe som finnes fra før — filen oppretter ikke testplanen eller testgruppen.</p>
             <ol class="adx-howto" data-testid="adx-howto">
-                <li>Åpne <strong>Test Plans</strong> i Azure DevOps, og velg testplanen og deretter testgruppen (opprett dem der eller i Systeminnstillinger → Azure DevOps – Test Plans).</li>
+                <li>Åpne <strong>Test Plans</strong> i Azure DevOps, og velg testplanen og deretter testgruppen (opprett dem der eller i Systeminnstillinger → Azure DevOps → Test Plans).</li>
                 <li>Velg <strong>Import test cases from CSV/XLSX</strong> og velg filen du lastet ned.</li>
                 <li>Azure DevOps viser hvordan kolonnene kobles til feltene. Kontroller dem (koble Priority og Description hvis du tok dem med) og velg <strong>Import</strong>.</li>
                 <li>Koble kravene i koblingsrapporten til testtilfellene i Azure DevOps — filen lager ikke slike koblinger.</li>
@@ -438,7 +438,7 @@
         _downloaded = $"{file.FileName} er lastet ned.";
     }
 
-    /// <summary>The effective field values in one line (the defaults come from System Settings → Azure DevOps – Test Plans → Field defaults).</summary>
+    /// <summary>The effective field values in one line (the defaults come from System Settings → Azure DevOps → Test Plans → Field defaults).</summary>
     private string FieldsSummary =>
         $"Area Path: {(string.IsNullOrWhiteSpace(_profile.AreaPath) ? "ikke satt" : _profile.AreaPath)} · Status: {(string.IsNullOrWhiteSpace(_profile.State) ? "ikke satt" : _profile.State)}"
         + (string.IsNullOrWhiteSpace(_profile.AssignedTo) ? "" : $" · Tildelt: {_profile.AssignedTo}")

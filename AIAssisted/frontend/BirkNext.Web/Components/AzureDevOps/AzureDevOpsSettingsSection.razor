@@ -1,0 +1,84 @@
+@using BirkNext.Web.Services
+
+@*
+    System Settings › Azure DevOps (2026-12-15, user: rename «Azure DevOps – Test Plans» to «Azure DevOps» with kit tabs). English.
+    Connection: the organization and the encrypted PAT connection (shared with Test Plans and Delivery Reporting). Test Plans: unchanged (default
+    destination, field defaults, creates to check). Pipelines: Headless E2E's variable group, identities and ID-porten TEST variable names — shown
+    only when Feature Visibility shows Headless E2E. «…&tab=connection|test-plans|pipelines» opens a tab; the old section id
+    azure-devops-test-plans opens Test Plans (SystemSettings redirects it). A hidden or unknown tab opens Test Plans.
+*@
+<section class="ado-section" aria-labelledby="ado-title" data-testid="ado-section">
+    <header class="ado-header">
+        <h2 id="ado-title" class="ado-title">Azure DevOps</h2>
+        <p class="ado-muted">The connection BirkNext uses for Azure DevOps, where manual test cases go, and what Headless E2E's pipeline reads.</p>
+    </header>
+    <Tabs Items="Items" Selected="@_tab" SelectedChanged="SelectAsync" Label="Azure DevOps settings" TestIdPrefix="ado-tab-" IdPrefix="ado-tab-" PanelIdPrefix="ado-panel-" />
+    <div id="@("ado-panel-" + _tab)" role="tabpanel" aria-labelledby="@("ado-tab-" + _tab)" class="ado-panel" data-testid="ado-panel" data-tab="@_tab">
+        @switch (_tab)
+        {
+            case ConnectionTab:
+                <AdoTestPlansSettingsCard @key="ConnectionTab" Part="AdoTestPlansSettingsCard.AdoSettingsPart.Connection" />
+                break;
+            case PipelinesTab:
+                <AdoPipelinesSettings @key="PipelinesTab" />
+                break;
+            default:
+                <AdoTestPlansSettingsCard @key="TestPlansTab" Part="AdoTestPlansSettingsCard.AdoSettingsPart.TestPlans" />
+                break;
+        }
+    </div>
+</section>
+
+@code {
+    public const string SectionId = "azure-devops";
+    /// <summary>The section's id until 2026-12-15; its links open the Test Plans tab.</summary>
+    public const string RetiredTestPlansSectionId = "azure-devops-test-plans";
+    public const string ConnectionTab = "connection";
+    public const string TestPlansTab = "test-plans";
+    public const string PipelinesTab = "pipelines";
+
+    /// <summary>The «tab=» key of the address.</summary>
+    [Parameter] public string? InitialTab { get; set; }
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private string _tab = TestPlansTab;
+    private string? _appliedTab;
+
+    private bool PipelinesShown => Services.GetService(typeof(FeatureVisibilityService)) is FeatureVisibilityService f && f.HeadlessE2E;
+
+    /// <summary>The address of a tab (used by links elsewhere: Headless E2E › Oversikt links to the Pipelines tab).</summary>
+    public static string Href(string tab) => $"/admin/system-settings?section={SectionId}&tab={tab}";
+
+    private IReadOnlyList<Tabs.TabItem> Items =>
+    [
+        new(ConnectionTab, "Connection", IconName.Link, Tip: "The organization and the personal access token (stored encrypted), shared with Test Plans and Delivery Reporting"),
+        new(TestPlansTab, "Test Plans", IconName.Tasklist, Tip: "Where manual test cases go: the default test plan and test suite, and field defaults"),
+        .. PipelinesShown
+            ? new Tabs.TabItem[] { new(PipelinesTab, "Pipelines", IconName.Rocket, Tip: "The variable group, identities and ID-porten TEST variable names Headless E2E's pipeline reads. Names only") }
+            : [],
+    ];
+
+    protected override void OnParametersSet()
+    {
+        if (InitialTab == _appliedTab) return;
+        _appliedTab = InitialTab;
+        _tab = Normalize(InitialTab);
+    }
+
+    private string Normalize(string? tab) => tab switch
+    {
+        ConnectionTab => ConnectionTab,
+        PipelinesTab when PipelinesShown => PipelinesTab,
+        _ => TestPlansTab,
+    };
+
+    private Task SelectAsync(string tab)
+    {
+        _tab = Normalize(tab);
+        // The address keeps the tab (a reload or a shared link opens it); replace, so Back leaves the section.
+        _appliedTab = _tab;
+        Nav.NavigateTo(Href(_tab), replace: true);
+        return Task.CompletedTask;
+    }
+}

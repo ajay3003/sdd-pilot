@@ -158,7 +158,7 @@ public sealed class AdoExportWizardTests : BunitContext
     {
         var cut = Open(canWrite: true);
         cut.Find("[data-testid=adx-fields-summary]").TextContent.Should().Contain(@"Area Path: Library\Loans").And.Contain("Excel");
-        cut.Find("[data-testid=adx-settings-link]").GetAttribute("href").Should().Be("admin/system-settings?section=azure-devops-test-plans");
+        cut.Find("[data-testid=adx-settings-link]").GetAttribute("href").Should().Be("admin/system-settings?section=azure-devops&tab=test-plans");
         cut.Find("[data-testid=adx-fields-edit]").HasAttribute("open").Should().BeFalse("the field editor is closed by default");
         cut.FindAll("[data-testid=adx-save-profile]").Should().BeEmpty("Manual Testing never saves the project's defaults");
 
