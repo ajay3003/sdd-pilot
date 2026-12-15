@@ -1,0 +1,39 @@
+@inject IJSRuntime JS
+@* CodeChip (kit, 2026-12-15, Headless E2E «too much text»): a short technical name — a variable, a setting, a path — in monospace with a small
+   copy button, inline in a sentence or a row. Copy only: the kit never sends it anywhere. After a copy the button says so (icon and tooltip);
+   a browser that refuses clipboard access is said in the tooltip (the text can then be selected by hand). Texts in the page's language.
+   Test ids: TestId on the chip, TestId-copy on the button; data-copied on the chip. *@
+<span class="@UiClass.Join("ui-code-chip", Class)" data-testid="@TestId" data-copied="@(_copied switch { true => "true", false => "false", _ => null })" title="@Title" @attributes="AdditionalAttributes">
+    <code class="ui-code-chip-text">@Text</code>
+    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="@(_copied == true ? IconName.Checkmark : IconName.Files)" OnClick="CopyAsync"
+            AriaLabel="@($"{CopyLabel} {Text}")" Title="@(_copied switch { true => CopiedText, false => NotCopiedText, _ => CopyLabel })" Class="ui-code-chip-copy"
+            data-testid="@(TestId is null ? null : TestId + "-copy")" />
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>A one-line tooltip on the chip (what the name is).</summary>
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string CopyLabel { get; set; } = "Kopier";
+    [Parameter] public string CopiedText { get; set; } = "Kopiert";
+    [Parameter] public string NotCopiedText { get; set; } = "Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv.";
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool? _copied;
+    private string? _copiedText;
+
+    protected override void OnParametersSet()
+    {
+        if (_copiedText is not null && _copiedText != Text) { _copied = null; _copiedText = null; }
+    }
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", Text); _copied = true; }
+        catch (JSException) { _copied = false; }
+        catch (InvalidOperationException) { _copied = false; }
+        _copiedText = Text;
+    }
+}

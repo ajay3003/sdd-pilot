@@ -1,0 +1,93 @@
+@* ContextBar (kit, 2026-12-15, user: «Testmiljø as a badge … in the header, common for all pages»): what every page works on, in the app header —
+   «Prosjekt: M2LB ▾» and «Testmiljø: QA ▾», each a compact menu. Generic: the caller passes the projects, the environments (an EnvironmentPicker)
+   and saves the choice; the bar keeps no state of its own. The project menu lists the projects (the current one checked) and ends with the
+   caller's «manage» action. Muted = shown but not used on this page (System Settings, the user guide): both menus are disabled and say why.
+   Language: Norwegian (default) or English, as the page. Test ids: TestId on the bar, TestId-project(-trigger/-option/-manage),
+   TestId-environment(-trigger/-option), TestId-status. *@
+<div class="@UiClass.Join("ui-context-bar", Muted ? "is-muted" : null, Class)" role="group" aria-label="@T("Prosjekt og testmiljø", "Project and environment")"
+     data-testid="@TestId" data-project="@Project" data-muted="@(Muted ? "true" : "false")" @attributes="AdditionalAttributes">
+    <span class="ui-context-bar-item" data-testid="@Id("-project")" data-project="@Project">
+        <MenuButton Items="@ProjectItems" OnSelect="SelectProjectAsync" Text="@ProjectText" Icon="IconName.Folder" ShowChevron="true" Variant="ButtonVariant.Secondary"
+                    Title="@ProjectTitle" AriaLabel="@ProjectText" MenuLabel="@T("Prosjekt", "Project")" Disabled="@(Muted || Busy)" TriggerTestId="@Id("-project-trigger")" />
+    </span>
+    <EnvironmentPicker @ref="_environmentPicker" Options="@Environments" Value="@Environment" ValueChanged="SelectEnvironmentAsync" Norwegian="@Norwegian" Disabled="@(Muted || Busy || Project is null)"
+                       DisabledReason="@(Muted ? MutedReason : Busy ? T("Venter på forrige valg …", "Waiting for the previous choice…") : T("Velg et prosjekt først", "Choose a project first"))"
+                       Tooltip="@(EnvironmentTooltip ?? T("Testene og forslagene på alle sider bruker dette miljøet", "Tests and suggestions on every page use this environment"))"
+                       ExtraItems="@EnvironmentExtraItems" OnExtra="OnEnvironmentExtra" Class="ui-context-bar-item" TestId="@Id("-environment")" />
+    @if (Status is { Length: > 0 } status)
+    {
+        <span class="ui-context-bar-status" role="status" data-testid="@Id("-status")">@status</span>
+    }
+</div>
+
+@code {
+    /// <summary>One project: a stable key, its name and a one-line tooltip.</summary>
+    public sealed record ProjectOption(string Key, string Name, string? Tip = null);
+
+    [Parameter] public bool Norwegian { get; set; } = true;
+    [Parameter] public IReadOnlyList<ProjectOption> Projects { get; set; } = [];
+    /// <summary>The current project's key; null = none chosen.</summary>
+    [Parameter] public string? Project { get; set; }
+    [Parameter] public EventCallback<string> ProjectChanged { get; set; }
+    /// <summary>The last project item («Importer eller administrer prosjekter»); null = none. Chosen → <see cref="OnManageProjects"/>.</summary>
+    [Parameter] public string? ManageProjectsText { get; set; }
+    [Parameter] public EventCallback OnManageProjects { get; set; }
+    [Parameter] public IReadOnlyList<EnvironmentPicker.Option> Environments { get; set; } = [];
+    [Parameter] public string? Environment { get; set; }
+    [Parameter] public EventCallback<string> EnvironmentChanged { get; set; }
+    /// <summary>The environment button's tooltip (default: «Testene og forslagene på alle sider bruker dette miljøet»).</summary>
+    [Parameter] public string? EnvironmentTooltip { get; set; }
+    /// <summary>The last environment item («Administrer testmiljøer»); null = none. Chosen → <see cref="OnManageEnvironments"/>.</summary>
+    [Parameter] public string? ManageEnvironmentsText { get; set; }
+    [Parameter] public EventCallback OnManageEnvironments { get; set; }
+    /// <summary>Shown, but not used by this page: both menus are disabled with <see cref="MutedReason"/>.</summary>
+    [Parameter] public bool Muted { get; set; }
+    [Parameter] public string? MutedReason { get; set; }
+    /// <summary>A choice is being saved: both menus wait.</summary>
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>One short line after the menus (a refused or failed choice).</summary>
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public string? TestId { get; set; } = "context-bar";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private const string ManageKey = "__manage";
+    private EnvironmentPicker? _environmentPicker;
+
+    /// <summary>Opens the environment menu (a page asks the tester to choose another environment).</summary>
+    public Task OpenEnvironmentMenuAsync() => _environmentPicker?.OpenAsync() ?? Task.CompletedTask;
+    private string T(string nb, string en) => Norwegian ? nb : en;
+    private string? Id(string suffix) => TestId is null ? null : TestId + suffix;
+    private ProjectOption? Current => Project is null ? null : Projects.FirstOrDefault(p => p.Key == Project);
+    private string ProjectText => $"{T("Prosjekt", "Project")}: {Current?.Name ?? T("ikke valgt", "not chosen")}";
+    private string ProjectTitle => Muted ? MutedReason ?? "" : Busy ? T("Venter på forrige valg …", "Waiting for the previous choice…")
+        : Current is null ? T("Ingen prosjekt er valgt. Velg et her.", "No project is chosen. Choose one here.")
+        : T("Sidene viser dette prosjektet. Bytt prosjekt her.", "Pages show this project. Switch project here.");
+
+    private IReadOnlyList<MenuButton.MenuItem> ProjectItems
+    {
+        get
+        {
+            var items = Projects.Select(p => new MenuButton.MenuItem(p.Key, p.Name, Checked: p.Key == Project, TestId: Id("-project-option"), Tip: p.Tip)).ToList();
+            if (items.Count == 0)
+                items.Add(new("__empty", T("Ingen importerte prosjekter ennå", "No imported project yet"), Disabled: true,
+                    DisabledReason: T("Importer et prosjekt først", "Import a project first"), TestId: Id("-project-empty")));
+            if (ManageProjectsText is { Length: > 0 } manage)
+                items.Add(new(ManageKey, manage, IconName.Cog, TestId: Id("-project-manage"), Tip: manage));
+            return items;
+        }
+    }
+
+    private IReadOnlyList<MenuButton.MenuItem>? EnvironmentExtraItems => ManageEnvironmentsText is { Length: > 0 } manage
+        ? [new(ManageKey, manage, IconName.Cog, TestId: Id("-environment-manage"), Tip: manage)] : null;
+
+    private async Task SelectProjectAsync(string key)
+    {
+        if (key == ManageKey) { await OnManageProjects.InvokeAsync(); return; }
+        if (key == Project || Projects.All(p => p.Key != key)) return;
+        await ProjectChanged.InvokeAsync(key);
+    }
+
+    private Task SelectEnvironmentAsync(string key) => EnvironmentChanged.InvokeAsync(key);
+    private Task OnEnvironmentExtra(string key) => key == ManageKey ? OnManageEnvironments.InvokeAsync() : Task.CompletedTask;
+}

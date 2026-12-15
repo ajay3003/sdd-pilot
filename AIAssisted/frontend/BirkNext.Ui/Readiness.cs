@@ -7,7 +7,13 @@ namespace BirkNext.Ui;
 public enum ToolReadinessState { Checking, Ready, ReadyWithLimits, NotReady }
 
 /// <summary>One line of «what's missing»: a blocker (Blocking) or a limit the run can live with, with the place that fixes it.</summary>
-public sealed record ReadinessNeed(string Text, bool Blocking = true, string? FixHref = null, string? FixLabel = null, string? FixAction = null);
+public sealed record ReadinessNeed(string Text, bool Blocking = true, string? FixHref = null, string? FixLabel = null, string? FixAction = null)
+{
+    /// <summary>The longer explanation, shown in the item's fold-out only (2026-12-15).</summary>
+    public string? Tip { get; init; }
+    /// <summary>Technical names shown as copyable code in the item's fold-out.</summary>
+    public IReadOnlyList<string>? Codes { get; init; }
+}
 
 /// <summary>
 /// A tool's readiness as the kit renders it: the evaluation of the shared readiness engine (<see cref="ReadinessEngine"/>, AIAssisted/shared).
@@ -21,7 +27,7 @@ public sealed record ReadinessReport
     private ReadinessReport(ReadinessEvaluation evaluation)
     {
         Evaluation = evaluation;
-        Items = evaluation.Missing.Select(f => new ReadinessNeed(f.Text, f.Kind == ReadinessFactKind.Blocker, f.Fix?.Href, f.Fix?.Label, f.Fix?.ActionId)).ToList();
+        Items = evaluation.Missing.Select(f => new ReadinessNeed(f.Text, f.Kind == ReadinessFactKind.Blocker, f.Fix?.Href, f.Fix?.Label, f.Fix?.ActionId) { Tip = f.Tip, Codes = f.Codes }).ToList();
     }
 
     /// <summary>The engine's evaluation this report renders (facts, summary, tooltip, Run disabled reason).</summary>
@@ -61,6 +67,34 @@ public sealed record ReadinessReport
         Evaluate((items ?? []).Select(i => new ReadinessFact(i.Blocking ? ReadinessFactKind.Blocker : ReadinessFactKind.Limit, "general", i.Text, null,
                 i.FixHref is null && i.FixLabel is null && i.FixAction is null ? null : new ReadinessFix(i.FixLabel ?? "Fix", i.FixHref, i.FixAction))),
             new ReadinessLines(readyLine, limitsLine, notReadyLine), checkedAt);
+
+    /// <summary>
+    /// 2026-12-15: the summary line in the page's language. «nb»: the engine's own wording is English for the generated parts («Ready with limits»,
+    /// «Limit:»), so the Norwegian line is built here from the same facts — Not ready: the first blocker; Ready with limits: «Klar med
+    /// begrensninger:» and every limit; Ready: <paramref name="readyNb"/> or «Klar.»; Checking: «Sjekker …». Never greener than <see cref="State"/>.
+    /// </summary>
+    public string LineFor(string language, string? readyNb = null) => language != "nb" ? Line : State switch
+    {
+        ToolReadinessState.NotReady => Sentence(Missing[0].Text),
+        ToolReadinessState.ReadyWithLimits => NorwegianLimits is { Length: > 0 } limits ? Sentence($"Klar med begrensninger: {limits}")
+            : $"Klar med begrensninger: {string.Join("; ", Limits.Select(l => l.Text.Trim().TrimEnd('.')))}.",
+        ToolReadinessState.Ready => Sentence(readyNb ?? NorwegianReady ?? (Line == "Ready to run." ? "Klar" : Line)),
+        _ => "Sjekker …",
+    };
+
+    /// <summary>The page's own Norwegian wording for Ready, and for Ready with limits after «Klar med begrensninger:» (the limits are still listed in
+    /// the card). Never changes the state.</summary>
+    public string? NorwegianReady { get; private init; }
+    public string? NorwegianLimits { get; private init; }
+
+    /// <summary>The same report with Norwegian lines for Ready and Ready with limits (<see cref="LineFor"/> «nb»).</summary>
+    public ReadinessReport WithNorwegianLines(string? ready, string? limits) => this with { NorwegianReady = ready, NorwegianLimits = limits };
+
+    private static string Sentence(string text)
+    {
+        var t = text.Trim();
+        return t.EndsWith('.') || t.EndsWith('?') || t.EndsWith('!') || t.EndsWith('…') ? t : t + ".";
+    }
 
     /// <summary>«Ready», «Ready with limits», «Not ready», «Checking…».</summary>
     public string Label => Labels(State, Missing.Count);

@@ -34,6 +34,12 @@ public static class ReadinessAreas
 /// <summary>One thing a tool knows about its next run.</summary>
 public sealed record ReadinessFact(ReadinessFactKind Kind, string Area, string Label, string? Detail = null, ReadinessFix? Fix = null)
 {
+    /// <summary>2026-12-15 (Headless E2E «too much text»): the longer explanation, shown only on demand (a fold-out under the item), never in
+    /// <see cref="Text"/>. Null = nothing more to say.</summary>
+    public string? Tip { get; init; }
+    /// <summary>Technical names the fix needs (variables, settings, paths), shown as copyable code in the item's fold-out.</summary>
+    public IReadOnlyList<string>? Codes { get; init; }
+
     /// <summary>The text the card lists: the label, and the detail after a colon when there is one.</summary>
     public string Text => string.IsNullOrWhiteSpace(Detail) ? Label.Trim() : $"{Label.Trim().TrimEnd('.', ':')}: {Detail.Trim()}";
 

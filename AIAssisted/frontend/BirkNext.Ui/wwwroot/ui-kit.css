@@ -675,3 +675,35 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-form-stack .ui-text-input, .ui-form-stack .ui-select { width: 100%; max-width: none; box-sizing: border-box; min-height: 2.25rem; }
 .ui-form-stack .ui-field { margin: 0; }
 .ui-form-stack > .ui-checkbox-field, .ui-form-stack > .ui-switch { justify-self: start; }
+
+/* ── ContextBar + EnvironmentPicker (2026-12-15): the project and the test environment in the app header ── */
+.ui-context-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); min-width: 0; }
+.ui-context-bar-item { display: inline-flex; min-width: 0; }
+.ui-context-bar .ui-menu-trigger { max-width: 18rem; }
+.ui-context-bar .ui-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-context-bar.is-muted { opacity: 0.7; }
+.ui-context-bar-status { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.ui-env-picker { display: inline-flex; min-width: 0; }
+.ui-env-picker.is-attention .ui-menu-trigger { border-color: var(--ui-color-warning-border-default); background: var(--ui-color-warning-surface-tinted); color: var(--ui-color-warning-text-default); }
+
+/* ── CodeChip (2026-12-15): a technical name with a copy button ── */
+.ui-code-chip { display: inline-flex; align-items: center; gap: 0.125rem; max-width: 100%; padding: 0 0 0 var(--ui-space-2); border: 1px solid var(--ui-color-neutral-border-subtle);
+    border-radius: var(--ui-radius-sm); background: var(--ui-color-neutral-background-tinted); vertical-align: middle; }
+.ui-code-chip-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--ui-font-size-sm); background: none; padding: 0; overflow-wrap: anywhere; }
+.ui-code-chip-copy { min-height: 1.75rem; }
+
+/* ── ClampText (2026-12-15): at most N lines with «Vis mer» ── */
+.ui-clamp { display: grid; justify-items: start; gap: 0.125rem; min-width: 0; }
+.ui-clamp-text { margin: 0; overflow-wrap: anywhere; }
+.ui-clamp.is-clamped .ui-clamp-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--ui-clamp-lines, 2); line-clamp: var(--ui-clamp-lines, 2); overflow: hidden; }
+
+/* 2026-12-15 (Headless E2E): in a compact CheckList the status always sits on the label's line, right after it; a long label wraps in its own column. */
+.ui-check-list-compact .ui-check-row { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); grid-template-areas: "name status ." "value value value"; align-items: baseline; }
+.ui-check-list-compact .ui-check-row-status { justify-self: start; }
+.ui-check-list-compact .ui-check-row-value { flex-direction: row; }
+
+/* 2026-12-15: a readiness item's fold-out (the longer explanation and copyable names) on its own line under the item. */
+.ui-readiness-more { flex: 1 0 100%; margin: 0; }
+.ui-readiness-more .ui-details-body { display: grid; gap: var(--ui-space-1); }
+.ui-readiness-tip { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.ui-readiness-codes { display: flex; flex-wrap: wrap; gap: var(--ui-space-1); }

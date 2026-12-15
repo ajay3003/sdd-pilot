@@ -17,7 +17,7 @@
                             data-testid="@Part("guide")" />
                 }
             </h2>
-            <p class="ui-readiness-line" data-testid="@Part("line")" role="status" aria-live="polite">@Report.Line</p>
+            <p class="ui-readiness-line" data-testid="@Part("line")" role="status" aria-live="polite">@Report.LineFor(Language)</p>
         </div>
         <div class="ui-readiness-check">
             @if (Report.CheckedAt is { } at)
@@ -52,6 +52,22 @@
                             @* 2026-12-13: a fix the page does in place (e.g. Dependency Review's «+ M2LB.Common component»): the same action as its chip. *@
                             <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Plus" Class="ui-readiness-fix" data-testid="@Part("fix-action")"
                                     data-action="@item.FixAction" Title="@item.Text" OnClick="() => OnFix.InvokeAsync(item)">@(item.FixLabel ?? T("Fix"))</Button>
+                        }
+                        @if (item.Tip is { Length: > 0 } || item.Codes is { Count: > 0 })
+                        {
+                            @* 2026-12-15: the longer explanation and the technical names only on demand (the list stays one short line per item). *@
+                            <Details Quiet="true" Summary="@T("More")" Class="ui-readiness-more" SummaryTestId="@Part("more")">
+                                @if (item.Tip is { Length: > 0 } tip) { <span class="ui-readiness-tip" data-testid="@Part("tip")">@tip</span> }
+                                @if (item.Codes is { Count: > 0 } codes)
+                                {
+                                    <span class="ui-readiness-codes">
+                                        @foreach (var codeName in codes)
+                                        {
+                                            <CodeChip Text="@codeName" CopyLabel="@T("Copy")" CopiedText="@T("Copied")" NotCopiedText="@T("The browser did not allow copying. Select the text and copy it by hand.")" TestId="@Part("code")" />
+                                        }
+                                    </span>
+                                }
+                            </Details>
                         }
                     </li>
                 }
@@ -174,6 +190,10 @@
         "Fix" => "Rett opp",
         "Latest saved" => "Sist lagret",
         "Open" => "Åpne",
+        "More" => "Mer",
+        "Copy" => "Kopier",
+        "Copied" => "Kopiert",
+        "The browser did not allow copying. Select the text and copy it by hand." => "Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv.",
         "What Ready, Ready with limits and Not ready mean (user guide)" => "Hva Klar, Klar med begrensninger og Ikke klar betyr (brukerveiledningen)",
         _ => en,
     };

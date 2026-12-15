@@ -335,6 +335,28 @@
         </Details>
     </Card>
 
+    <Card Title="ContextBar" Icon="IconName.Folder" Description="What every page works on, in the app header: the project and the test environment, each a compact menu. The caller passes the options and saves the choice; Muted = shown but not used on this page." data-ui-component="ContextBar">
+        <ContextBar Projects="_galleryProjects" Project="@_galleryProject" ProjectChanged="v => _galleryProject = v" ManageProjectsText="Importer eller administrer prosjekter"
+                    Environments="_galleryEnvironments" Environment="@_galleryEnvironment" EnvironmentChanged="v => _galleryEnvironment = v" TestId="ui-gallery-context-bar" />
+        <ContextBar Projects="_galleryProjects" Project="m2lb" Environments="_galleryEnvironments" Environment="qa" Muted="true" Norwegian="false"
+                    MutedReason="System Settings are the same for every project" TestId="ui-gallery-context-bar-muted" />
+    </Card>
+
+    <Card Title="EnvironmentPicker" Icon="IconName.Globe" Description="Chooses a test environment. Production and unknown kinds are never offered; QA and TT02 are upper case; nothing chosen is shown in the attention colour." data-ui-component="EnvironmentPicker">
+        <div class="ui-gallery-row">
+            <EnvironmentPicker Options="_galleryEnvironments" Value="@_galleryEnvironment" ValueChanged="v => _galleryEnvironment = v" TestId="ui-gallery-env" />
+            <EnvironmentPicker Options="_galleryEnvironments" TestId="ui-gallery-env-none" />
+        </div>
+    </Card>
+
+    <Card Title="CodeChip" Icon="IconName.Code" Description="A variable, setting or path in monospace with a small copy button." data-ui-component="CodeChip">
+        <p>Legg <CodeChip Text="E2E_TEST_PASSWORD" Title="Hemmelig verdi i variabelgruppen" TestId="ui-gallery-code-chip" /> inn som hemmelig verdi.</p>
+    </Card>
+
+    <Card Title="ClampText" Icon="IconName.Tasklist" Description="A long description shown at most two lines, with «Vis mer»." data-ui-component="ClampText">
+        <ClampText Text="Barneprofilen leses som testkontoen: først henter testen barnet fra Test Data, så åpner den profilen, leser adressen, foreldreansvaret og skolen, og sammenligner med det QA svarer. Ingen data endres, og testen kan kjøres så ofte du vil." TestId="ui-gallery-clamp" />
+    </Card>
+
     <Card Title="MenuButton" Icon="IconName.MenuElipsisHorizontal" Description="A short list of actions behind one button (WAI-ARIA menu button): arrows move, Enter chooses, Escape closes. A disabled item says why." data-ui-component="MenuButton">
         <div class="ui-gallery-row">
             <MenuButton AriaLabel="More actions" Items="_groupMenu" OnSelect="k => _menuChoice = k" TriggerTestId="ui-gallery-menu" />
@@ -540,6 +562,16 @@
         new("0", "After the key figures", Checked: true), new("1", "After «Test plans»", Checked: false), new("2", "At the bottom", Checked: false),
     ];
     private string _search = "";
+    private string? _galleryProject = "m2lb";
+    private string? _galleryEnvironment = "qa";
+    private static readonly IReadOnlyList<ContextBar.ProjectOption> _galleryProjects = [new("m2lb", "M2LB", "3 importerte pakker"), new("skole", "Skolenærvær", "1 importert pakke")];
+    private static readonly IReadOnlyList<EnvironmentPicker.Option> _galleryEnvironments =
+    [
+        new("local", "Local", "Local", "Din egen maskin"),
+        new("qa", "QA", "QA", "M2LB i QA"),
+        new("prod", "Production", "Production", "Never shown"),
+        new("dev", "Development", "Development", Disabled: true, DisabledReason: "Mangler frontend-adresse i Target Environments"),
+    ];
     private bool? _answer;
     private string _name = "Iterasjon 14";
     private string? _tab = "overview";

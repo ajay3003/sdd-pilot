@@ -1,0 +1,102 @@
+@* EnvironmentPicker (kit, 2026-12-15, header context bar): the one control that chooses a test environment — a compact «Testmiljø: QA ▾» menu
+   button over the caller's environments. Generic: the caller passes the options (its own Target Environments, already filtered) and saves the
+   choice. Production is never offered: an option whose kind is not a known non-production kind (local, development, test, QA, TT02) is left out
+   here too, so an unknown kind is hidden rather than shown. Kinds are shown in their usual case (QA, TT02 upper case). Each option has a one-line
+   tooltip; an option that cannot be chosen stays visible and says why. No environment chosen = attention colour (never neutral, never green).
+   Texts in the page's language (Norwegian). Test ids: TestId on the wrapper, TestId-trigger on the button, TestId-option per option (data-key). *@
+<span class="@UiClass.Join("ui-env-picker", Chosen is null ? "is-attention" : null, Class)" data-testid="@TestId" data-environment="@Chosen?.Key"
+      data-kind="@(Chosen is { } c ? KindLabel(c.Kind) : null)" @attributes="AdditionalAttributes">
+    <MenuButton @ref="_menu" Items="@Items" OnSelect="SelectAsync" Text="@TriggerText" Icon="IconName.Globe" ShowChevron="true" Variant="ButtonVariant.Secondary"
+                Title="@TriggerTitle" AriaLabel="@TriggerText" MenuLabel="@Label" Disabled="@Disabled" TriggerTestId="@(TestId is null ? null : TestId + "-trigger")" />
+</span>
+
+@code {
+    /// <summary>One environment: a stable key, its name, its kind (local, development, test, QA, TT02 …) and a one-line tooltip. Disabled options
+    /// stay visible and say why (DisabledReason).</summary>
+    public sealed record Option(string Key, string Name, string Kind, string? Tip = null, bool Disabled = false, string? DisabledReason = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Option> Options { get; set; } = [];
+    /// <summary>The chosen environment's key; null = none chosen (attention).</summary>
+    [Parameter] public string? Value { get; set; }
+    /// <summary>Called with the chosen key (never for the current one or a disabled one).</summary>
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Norwegian { get; set; } = true;
+    /// <summary>The visible word before the name (default «Testmiljø» / «Environment»).</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>The button's tooltip («Testene og forslagene på alle sider bruker dette miljøet»).</summary>
+    [Parameter] public string? Tooltip { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Why the picker cannot be used now (its tooltip while disabled).</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+    /// <summary>Shown in the menu when no environment can be offered.</summary>
+    [Parameter] public string? EmptyText { get; set; }
+    /// <summary>Extra actions after the environments (e.g. «Administrer testmiljøer»).</summary>
+    [Parameter] public IReadOnlyList<MenuButton.MenuItem>? ExtraItems { get; set; }
+    /// <summary>Called with the key of a chosen extra item.</summary>
+    [Parameter] public EventCallback<string> OnExtra { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>Non-production kinds the picker may show; everything else (production, prod, RC, custom, unknown) is hidden.</summary>
+    public static readonly IReadOnlySet<string> AllowedKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "local", "development", "dev", "test", "qa", "tt02" };
+
+    /// <summary>True when <paramref name="kind"/> may be offered (a known non-production kind).</summary>
+    public static bool Allowed(string? kind) => kind is { Length: > 0 } k && AllowedKinds.Contains(k.Trim());
+
+    /// <summary>The kind as people write it: QA and TT02 upper case, the others capitalised («Development», «Local»).</summary>
+    public static string KindLabel(string kind) => kind.Trim().ToLowerInvariant() switch
+    {
+        "qa" => "QA",
+        "tt02" => "TT02",
+        "dev" => "Dev",
+        var k when k.Length > 0 => char.ToUpperInvariant(k[0]) + k[1..],
+        _ => kind,
+    };
+
+    /// <summary>The option's visible name: the name, with the kind after it when the name does not already say it («QA», «M2LB test (Development)»).</summary>
+    public static string Display(Option option)
+    {
+        var kind = KindLabel(option.Kind);
+        var name = option.Name.Trim();
+        if (name.Length == 0 || string.Equals(name, option.Kind.Trim(), StringComparison.OrdinalIgnoreCase)) return kind;
+        return name.Contains(kind, StringComparison.OrdinalIgnoreCase) ? name : $"{name} ({kind})";
+    }
+
+    private const string NoneKey = "__none";
+    private MenuButton? _menu;
+
+    /// <summary>Opens the environment menu (a page's «Velg i toppen»).</summary>
+    public Task OpenAsync() => _menu?.OpenMenuAsync() ?? Task.CompletedTask;
+    private IReadOnlyList<Option> Shown => [.. Options.Where(o => Allowed(o.Kind))];
+    private Option? Chosen => Value is null ? null : Shown.FirstOrDefault(o => o.Key == Value);
+    private string LabelText => Label ?? (Norwegian ? "Testmiljø" : "Environment");
+    private string TriggerText => $"{LabelText}: {(Chosen is { } c ? Display(c) : Norwegian ? "ikke valgt" : "not chosen")}";
+    private string? TriggerTitle => Disabled ? DisabledReason ?? Tooltip
+        : Chosen is null ? (Norwegian ? "Ingen testmiljø er valgt. Velg et her." : "No environment is chosen. Choose one here.")
+        : Tooltip ?? (Norwegian ? "Testene bruker dette miljøet. Bytt miljø her." : "Tests use this environment. Switch it here.");
+
+    private IReadOnlyList<MenuButton.MenuItem> Items
+    {
+        get
+        {
+            var shown = Shown;
+            var items = new List<MenuButton.MenuItem>();
+            foreach (var o in shown)
+                items.Add(new(o.Key, Display(o), Disabled: o.Disabled, DisabledReason: o.DisabledReason, Checked: o.Key == Value,
+                    TestId: TestId is null ? null : TestId + "-option", Tip: o.Tip));
+            if (shown.Count == 0)
+                items.Add(new(NoneKey, EmptyText ?? (Norwegian ? "Ingen testmiljøer for prosjektet" : "No environments for this project"), Disabled: true,
+                    DisabledReason: Norwegian ? "Lag et testmiljø i Target Environments" : "Create one in Target Environments", TestId: TestId is null ? null : TestId + "-empty"));
+            if (ExtraItems is { } extra) items.AddRange(extra);
+            return items;
+        }
+    }
+
+    private async Task SelectAsync(string key)
+    {
+        if (ExtraItems?.Any(i => i.Key == key) == true) { await OnExtra.InvokeAsync(key); return; }
+        if (key == Value || Shown.FirstOrDefault(o => o.Key == key) is not { Disabled: false }) return;
+        await ValueChanged.InvokeAsync(key);
+    }
+}

@@ -76,6 +76,15 @@
 
     public bool IsOpen => _open;
 
+    /// <summary>2026-12-15: opens the menu with focus on the first enabled item, as a click would (e.g. a page's «Velg i toppen» opens the
+    /// header's environment menu). Nothing happens while disabled.</summary>
+    public async Task OpenMenuAsync()
+    {
+        if (Disabled || Items.Count == 0) return;
+        await OpenAsync(first: true);
+        await InvokeAsync(StateHasChanged);
+    }
+
     /// <summary>Moves keyboard focus to the menu's button (e.g. back to a row's handle after it moved).</summary>
     public Task FocusAsync() => _trigger?.FocusAsync(preventScroll: true) ?? Task.CompletedTask;
 

@@ -1,0 +1,43 @@
+@* ClampText (kit, 2026-12-15, Headless E2E «too much text»): a description shown at most Lines lines (CSS line clamp) with «Vis mer» / «Vis mindre»
+   when it is longer than LongerThan characters. The whole text is always in the page (screen readers and search read all of it); only the view
+   is cut. The toggle is the kit Button (aria-expanded). Texts in the page's language. Test ids: TestId on the wrapper, TestId-more on the toggle;
+   data-expanded on the wrapper. *@
+<div class="@UiClass.Join("ui-clamp", IsExpanded || !IsLong ? null : "is-clamped", Class)" style="@($"--ui-clamp-lines:{Lines}")" data-testid="@TestId"
+     data-expanded="@(IsExpanded ? "true" : "false")" @attributes="AdditionalAttributes">
+    <p class="ui-clamp-text" id="@_id">@Text</p>
+    @if (IsLong)
+    {
+        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" OnClick="ToggleAsync" aria-expanded="@(IsExpanded ? "true" : "false")" aria-controls="@_id"
+                Title="@(IsExpanded ? LessTooltip : MoreTooltip)" Class="ui-clamp-toggle" data-testid="@(TestId is null ? null : TestId + "-more")">@(IsExpanded ? LessText : MoreText)</Button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public int Lines { get; set; } = 2;
+    /// <summary>From this many characters the text gets the toggle (about two lines of a readable column).</summary>
+    [Parameter] public int LongerThan { get; set; } = 160;
+    [Parameter] public string MoreText { get; set; } = "Vis mer";
+    [Parameter] public string LessText { get; set; } = "Vis mindre";
+    [Parameter] public string? MoreTooltip { get; set; } = "Viser hele teksten";
+    [Parameter] public string? LessTooltip { get; set; } = "Viser bare de første linjene";
+    /// <summary>Open or not; reported state only (set by the toggle, never flipped by anything else).</summary>
+    [Parameter] public bool Expanded { get; set; }
+    [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-clamp-" + Guid.NewGuid().ToString("N")[..8];
+    private bool IsLong => Text.Length > LongerThan;
+    private bool _own;
+    /// <summary>Bound (ExpandedChanged): the caller's state; otherwise the toggle's own.</summary>
+    private bool IsExpanded => ExpandedChanged.HasDelegate ? Expanded : _own;
+
+    private async Task ToggleAsync()
+    {
+        var next = !IsExpanded;
+        if (ExpandedChanged.HasDelegate) await ExpandedChanged.InvokeAsync(next);
+        else _own = next;
+    }
+}
