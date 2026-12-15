@@ -1,0 +1,144 @@
+@namespace BirkNext.Web.Components.GeneratedDocumentation.Explorer
+@using BirkNext.Web.Services
+@using Gde = BirkNext.Web.Services.GeneratedDocumentationExplorer
+
+@* 2026-12-15 (explorer migration): the structured interpretation of one generated document, split out of the Generated Documentation Explorer
+   page: a data model by entity, a change log by release, an OpenAPI/GraphQL contract by operation and type (the backend's Source Analysis
+   readers), otherwise the document's sections with their steps, items, tables and code. Read-only; kit Details and Table only. *@
+<div class="gde-structure" data-testid="gde-structure" data-role="@View.Document.Role">
+    @if (View.DataModel is { } model)
+    {
+        <p class="gde-muted" data-testid="gde-dm-summary">@model.Entities.Count entities · @model.Entities.Sum(e => e.Columns.Count) fields · @model.Relationships.Count relationships · @model.Indexes.Count indexes · @model.Constraints.Count constraints</p>
+        @foreach (var e in model.Entities)
+        {
+            <Details Class="gde-entity" data-testid="gde-entity" data-name="@e.Name">
+                <SummaryContent><strong>@e.Name</strong> <span class="gde-muted">@e.Columns.Count fields</span></SummaryContent>
+                <ChildContent>
+                    <Table Caption="@($"{e.Name} fields")" Compact="true" Class="gde-table">
+                        <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Nullable</th><th scope="col">Key</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in e.Columns) { <tr><td>@c.Name</td><td>@(c.Type ?? "Not stated")</td><td>@(c.Nullable switch { true => "Yes", false => "No", _ => "Not stated" })</td><td>@(c.IsPrimaryKey ? "PK" : c.IsForeignKey ? "FK" : "—")</td></tr> }
+                        </tbody>
+                    </Table>
+                    @foreach (var r in model.Relationships.Where(r => r.Source.StartsWith(e.Name + ".", StringComparison.OrdinalIgnoreCase) || r.Source == e.Name)) { <p class="gde-muted">→ @r.Target (@r.RelationshipType)</p> }
+                </ChildContent>
+            </Details>
+        }
+        @if (model.NotStatedInGeneratedDocumentation.Count > 0)
+        {
+            <Details Summary="@($"Not stated in the generated documentation ({model.NotStatedInGeneratedDocumentation.Count})")">
+                <ul class="gde-plain">@foreach (var n in model.NotStatedInGeneratedDocumentation) { <li>@n</li> }</ul>
+            </Details>
+        }
+    }
+    else if (View.ChangeLog.Count > 0)
+    {
+        <p class="gde-muted" data-testid="gde-changelog-summary">@View.ChangeLog.Count release@(View.ChangeLog.Count == 1 ? "" : "s") · latest @View.ChangeLog[0].Version@(View.ChangeLog[0].Date is { } latestDate ? $" ({latestDate})" : "")</p>
+        @for (var i = 0; i < View.ChangeLog.Count; i++)
+        {
+            var version = View.ChangeLog[i];
+            <section class="gde-version" data-testid="gde-changelog-version">
+                <ReviewDisclosure Text="@($"{version.Version}{(version.Date is { } date ? $" · {date}" : "")} · {version.Groups.Sum(g => g.Entries.Count)} change(s)")" Expanded="@(i == 0)" Class="disclosure-inline">
+                    @foreach (var (category, entries) in version.Groups) { <p><strong data-testid="gde-changelog-category">@category</strong></p><ul class="gde-plain">@foreach (var entry in entries) { <li>@entry</li> }</ul> }
+                </ReviewDisclosure>
+            </section>
+        }
+    }
+    else if (View.Document.Role is GeneratedDocumentRole.ApiContract or GeneratedDocumentRole.GraphQlSchema && !DocumentationDrift.IsMarkdown(View.Document.Path))
+    {
+        @ContractStructure()
+    }
+    else
+    {
+        @foreach (var s in View.Sections.Where(s => s.Level > 0))
+        {
+            <section class="gde-section gde-level-@Math.Min(s.Level, 4)" data-testid="gde-section" data-heading="@s.Heading">
+                <h3>@s.Heading <span class="gde-muted">L@(s.Line)</span></h3>
+                @if (s.OrderedSteps.Count > 0) { <ol data-testid="gde-steps">@foreach (var step in s.OrderedSteps) { <li>@step</li> }</ol> }
+                @if (s.Items.Count > 0) { <ul>@foreach (var item in s.Items) { <li>@item</li> }</ul> }
+                @foreach (var t in s.Tables)
+                {
+                    <Table Caption="@($"{s.Heading} table")" Compact="true" Class="gde-table" tabindex="0" role="region" aria-label="@($"{s.Heading} table")" data-testid="gde-table">
+                        <thead><tr>@foreach (var h in t.Header) { <th scope="col">@h</th> }</tr></thead>
+                        <tbody>@foreach (var row in t.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
+                    </Table>
+                }
+                @foreach (var block in s.CodeBlocks) { @CodeBlock(block, s.Heading) }
+                @if (s.Prose.Count > 0)
+                {
+                    <Details Summary="@($"Text ({s.Prose.Count})")" Quiet="true">@foreach (var p in s.Prose) { <p>@p</p> }</Details>
+                }
+            </section>
+        }
+    }
+    @if (View.UnmappedLines > 0)
+    {
+        <Details Summary="@($"Source content not structured ({View.UnmappedLines})")" Quiet="true" Class="gde-unmapped" data-testid="gde-unmapped">
+            <p class="gde-muted">Informational: content kept as text because it has no structured concept here. Not a defect; all content remains available in Source view.</p>
+        </Details>
+    }
+</div>
+
+@code {
+    /// <summary>The open document, parsed once per selection by the page.</summary>
+    [Parameter, EditorRequired] public GeneratedDocumentView View { get; set; } = default!;
+    /// <summary>The OpenAPI / GraphQL structure the backend read (null while loading or when it could not be read).</summary>
+    [Parameter] public BirkNext.SourceDomains.SourceContract? Contract { get; set; }
+    [Parameter] public bool ContractLoading { get; set; }
+
+    /// <summary>A fenced block: a recognised diagram as participants/steps or nodes/edges (source behind a disclosure); other code as code.</summary>
+    private static RenderFragment CodeBlock(string block, string heading) => __builder =>
+    {
+        if (!GeneratedDiagrams.IsDiagram(block)) { <pre class="gde-code">@block</pre> return; }
+        <BirkNext.Web.Components.GeneratedDiagramView Source="@block" Heading="@heading" InitialMode="steps" />
+    };
+
+    /// <summary>OpenAPI / GraphQL structure from the backend's Source Analysis readers: operations grouped by path or kind, types with their fields.</summary>
+    private RenderFragment ContractStructure() => __builder =>
+    {
+        if (ContractLoading) { <Spinner Label="Reading the contract structure …" Size="UiSize.Sm" Class="gde-muted" /> return; }
+        if (Contract is not { } c) { <p class="gde-note" role="status" data-testid="gde-contract-unparsed">The structure could not be read from this artifact. Its full content is in the Source tab.</p> return; }
+        var graphQl = View.Document.Role == GeneratedDocumentRole.GraphQlSchema;
+        <div data-testid="gde-contract" data-kind="@(graphQl ? "graphql" : "openapi")">
+            <p class="gde-muted" data-testid="gde-contract-summary">@c.Name@(c.Version is { } version ? $" · {version}" : "") · @c.Operations.Count operation@(c.Operations.Count == 1 ? "" : "s") · @c.Types.Count type@(c.Types.Count == 1 ? "" : "s")@(c.ParseSupport == BirkNext.SourceDomains.DomainSupport.Partial ? " · partially parsed" : "")</p>
+            @foreach (var group in c.Operations.GroupBy(o => graphQl ? o.Kind : o.Path ?? o.Name))
+            {
+                <section class="gde-section" data-testid="gde-contract-group">
+                    <h3>@group.Key <span class="gde-muted">@group.Count()</span></h3>
+                    <ul class="gde-plain">
+                        @foreach (var op in group)
+                        {
+                            <li data-testid="gde-contract-operation"><strong>@op.Name</strong>@if (op.Summary is { } summary) { <span> — @summary</span> }
+                                @if (op.OperationId is { } opId) { <span class="gde-muted"> · @opId</span> }
+                                @if (op.Parameters.Count > 0) { <span class="gde-muted"> · parameters: @string.Join(", ", op.Parameters)</span> }
+                                @if (op.RequestSchema is { } request) { <span class="gde-muted"> · request: @request</span> }
+                                @if (op.ResponseCodes.Count > 0) { <span class="gde-muted"> · responses: @string.Join(", ", op.ResponseCodes)</span> }
+                                @if (op.Security.Count > 0) { <span class="gde-muted"> · security: @string.Join(", ", op.Security)</span> }
+                                @if (op.ResultType is { } result) { <span class="gde-muted"> · returns @result</span> }</li>
+                        }
+                    </ul>
+                </section>
+            }
+            @if (c.Types.Count > 0)
+            {
+                <ReviewDisclosure Text="@($"Show {(graphQl ? "types" : "schemas")} ({c.Types.Count})")" CollapseText="Hide types" Class="disclosure-inline">
+                    @foreach (var type in c.Types)
+                    {
+                        <Details Class="gde-entity" data-testid="gde-contract-type">
+                            <SummaryContent><strong>@type.Name</strong> <span class="gde-muted">@type.Kind · @type.Fields.Count field@(type.Fields.Count == 1 ? "" : "s")</span></SummaryContent>
+                            <ChildContent>
+                                <Table Caption="@($"{type.Name} fields")" Compact="true" Class="gde-table">
+                                    <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Required</th></tr></thead>
+                                    <tbody>@foreach (var f in type.Fields) { <tr><td>@f.Name</td><td>@f.Type</td><td>@(f.Required ? "Yes" : "No")</td></tr> }</tbody>
+                                </Table>
+                                @if (type.Values.Count > 0) { <p class="gde-muted">Values: @string.Join(", ", type.Values)</p> }
+                            </ChildContent>
+                        </Details>
+                    }
+                </ReviewDisclosure>
+            }
+            @if (c.Limitations.Count > 0) { <p class="gde-muted" data-testid="gde-contract-limitations">@string.Join(" ", c.Limitations)</p> }
+            <p class="gde-muted">Static, imported document only: no remote reference is resolved and no endpoint is called.</p>
+        </div>
+    };
+}

@@ -1,0 +1,88 @@
+@namespace BirkNext.Web.Components.GeneratedDocumentation.Explorer
+@using BirkNext.Web.Services
+@using Gde = BirkNext.Web.Services.GeneratedDocumentationExplorer
+
+@* 2026-12-15 (explorer migration): the cross-document search results of the Generated Documentation Explorer, split out of the page. Two places
+   use it with their own test ids: the library search (Library = true; every document of the import, before any document is open) and the
+   document toolbar's «Search all documents of this import». Results are grouped by document: title, type, module, match count and a few
+   matching lines, with a document-type filter. The page owns the search and its cache; this only shows the results. *@
+@if (Term.Length < GeneratedDocumentationExplorerContext.MinTermLength)
+{
+    <p class="gde-muted" data-testid="@(Library ? "gde-library-search-hint" : "gde-search-all-hint")">Type at least @GeneratedDocumentationExplorerContext.MinTermLength characters to search every generated document of this import.</p>
+}
+else
+{
+    var shown = Results.Results.Where(r => TypeFilter.Length == 0 || r.Document.Role.ToString() == TypeFilter).ToList();
+    var matches = shown.Sum(r => r.Matches);
+    <div class="gde-search-all-head">
+        <p role="status" data-testid="@(Library ? "gde-library-search-summary" : "gde-search-summary")">@Summary(shown.Count, matches)@(Results.Truncated ? $" · limited to the first {GeneratedDocumentationExplorerContext.MaxDocuments} documents" : "")</p>
+        @if (Results.Results.Count > 0)
+        {
+            <Select AriaLabel="Result document type" Value="@TypeFilter" ValueChanged="TypeFilterChanged" EmptyText="All types" Items="@TypeItems"
+                    TestId="@(Library ? "gde-library-search-type" : "gde-search-all-type")" />
+            @if (!Library)
+            {
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(Collapsed ? "false" : "true")" OnClick="() => CollapsedChanged.InvokeAsync(!Collapsed)"
+                        data-testid="gde-search-results-toggle">@(Collapsed ? "Show results" : "Hide results")</Button>
+            }
+        }
+        @if (Library && Collapsed)
+        {
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="OnShow" data-testid="gde-library-search-show">Back to search results</Button>
+        }
+    </div>
+    @if (!Collapsed && shown.Count > 0)
+    {
+        <ol class="gde-plain gde-search-groups" data-testid="@(Library ? "gde-library-search-results" : null)">
+            @foreach (var result in shown)
+            {
+                var doc = result.Document;
+                <li class="gde-search-group @(!Library && doc.Path == SelectedPath ? "is-current" : "")" data-testid="@(Library ? "gde-library-search-result" : "gde-search-result")"
+                    data-path="@doc.Path" data-module="@doc.Module" data-role="@doc.Role">
+                    <div class="gde-search-group-head">
+                        <Button Variant="ButtonVariant.Link" Title="@doc.Path" OnClick="() => OnOpen.InvokeAsync(doc)" data-testid="@(Library ? "gde-library-search-open" : "gde-search-result-open")">
+                            <strong data-testid="@(Library ? "gde-library-search-title" : null)">@TitleOf(doc)</strong>
+                        </Button>
+                        <Tag Text="@doc.RoleLabel" data-testid="@(Library ? "gde-library-search-doc-type" : "gde-search-doc-type")" />
+                        <span class="gde-muted">@doc.Module</span>
+                        <span class="gde-muted" data-testid="@(Library ? "gde-library-search-count" : "gde-search-result-count")">@result.Matches match@(result.Matches == 1 ? "" : "es")</span>
+                    </div>
+                    <ul class="gde-plain gde-snippets">
+                        @foreach (var snippet in result.Snippets)
+                        {
+                            <li data-testid="@(Library ? "gde-library-search-snippet" : "gde-search-snippet")" data-line="@snippet.Line"><span class="gde-muted">L@(snippet.Line)</span> @snippet.Before<mark>@snippet.Match</mark>@snippet.After</li>
+                        }
+                    </ul>
+                </li>
+            }
+        </ol>
+    }
+}
+
+@code {
+    /// <summary>The library search (true) or the document toolbar's search of all documents (false): the test ids and the head differ.</summary>
+    [Parameter] public bool Library { get; set; }
+    /// <summary>The trimmed, debounced search term.</summary>
+    [Parameter, EditorRequired] public string Term { get; set; } = "";
+    /// <summary>The results for <see cref="Term"/> (null while the term is too short).</summary>
+    [Parameter] public GeneratedSearchResults? Search { get; set; }
+    [Parameter] public string TypeFilter { get; set; } = "";
+    [Parameter] public EventCallback<string> TypeFilterChanged { get; set; }
+    /// <summary>Only the summary is shown (library: a document opened from the results is shown; toolbar: «Hide results»).</summary>
+    [Parameter] public bool Collapsed { get; set; }
+    [Parameter] public EventCallback<bool> CollapsedChanged { get; set; }
+    /// <summary>Library: «Back to search results» while a document opened from them is shown.</summary>
+    [Parameter] public EventCallback OnShow { get; set; }
+    [Parameter] public string? SelectedPath { get; set; }
+    [Parameter, EditorRequired] public Func<GeneratedExplorerDocument, string> TitleOf { get; set; } = d => d.RoleLabel;
+    [Parameter] public EventCallback<GeneratedExplorerDocument> OnOpen { get; set; }
+
+    private GeneratedSearchResults Results => Search ?? new GeneratedSearchResults(Term, [], 0, false);
+
+    private IReadOnlyList<Select.Item> TypeItems => Results.Results.Select(r => r.Document.Role).Distinct().OrderBy(r => r)
+        .Select(r => new Select.Item(r.ToString(), Gde.RoleLabel(r))).ToList();
+
+    private string Summary(int documents, int matches) => documents == 0
+        ? Library ? $"No match for “{Term}” in the generated documents of this import." : "No match in the generated documents of this import."
+        : $"{matches} match{(matches == 1 ? "" : "es")} in {documents} document{(documents == 1 ? "" : "s")} of this import";
+}

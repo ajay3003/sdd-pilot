@@ -1,0 +1,45 @@
+@namespace BirkNext.Web.Components.GeneratedDocumentation.Explorer
+@using BirkNext.Web.Services
+@using Gde = BirkNext.Web.Services.GeneratedDocumentationExplorer
+
+@* 2026-12-15 (explorer migration): the Generated Documentation Explorer's navigation, split out of the page: the selected module's generated
+   documents as a kit Tree. Only documents the module actually has (absence of a document type is neutral, never «Missing»): the document's own
+   title first, its type and availability as tags beside it, the path as the row's tooltip. Choosing a row opens the document in Read. *@
+<section class="gde-library" aria-labelledby="gde-docs-h" data-testid="gde-module-documents">
+    <h2 id="gde-docs-h" class="gde-library-title">@Module · @Total generated document@(Total == 1 ? "" : "s")</h2>
+    @if (Documents.Count == 0)
+    {
+        <p class="gde-muted" data-testid="gde-doc-none">No document matches.</p>
+    }
+    else
+    {
+        <Tree Label="@($"Generated documents of {Module}")" Class="gde-doclist">
+            @foreach (var d in Documents)
+            {
+                var doc = d;
+                var selected = doc.Path == SelectedPath;
+                <TreeItem Text="@TitleOf(doc)" Title="@doc.Path" Selected="@selected" OnSelect="() => OnSelect.InvokeAsync(doc.Path)" LabelTestId="gde-open"
+                          Class="@(doc.ContentAvailable ? "gde-card" : "gde-card is-unavailable")" data-testid="gde-document-card" data-role="@doc.Role" data-path="@doc.Path"
+                          data-state="@(doc.ContentAvailable ? "available" : "unavailable")" aria-current="@(selected ? "true" : null)">
+                    <Content><strong class="gde-card-title" data-testid="gde-card-title">@TitleOf(doc)</strong></Content>
+                    <Badges>
+                        <Tag Text="@doc.RoleLabel" Variant="TagVariant.Outline" />
+                        <Tag Text="@Gde.Availability(doc)" Color="@(doc.ContentAvailable ? UiColor.Success : UiColor.Neutral)" Title="@(doc.ContentAvailable ? "The content was captured in the import" : Gde.ContentUnavailableText)"
+                             data-testid="gde-card-state" />
+                    </Badges>
+                </TreeItem>
+            }
+        </Tree>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Module { get; set; } = "";
+    /// <summary>The module's documents after the page's «Find a document» and type filters.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<GeneratedExplorerDocument> Documents { get; set; } = [];
+    /// <summary>How many generated documents the module has (before the filters).</summary>
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string? SelectedPath { get; set; }
+    [Parameter, EditorRequired] public Func<GeneratedExplorerDocument, string> TitleOf { get; set; } = d => d.RoleLabel;
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+}

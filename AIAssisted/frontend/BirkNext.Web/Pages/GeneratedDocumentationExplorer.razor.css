@@ -1,60 +1,48 @@
+/* Generated Documentation Explorer (2026-12-15: through the kit ExplorerPage). The views are subcomponents (Components/GeneratedDocumentation/
+   Explorer), so every rule reaches them through ::deep under the page's own root; kit pieces style themselves. */
 .gde-page { display: grid; gap: .75rem; max-width: 88rem; min-width: 0; }
-.gde-page > * { min-width: 0; }
-.gde-boundary, .gde-note { padding: .5rem .75rem; border-left: 4px solid var(--clr-primary, #2563eb); background: var(--clr-surface, #f8fafc); border-radius: var(--radius-md, 8px); margin: 0; }
-.gde-selectors { display: flex; flex-wrap: wrap; gap: .75rem; }
-.gde-field { display: grid; gap: .2rem; font-weight: 600; font-size: .85rem; min-width: 0; }
-.gde-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
-.gde-card { border: 1px solid var(--clr-border, #e2e8f0); border-radius: var(--radius-md, 8px); padding: .5rem .75rem; background: var(--clr-surface-white, #fff); display: grid; gap: .2rem; justify-items: start; min-width: 0; }
-.gde-card.is-selected { outline: 2px solid var(--clr-primary, #2563eb); }
-.gde-card p { margin: 0; }
-.gde-muted { color: var(--clr-text-muted, #475467); font-size: .85rem; }
-.gde-wrap { overflow-wrap: anywhere; }
-.gde-document { border: 1px solid var(--clr-border, #e2e8f0); border-radius: var(--radius-lg, 10px); padding: .75rem 1rem; display: grid; gap: .5rem; min-width: 0; }
-.gde-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .4rem .75rem; margin: 0; }
-.gde-facts dt { font-size: .75rem; color: var(--clr-text-muted, #475467); font-weight: 600; }
-.gde-facts dd { margin: 0; overflow-wrap: anywhere; }
-.gde-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0; }
-.gde-tabs { display: flex; flex-wrap: wrap; gap: .25rem; }
-.gde-tabs button { padding: .3rem .75rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 999px; background: transparent; cursor: pointer; font: inherit; }
-.gde-tabs button.is-current { background: var(--clr-primary, #2563eb); color: #fff; border-color: transparent; }
-.gde-tabs button:focus-visible { outline: 2px solid var(--clr-primary, #2563eb); outline-offset: 2px; }
-.gde-plain { list-style: none; padding: 0; margin: 0; }
-.gde-table-wrap { overflow-x: auto; position: relative; }
-.gde-table { border-collapse: collapse; width: 100%; font-size: .85rem; }
-.gde-table th, .gde-table td { border: 1px solid var(--clr-border, #e2e8f0); padding: .25rem .5rem; text-align: left; overflow-wrap: break-word; }
-.gde-code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--clr-surface, #f8fafc); padding: .5rem; border-radius: 6px; max-height: 40rem; overflow: auto; }
-.gde-section { border-left: 3px solid var(--clr-border, #e2e8f0); padding-left: .75rem; }
-.gde-level-2 { margin-left: 0; } .gde-level-3 { margin-left: .75rem; } .gde-level-4 { margin-left: 1.5rem; }
-.gde-entity { border: 1px solid var(--clr-border, #e2e8f0); border-radius: 6px; padding: .35rem .6rem; }
+.gde-page ::deep .gde-boundary, .gde-page ::deep .gde-note { padding: .5rem .75rem; border-left: 4px solid var(--clr-primary, #2563eb); background: var(--clr-surface, #f8fafc); border-radius: var(--radius-md, 8px); margin: 0; }
+.gde-page ::deep .gde-selectors { display: flex; flex-wrap: wrap; gap: .75rem; }
+.gde-page ::deep .gde-muted { color: var(--clr-text-muted, #475467); font-size: .85rem; }
+.gde-page ::deep .gde-wrap { overflow-wrap: anywhere; }
+.gde-page ::deep .gde-plain { list-style: none; padding: 0; margin: 0; }
+.gde-page ::deep .gde-code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--clr-surface, #f8fafc); padding: .5rem; border-radius: 6px; max-height: 40rem; overflow: auto; }
 
-/* Availability is text first; the unavailable card is visibly quieter and its action is Details. */
-.gde-card.is-unavailable { border-style: dashed; background: var(--clr-surface-muted, #f8fafc); }
-.gde-card-state { margin: 0; font-weight: 600; font-size: .85rem; }
-.gde-state-available { color: #166534; }
-.gde-state-unavailable { color: var(--clr-text-subtle, #64748b); }
-.gde-selected-mark { font-weight: 400; font-size: .8rem; }
-/* Long documents: the view tabs stay reachable. */
-.gde-sticky { position: sticky; top: 0; z-index: 2; background: var(--clr-surface, #fff); padding: .35rem 0; }
-/* Diagrams read as structure (no inner scroll); raw source only on request. */
-.gde-diagram { border: 1px solid var(--clr-border, #d5dbe5); border-radius: 6px; padding: .5rem .75rem; margin: .5rem 0; }
-.gde-diagram-facts { margin: .25rem 0; }
-.gde-steps { margin: .25rem 0 .5rem; padding-left: 1.4rem; }
-.gde-raw { max-height: 70vh; overflow: auto; }
+/* Toolbar: the library search and the document filters. */
+.gde-page ::deep .gde-library-search { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; flex: 1 1 20rem; }
+.gde-page ::deep .gde-library-search-bar { display: flex; flex: 1 1 14rem; max-width: 32rem; min-width: 0; }
+.gde-page ::deep .gde-library-search-input { flex: 1 1 auto; min-width: 0; }
+.gde-page ::deep .gde-doc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
 
-/* Document cards: the card itself selects the document (no separate Open button). */
-.gde-card-button { display: grid; gap: .25rem; width: 100%; text-align: left; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
-.gde-card-button:focus-visible { outline: 2px solid var(--clr-focus, #2563eb); outline-offset: 4px; border-radius: 4px; }
-.gde-card-title { font-size: 1rem; }
+/* Navigation: the module's documents (kit Tree); unavailable documents are visibly quieter. */
+.gde-page ::deep .gde-library-title { margin: 0 0 .5rem; font-size: 1.05rem; }
+.gde-page ::deep .gde-card.is-unavailable .gde-card-title { font-weight: 500; color: var(--clr-text-muted, #475467); }
+.gde-page ::deep .gde-card-title { font-size: 1rem; }
 
-/* Read: the document itself, comfortable reading width; tables scroll inside their own box. */
-/* Prose keeps a comfortable line length; tables, code and diagrams may use the full reader width. "Wide reader" lifts the prose limit. */
+/* The open document. */
+.gde-page ::deep .gde-document { border: 1px solid var(--clr-border, #e2e8f0); border-radius: var(--radius-lg, 10px); padding: .75rem 1rem; display: grid; gap: .5rem; min-width: 0; }
+.gde-page ::deep .gde-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .4rem .75rem; margin: 0; }
+.gde-page ::deep .gde-facts dt { font-size: var(--ui-font-size-sm, .8125rem); color: var(--clr-text-muted, #475467); font-weight: 600; }
+.gde-page ::deep .gde-facts dd { margin: 0; overflow-wrap: anywhere; }
+.gde-page ::deep .gde-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0; }
+.gde-page ::deep .gde-back { margin: 0 0 .25rem; }
+/* Toolbar of the document: views, search with next/previous, reader tools — one sticky row. */
+.gde-page ::deep .gde-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; border-bottom: 1px solid var(--clr-border, #e2e8f0); }
+.gde-page ::deep .gde-sticky { position: sticky; top: 0; z-index: 2; background: var(--clr-surface, #fff); padding: .35rem 0; }
+.gde-page ::deep .gde-tabs { display: flex; flex-wrap: wrap; gap: .25rem; }
+.gde-page ::deep .gde-tabs .is-current { background: var(--clr-primary, #2563eb); color: #fff; }
+.gde-page ::deep .gde-find { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; flex: 1 1 18rem; }
+.gde-page ::deep .gde-find-box { display: flex; flex: 1 1 12rem; max-width: 22rem; min-width: 0; }
+.gde-page ::deep .gde-tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+
+/* Read: the document itself, comfortable reading width; tables scroll inside their own box. "Wide reader" lifts the prose limit. */
 .gde-read { line-height: 1.65; font-size: 1rem; }
 .gde-read ::deep > p, .gde-read ::deep > ul, .gde-read ::deep > ol, .gde-read ::deep > blockquote, .gde-read ::deep > h1, .gde-read ::deep > h2,
 .gde-read ::deep > h3, .gde-read ::deep > h4, .gde-read ::deep > h5, .gde-read ::deep > h6, .gde-read ::deep > dl { max-width: 62rem; }
 .gde-read.is-wide ::deep > * { max-width: none; }
 .gde-read ::deep table thead th { position: sticky; top: 0; background: var(--clr-surface, #f8fafc); }
 .gde-read ::deep td code, .gde-read ::deep th code { overflow-wrap: anywhere; }
-.gde-read ::deep mark.gde-hit, .gde-raw li.is-hit code { background: #fde68a; color: inherit; border-radius: 2px; }
+.gde-read ::deep mark.gde-hit, .gde-page ::deep .gde-raw li.is-hit code { background: #fde68a; color: inherit; border-radius: 2px; }
 .gde-read ::deep mark.gde-hit:focus { outline: 2px solid var(--clr-primary, #2563eb); background: #f59e0b; }
 .gde-read ::deep h1, .gde-read ::deep h2, .gde-read ::deep h3, .gde-read ::deep h4 { scroll-margin-top: 6rem; margin: 1.4rem 0 .5rem; }
 .gde-read ::deep table { display: block; overflow-x: auto; border-collapse: collapse; margin: .75rem 0; }
@@ -63,61 +51,46 @@
 .gde-read ::deep .md-external-image { color: var(--clr-text-muted); font-style: italic; }
 .gde-read-note { margin-top: 1rem; }
 
-/* Outline: the document's headings, indented by level. */
-.gde-outline-list { list-style: none; padding: 0; margin: .5rem 0 1rem; display: grid; gap: .15rem; }
-.gde-outline-l2 { padding-left: 1rem; } .gde-outline-l3 { padding-left: 2rem; } .gde-outline-l4 { padding-left: 3rem; }
-.gde-structured > summary { cursor: pointer; font-weight: 600; margin: .5rem 0; }
+/* Structure (GdeStructureView): sections by level, entities, diagrams read as structure. */
+.gde-page ::deep .gde-section { border-left: 3px solid var(--clr-border, #e2e8f0); padding-left: .75rem; }
+.gde-page ::deep .gde-level-2 { margin-left: 0; } .gde-page ::deep .gde-level-3 { margin-left: .75rem; } .gde-page ::deep .gde-level-4 { margin-left: 1.5rem; }
+.gde-page ::deep .gde-entity { margin: .25rem 0; }
+.gde-page ::deep .gde-diagram { border: 1px solid var(--clr-border, #d5dbe5); border-radius: 6px; padding: .5rem .75rem; margin: .5rem 0; }
+.gde-page ::deep .gde-diagram-facts { margin: .25rem 0; }
+.gde-page ::deep .gde-steps { margin: .25rem 0 .5rem; padding-left: 1.4rem; }
 
-/* Source: the original text with line numbers (CSS counters; the numbers are not part of the text or the copy). */
-.gde-source-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
-.gde-source-bar p { margin: 0; }
-.gde-lines { list-style: none; margin: 0; padding: 0; counter-reset: gde-line; font-family: var(--font-mono, ui-monospace, monospace); font-size: .85rem; }
-.gde-lines li { counter-increment: gde-line; display: grid; grid-template-columns: 3.5rem 1fr; }
-.gde-lines li::before { content: counter(gde-line); color: var(--clr-text-muted); text-align: right; padding-right: .75rem; user-select: none; }
-.gde-lines code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; padding: 0; }
+/* Outline (GdeOutlineView): the document's headings, indented by level. */
+.gde-page ::deep .gde-outline-list { list-style: none; padding: 0; margin: .5rem 0 1rem; display: grid; gap: .15rem; }
+.gde-page ::deep .gde-outline-l2 { padding-left: 1rem; } .gde-page ::deep .gde-outline-l3 { padding-left: 2rem; } .gde-page ::deep .gde-outline-l4 { padding-left: 3rem; }
+.gde-page ::deep .gde-outline-l5 { padding-left: 4rem; } .gde-page ::deep .gde-outline-l6 { padding-left: 5rem; }
+.gde-page ::deep .gde-outline-list li.is-current > .gde-link { font-weight: 700; }
+.gde-page ::deep .gde-outline-filter { max-width: 22rem; }
 
-/* Library: compact rows — the document's own title first, type and availability beside it, the path quiet. */
-.gde-library-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
-.gde-library-head h2 { margin: 0; font-size: 1.05rem; flex: 1 1 16rem; }
-.gde-inline input, .gde-inline select { padding: .35rem .55rem; border: 1px solid var(--clr-border); border-radius: 6px; font-weight: 400; }
-.gde-doclist { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .35rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
-.gde-doclist .gde-card-button { grid-template-columns: 1fr auto; align-items: baseline; column-gap: .5rem; }
-.gde-doclist .gde-card-title, .gde-doclist .gde-card-path { grid-column: 1 / -1; }
-.gde-pill { display: inline-block; font-size: .75rem; font-weight: 600; padding: .05rem .5rem; border-radius: 999px; background: var(--clr-surface, #f1f5f9); border: 1px solid var(--clr-border, #e2e8f0); color: var(--clr-text-muted, #475467); vertical-align: middle; }
-.gde-card-path { font-size: .78rem; }
-/* Toolbar: views, search with next/previous, reader tools — one sticky row. */
-.gde-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; border-bottom: 1px solid var(--clr-border, #e2e8f0); }
-.gde-find { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; flex: 1 1 18rem; }
-.gde-find input { flex: 1 1 12rem; max-width: 22rem; padding: .35rem .55rem; border: 1px solid var(--clr-border); border-radius: 6px; }
-.gde-tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
-.gde-link { background: none; border: 0; padding: 0; color: var(--clr-primary, #2563eb); font: inherit; cursor: pointer; text-align: left; }
-.gde-link:hover { text-decoration: underline; }
-.gde-outline-l5 { padding-left: 4rem; } .gde-outline-l6 { padding-left: 5rem; }
-.gde-outline-list li.is-current > .gde-link { font-weight: 700; }
-/* Provenance: evidence first, technical identifiers on request. */
-.gde-context { border-top: 1px solid var(--clr-border, #e2e8f0); padding-top: .5rem; }
-.gde-h3 { font-size: .95rem; margin: .25rem 0 .4rem; }
-.gde-chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
-.gde-chip { display: inline-block; padding: .1rem .6rem; border: 1px solid var(--clr-border); border-radius: 999px; text-decoration: none; }
-.gde-technical > summary { cursor: pointer; font-weight: 600; margin: .5rem 0; }
-/* Cross-document search: results grouped by document, a few matching lines each; the reader stays below. */
-.gde-search-all { border: 1px solid var(--clr-border, #e2e8f0); border-radius: 8px; padding: .5rem .75rem; margin: .5rem 0; }
-.gde-search-all-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
-.gde-search-all-head p { margin: 0; flex: 1 1 16rem; }
-.gde-search-groups { display: grid; gap: .5rem; margin: .5rem 0 0; max-height: 24rem; overflow-y: auto; }
-.gde-search-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; }
-.gde-search-group.is-current { border-left: 3px solid var(--clr-primary, #2563eb); padding-left: .5rem; }
-.gde-snippets { margin: .2rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
-.gde-snippets mark { padding: 0 .1rem; }
-.gde-back { margin: 0 0 .25rem; }
-/* Documentation health (Provenance): compact counts, the findings on request. */
-.gde-health-counts { margin: .25rem 0; display: grid; gap: .1rem; }
-.gde-health-detail > summary { cursor: pointer; font-weight: 600; margin: .35rem 0; }
-/* Library search: every generated document of the import, searchable before any document is opened. */
-.gde-library-search { border: 1px solid var(--clr-border, #e2e8f0); border-radius: 8px; padding: .5rem .75rem; margin: 0 0 .5rem; display: grid; gap: .35rem; }
-.gde-library-search-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
-.gde-library-search-bar input { flex: 1 1 14rem; max-width: 32rem; min-width: 0; padding: .35rem .55rem; border: 1px solid var(--clr-border); border-radius: 6px; }
-/* Health summary: generated-documentation health, source/document mismatch and authored drift kept apart. */
-.gde-h4 { font-size: .875rem; margin: .4rem 0 .15rem; }
-.gde-health-group { border-left: 3px solid var(--clr-border, #e2e8f0); padding-left: .6rem; margin: .35rem 0; }
-.gde-health-group p { margin: .15rem 0; }
+/* Source (GdeSourceView): the original text with line numbers (CSS counters; the numbers are not part of the text or the copy). */
+.gde-page ::deep .gde-raw { max-height: 70vh; overflow: auto; }
+.gde-page ::deep .gde-source-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.gde-page ::deep .gde-source-bar p { margin: 0; }
+.gde-page ::deep .gde-lines { list-style: none; margin: 0; padding: 0; counter-reset: gde-line; font-family: var(--font-mono, ui-monospace, monospace); font-size: .85rem; }
+.gde-page ::deep .gde-lines li { counter-increment: gde-line; display: grid; grid-template-columns: 3.5rem 1fr; }
+.gde-page ::deep .gde-lines li::before { content: counter(gde-line); color: var(--clr-text-muted); text-align: right; padding-right: .75rem; user-select: none; }
+.gde-page ::deep .gde-lines code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; padding: 0; }
+
+/* Provenance (GdeProvenanceView): evidence first, technical identifiers on request. */
+.gde-page ::deep .gde-context { border-top: 1px solid var(--clr-border, #e2e8f0); padding-top: .5rem; }
+.gde-page ::deep .gde-h3 { font-size: .95rem; margin: .25rem 0 .4rem; }
+.gde-page ::deep .gde-h4 { font-size: .875rem; margin: .4rem 0 .15rem; }
+.gde-page ::deep .gde-system-list { display: flex; flex-wrap: wrap; gap: .35rem; }
+.gde-page ::deep .gde-health-counts { margin: .25rem 0; display: grid; gap: .1rem; }
+.gde-page ::deep .gde-health-group { border-left: 3px solid var(--clr-border, #e2e8f0); padding-left: .6rem; margin: .35rem 0; }
+.gde-page ::deep .gde-health-group p { margin: .15rem 0; }
+
+/* Cross-document search (GdeSearchResults): results grouped by document, a few matching lines each; the reader stays below. */
+.gde-page ::deep .gde-search-all { border: 1px solid var(--clr-border, #e2e8f0); border-radius: 8px; padding: .5rem .75rem; margin: .5rem 0; }
+.gde-page ::deep .gde-library-results { border: 1px solid var(--clr-border, #e2e8f0); border-radius: 8px; padding: .5rem .75rem; margin: 0 0 .5rem; display: grid; gap: .35rem; }
+.gde-page ::deep .gde-search-all-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
+.gde-page ::deep .gde-search-all-head p { margin: 0; flex: 1 1 16rem; }
+.gde-page ::deep .gde-search-groups { display: grid; gap: .5rem; margin: .5rem 0 0; max-height: 24rem; overflow-y: auto; }
+.gde-page ::deep .gde-search-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; }
+.gde-page ::deep .gde-search-group.is-current { border-left: 3px solid var(--clr-primary, #2563eb); padding-left: .5rem; }
+.gde-page ::deep .gde-snippets { margin: .2rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+.gde-page ::deep .gde-snippets mark { padding: 0 .1rem; }

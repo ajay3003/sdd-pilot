@@ -108,8 +108,8 @@ public sealed class DpiaExplorerTests : BunitContext
     public void Open_questions_mark_what_the_document_says_is_not_settled()
     {
         var cut = Open(Both);
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dpia-tab]").Should().NotBeEmpty());
-        cut.FindAll("[data-testid=dpia-tab]").Single(t => t.GetAttribute("data-tab") == "questions").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dpia-tab-questions]").Should().ContainSingle());
+        cut.Find("[data-testid=dpia-tab-questions]").Click();
 
         cut.Find("[data-testid=dpia-question] mark.dx-clarify").TextContent.Should().Be("[AVKLARES med jurist]");
     }
@@ -147,7 +147,7 @@ public sealed class DpiaExplorerTests : BunitContext
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=dpia-matrix]").Select(m => m.GetAttribute("data-basis")).Should().Equal("before", "after", "evidence"));
         cut.Find("[data-testid=dpia-kpi-evidence]").TextContent.Should().Contain("0").And.Contain("of 1").And.Contain("1 contradicted");
 
-        cut.FindAll("[data-testid=dpia-tab]").Single(t => t.GetAttribute("data-tab") == "risks").Click();
+        cut.Find("[data-testid=dpia-tab-risks]").Click();
         cut.Find("[data-testid=dpia-risk-evidence]").GetAttribute("data-status").Should().Be("Contradicts");
         cut.Find("[data-testid=dpia-risk-evidence-score]").TextContent.Should().Contain("= 12");
         cut.Find("[data-testid=dpia-risk] .dx-card-head").Click();
@@ -157,12 +157,12 @@ public sealed class DpiaExplorerTests : BunitContext
     }
 
     [Theory]
-    [InlineData(false, "dpia-not-captured")]
-    [InlineData(true, "dpia-none")]
+    [InlineData(false, "[data-testid=dpia-not-captured]")]
+    [InlineData(true, "[data-testid=dpia-empty][data-state=none]")]
     public void An_import_without_documents_says_so_plainly(bool captured, string state)
     {
         var cut = Open(new DpiaSourceList(captured, captured ? DateTimeOffset.UtcNow : null, []));
-        cut.FindAll($"[data-testid={state}]").Should().ContainSingle();
+        cut.FindAll(state).Should().ContainSingle();
         cut.FindAll("[data-testid=dpia-picker]").Should().BeEmpty();
     }
 }

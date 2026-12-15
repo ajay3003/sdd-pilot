@@ -1,6 +1,7 @@
 @page "/generated-documentation-explorer"
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
+@using BirkNext.Web.Components.GeneratedDocumentation.Explorer
 @using Microsoft.AspNetCore.WebUtilities
 @using Gde = BirkNext.Web.Services.GeneratedDocumentationExplorer
 @inject IServiceProvider ServiceProvider
@@ -11,162 +12,171 @@
 
 @* Structured, read-only browsing of the generated (implementation-derived) documentation an import captured. Content is resolved by
    fingerprint from the existing generated-content store; nothing is copied, edited or persisted. Health and freshness belong to Generated
-   Documentation Health, comparison to Documentation Drift, raw source to Source Analysis. *@
-<div class="gde-page" data-testid="gde-page">
-    <PageHeader Title="Generated Documentation Explorer" Description="@Intro" />
-    <BirkNext.Web.Components.ProjectContextStrip RequiresEnvironment="false" />
-    <p class="gde-boundary" data-testid="gde-boundary">Generated documentation is implementation-derived documentation. It is not source truth, runtime truth, an approved specification or implementation verification.</p>
-
-    @if (_imports.Count == 0)
-    {
-        <section class="gde-empty" role="status" data-testid="gde-no-import">
-            <p>No imported project has generated documentation. Generated documentation is detected when a project is imported with its source.</p>
-            <p><a class="btn-secondary" href="project-import">Open Prosjektkilder</a></p>
-        </section>
-    }
-    else
-    {
-        <div class="gde-selectors" data-testid="gde-selectors">
-            <label class="gde-field">Project / import
-                <select data-testid="gde-import" @onchange="ImportChanged">
-                    @foreach (var i in _imports) { <option value="@i.ImportId" selected="@(i.ImportId == _importId)">@i.Label</option> }
-                </select>
-            </label>
-            <label class="gde-field">Module
-                <select data-testid="gde-module" @onchange="ModuleChanged">
-                    @foreach (var m in Modules) { <option value="@m" selected="@(m == _module)">@m</option> }
-                </select>
-            </label>
-        </div>
-
-        @* Only documents the module actually has: absence of a document type is neutral, never "Missing". A compact library: the document's own
-           title first, its type and availability beside it, the path on demand. *@
-        <section class="gde-library" aria-labelledby="gde-docs-h" data-testid="gde-module-documents">
+   Documentation Health, comparison to Documentation Drift, raw source to Source Analysis.
+   2026-12-15: renders through the kit ExplorerPage. The import and module choice is the Scope, the library search and document filters the
+   Toolbar, the module's documents the Navigation (kit Tree, GdeDocumentList), the library search results and the open document the content.
+   No import with generated documentation = NothingImported («Import» opens Project Sources). The views are subcomponents under
+   Components/GeneratedDocumentation/Explorer (structure, outline, source, provenance, search results). *@
+<div class="gde-page">
+    <ExplorerPage Title="Generated Documentation Explorer" Purpose="Read an import's generated, implementation-derived documentation by module and document type."
+                  GuideHref="@UserGuideContent.Href("generated-documentation")" TestIdPrefix="gde" Language="en"
+                  SourceProject="@CurrentImport?.ProjectName" SourceName="@CurrentImport?.Label" ImportedAt="@CurrentImport?.ImportedAt"
+                  SourceTip="The import whose generated documentation is shown"
+                  ImportState="@(_imports.Count == 0 ? ExplorerImportState.NothingImported : ExplorerImportState.Imported)" EmptyIcon="IconName.FileText" EmptyReason="no-import"
+                  EmptyTitle="No generated documentation imported" EmptyMessage="Import a project with its source; its generated documentation is detected then."
+                  NavigationLabel="Generated documents">
+        <Scope>
+            @if (_imports.Count > 0)
+            {
+                <div class="gde-selectors" data-testid="gde-selectors">
+                    <Select Label="Project / import" Value="@_importId" ValueChanged="ImportChanged" Items="@ImportItems" TestId="gde-import" Help="The import whose generated documentation is read" />
+                    <Select Label="Module" Value="@_module" ValueChanged="ModuleChanged" Items="@ModuleItems" TestId="gde-module" Help="The module whose documents are listed" />
+                </div>
+            }
+        </Scope>
+        <SourceLine>
+            <span data-testid="gde-source-count">@Documents.Count generated document@(Documents.Count == 1 ? "" : "s") in @Modules.Count module@(Modules.Count == 1 ? "" : "s")</span>
+        </SourceLine>
+        <Notices>
+            <p class="gde-boundary" data-testid="gde-boundary">Implementation-derived documentation: not source truth, runtime truth, an approved specification or implementation verification.</p>
+        </Notices>
+        <Toolbar>
             @* Library-level search: every generated document of the selected import (no document needs to be open). The same bounded search and
-               cache as the toolbar's "Search all documents of this import". *@
+               cache as the document toolbar's "Search all documents of this import". *@
             <div class="gde-library-search" role="search" aria-label="Search all generated documents of this import" data-testid="gde-library-search">
-                <div class="gde-library-search-bar">
-                    <label class="gde-field gde-library-search-field" for="gde-library-search-input">Search all documents of this import</label>
-                    <input id="gde-library-search-input" type="search" placeholder="Search the text of every generated document" value="@_libraryInput"
-                           @oninput="LibrarySearchInput" @onkeydown="LibrarySearchKey" data-testid="gde-library-search-input" />
-                    @if (_libraryInput.Length > 0) { <button type="button" class="btn-link" data-testid="gde-library-search-clear" @onclick="ClearLibrarySearch">Clear</button> }
-                </div>
-                @LibrarySearchResults()
+                <span class="gde-library-search-bar" @onkeydown="LibrarySearchKey">
+                    <TextInput Type="search" AriaLabel="Search all documents of this import" Placeholder="Search the text of every generated document" Value="@_libraryInput"
+                               OnInput="LibrarySearchInput" TestId="gde-library-search-input" Class="gde-library-search-input" id="gde-library-search-input" />
+                </span>
+                @if (_libraryInput.Length > 0)
+                {
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearLibrarySearch" data-testid="gde-library-search-clear">Clear</Button>
+                }
             </div>
-            <div class="gde-library-head">
-                <h2 id="gde-docs-h">@_module · @ModuleDocuments.Count generated document@(ModuleDocuments.Count == 1 ? "" : "s")</h2>
-                <label class="gde-field gde-inline"><span class="visually-hidden">Find a document</span>
-                    <input type="search" placeholder="Find a document" value="@_docSearch" @oninput="e => _docSearch = e.Value?.ToString() ?? string.Empty" data-testid="gde-doc-search" /></label>
-                <label class="gde-field gde-inline"><span class="visually-hidden">Document type</span>
-                    <select data-testid="gde-doc-type" @onchange="e => _docType = e.Value?.ToString() ?? string.Empty">
-                        <option value="">All types</option>
-                        @foreach (var role in ModuleDocuments.Select(d => d.Role).Distinct().OrderBy(r => r)) { <option value="@role" selected="@(_docType == role.ToString())">@Gde.RoleLabel(role)</option> }
-                    </select></label>
+            <div class="gde-doc-filters">
+                <TextInput Type="search" AriaLabel="Find a document" Placeholder="Find a document" Value="@_docSearch" ValueChanged="(string v) => _docSearch = v" TestId="gde-doc-search" />
+                <Select AriaLabel="Document type" Value="@_docType" ValueChanged="(string v) => _docType = v" EmptyText="All types" Items="@DocTypeItems" TestId="gde-doc-type" />
             </div>
-            <ul class="gde-doclist" role="list">
-                @foreach (var d in LibraryDocuments)
-                {
-                    var doc = d;
-                    var selected = doc.Path == _selectedPath;
-                    @* One control per document: selecting it opens it in Read (no separate Open button). *@
-                    <li class="gde-card @(selected ? "is-selected" : "") @(doc.ContentAvailable ? "" : "is-unavailable")" data-testid="gde-document-card" data-role="@doc.Role"
-                        data-state="@(doc.ContentAvailable ? "available" : "unavailable")" aria-current="@(selected ? "true" : null)">
-                        <button type="button" class="gde-card-button" data-testid="gde-open" aria-pressed="@(selected ? "true" : "false")" title="@doc.Path" @onclick="() => Select(doc.Path)">
-                            <strong class="gde-card-title" data-testid="gde-card-title">@TitleOf(doc)</strong>
-                            <span class="gde-pill">@doc.RoleLabel</span>
-                            <span class="gde-card-state gde-state-@(doc.ContentAvailable ? "available" : "unavailable")" data-testid="gde-card-state">@Gde.Availability(doc)</span>
-                            <span class="gde-muted gde-wrap gde-card-path"><code>@doc.Path</code></span>
-                        </button>
-                    </li>
-                }
-                @if (LibraryDocuments.Count == 0) { <li class="gde-muted" data-testid="gde-doc-none">No document matches.</li> }
-            </ul>
-        </section>
-
-        @if (_view is { } view)
-        {
-            var d = view.Document;
-            <section class="gde-document" aria-labelledby="gde-doc-h" data-testid="gde-document">
-                @if (_back is { } back)
-                {
-                    <p class="gde-back"><button type="button" class="btn-link" data-testid="gde-search-back" @onclick="GoBack">← Back to @back.Title</button></p>
-                }
-                else if (_libraryOpened)
-                {
-                    <p class="gde-back"><button type="button" class="btn-link" data-testid="gde-library-search-back" @onclick="BackToLibrarySearch">← Back to search results<span class="gde-muted"> for “@_libraryTerm.Trim()”</span></button></p>
-                }
-                <h2 id="gde-doc-h" tabindex="-1">@TitleOf(d) <span class="gde-pill">Generated @d.RoleLabel</span></h2>
-                <dl class="gde-facts">
-                    <div><dt>Source</dt><dd><code class="gde-wrap" data-testid="gde-source-path">@d.Path</code></dd></div>
-                    <div><dt>Origin</dt><dd data-testid="gde-origin">@Gde.Origin</dd></div>
-                    <div><dt>Generator</dt><dd data-testid="gde-generator">@(d.Document.Generator ?? "Generated documentation detected · generator not established")</dd></div>
-                    <div><dt>Content</dt><dd data-testid="gde-parse-state">@view.StateLabel</dd></div>
-                </dl>
-                <p class="gde-actions">
-                    @if (Gde.DriftConcernOf(d.Role) is { } concern && !d.RepositoryLevel)
-                    {
-                        <a class="btn-secondary btn-small" data-testid="gde-compare-drift" href="@($"documentation-drift?tab=compare&import={Uri.EscapeDataString(_importId)}&module={Uri.EscapeDataString(d.Module)}&concern={concern}")">Compare in Documentation Drift</a>
-                    }
-                    <a class="btn-link" data-testid="gde-open-health" href="@HealthHref(d)">Open Generated Documentation Health</a>
-                    @if (d.Document.SourceSnapshotId is { } snapshot)
-                    {
-                        <a class="btn-link" data-testid="gde-open-source" href="@($"source-analysis?snapshot={snapshot}")">Related Source Analysis snapshot</a>
-                    }
-                </p>
-                <div class="gde-toolbar gde-sticky" data-testid="gde-toolbar">
-                    <div class="gde-tabs" role="tablist" aria-label="Document views" data-testid="gde-tabs">
-                        @foreach (var (tab, label) in Gde.ViewTabs)
-                        {
-                            var t = tab;
-                            <button type="button" role="tab" class="@(_tab == t ? "is-current" : "")" aria-selected="@(_tab == t ? "true" : "false")" aria-controls="gde-tabpanel" data-testid="gde-tab" data-tab="@t" @onclick="() => SetTab(t)">@label</button>
-                        }
-                    </div>
-                    <div class="gde-find" role="search">
-                        <label class="visually-hidden" for="gde-search-input">@(_searchAll ? "Search all documents of this import" : "Search this document")</label>
-                        <input id="gde-search-input" type="search" placeholder="@(_searchAll ? "Search all documents of this import" : "Search this document")" value="@_searchInput" @oninput="SearchInput" @onkeydown="SearchKey" data-testid="gde-search" />
-                        <button type="button" class="btn-secondary btn-small" data-testid="gde-search-scope" data-scope="@(_searchAll ? "import" : "document")" aria-pressed="@(_searchAll ? "true" : "false")" @onclick="ToggleSearchAll">@(_searchAll ? "Search this document only" : "Search all documents of this import")</button>
-                        @if (!string.IsNullOrWhiteSpace(_search))
-                        {
-                            <span class="gde-muted" role="status" data-testid="gde-search-count">@(_hits == 0 ? "No match" : $"{_hitIndex + 1} of {_hits}")</span>
-                            <button type="button" class="btn-secondary btn-small" aria-label="Previous match" disabled="@(_hits == 0)" data-testid="gde-search-prev" @onclick="() => StepHit(-1)">↑</button>
-                            <button type="button" class="btn-secondary btn-small" aria-label="Next match" disabled="@(_hits == 0)" data-testid="gde-search-next" @onclick="() => StepHit(1)">↓</button>
-                            <button type="button" class="btn-link" data-testid="gde-search-clear" @onclick="ClearSearch">Clear</button>
-                        }
-                    </div>
-                    <div class="gde-tools">
-                        <button type="button" class="btn-secondary btn-small" data-testid="gde-wide" aria-pressed="@(_wide ? "true" : "false")" @onclick="() => _wide = !_wide">@(_wide ? "Standard width" : "Wide reader")</button>
-                        <button type="button" class="btn-secondary btn-small" data-testid="gde-copy-link" @onclick="CopyLinkAsync">Copy link</button>
-                        @if (_linkStatus is not null) { <span class="gde-muted" role="status" data-testid="gde-link-status">@_linkStatus</span> }
-                    </div>
+        </Toolbar>
+        <Navigation>
+            <GdeDocumentList Module="@_module" Documents="@LibraryDocuments" Total="@ModuleDocuments.Count" SelectedPath="@_selectedPath" TitleOf="TitleOf" OnSelect="SelectDocument" />
+        </Navigation>
+        <ChildContent>
+            @if (_libraryTerm.Trim().Length > 0)
+            {
+                var libraryTerm = _libraryTerm.Trim();
+                <div class="gde-library-results">
+                    <GdeSearchResults Library="true" Term="@libraryTerm" Search="@(libraryTerm.Length >= GeneratedDocumentationExplorerContext.MinTermLength ? AllResults(libraryTerm) : null)"
+                                      TypeFilter="@_libraryType" TypeFilterChanged="(string v) => _libraryType = v" Collapsed="@(_libraryOpened && _view is not null)"
+                                      OnShow="BackToLibrarySearch" TitleOf="TitleOf" OnOpen="(GeneratedExplorerDocument d) => OpenResult(d, libraryTerm, fromLibrary: true)" />
                 </div>
-                @if (_searchAll) { @SearchAllResults() }
-                @if (!string.IsNullOrWhiteSpace(_search) && _tab is not ("Read" or "Source"))
-                {
-                    <p class="gde-muted" data-testid="gde-search-where">Matches are highlighted in Read and Source.</p>
-                }
-                <div id="gde-tabpanel" role="tabpanel" aria-label="@_tab">
-                @if (view.State == GeneratedDocumentParseState.ContentUnavailable && _tab is "Read" or "Structure" or "Source")
-                {
-                    <p class="gde-note" role="status" data-testid="gde-content-unavailable"><strong>Detected — content unavailable.</strong> @Gde.ContentUnavailableText</p>
-                }
-                else
-                {
-                    @switch (_tab)
+            }
+            @if (_view is { } view)
+            {
+                var d = view.Document;
+                <section class="gde-document" aria-labelledby="gde-doc-h" data-testid="gde-document">
+                    @if (_back is { } back)
                     {
-                        case "Read": @Read(view) break;
-                        case "Structure": @Outline(view) break;
-                        case "Source": @Source(view) break;
-                        default: @Provenance(view) break;
+                        <p class="gde-back"><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="GoBack" data-testid="gde-search-back">← Back to @back.Title</Button></p>
                     }
-                }
-                </div>
-            </section>
-        }
-    }
+                    else if (_libraryOpened)
+                    {
+                        <p class="gde-back"><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="BackToLibrarySearch" data-testid="gde-library-search-back">← Back to search results<span class="gde-muted"> for “@_libraryTerm.Trim()”</span></Button></p>
+                    }
+                    <h2 id="gde-doc-h" tabindex="-1">@TitleOf(d) <Tag Text="@($"Generated {d.RoleLabel}")" Variant="TagVariant.Outline" /></h2>
+                    <dl class="gde-facts">
+                        <div><dt>Source</dt><dd><code class="gde-wrap" data-testid="gde-source-path">@d.Path</code></dd></div>
+                        <div><dt>Origin</dt><dd data-testid="gde-origin">@Gde.Origin</dd></div>
+                        <div><dt>Generator</dt><dd data-testid="gde-generator">@(d.Document.Generator ?? "Generated documentation detected · generator not established")</dd></div>
+                        <div><dt>Content</dt><dd data-testid="gde-parse-state">@view.StateLabel</dd></div>
+                    </dl>
+                    <p class="gde-actions">
+                        @if (DriftHref(d) is { } drift)
+                        {
+                            <Button Size="UiSize.Sm" Href="@drift" data-testid="gde-compare-drift">Compare in Documentation Drift</Button>
+                        }
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@HealthHref(d)" data-testid="gde-open-health">Open Generated Documentation Health</Button>
+                        @if (d.Document.SourceSnapshotId is { } snapshot)
+                        {
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@($"source-analysis?snapshot={snapshot}")" data-testid="gde-open-source">Related Source Analysis snapshot</Button>
+                        }
+                    </p>
+                    <div class="gde-toolbar gde-sticky" data-testid="gde-toolbar">
+                        <div class="gde-tabs" role="tablist" aria-label="Document views" data-testid="gde-tabs">
+                            @foreach (var (tab, label) in Gde.ViewTabs)
+                            {
+                                var t = tab;
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="@(_tab == t ? "is-current" : null)" role="tab" aria-selected="@(_tab == t ? "true" : "false")"
+                                        aria-controls="gde-tabpanel" OnClick="() => SetTab(t)" data-testid="gde-tab" data-tab="@t">@label</Button>
+                            }
+                        </div>
+                        <div class="gde-find" role="search">
+                            <span class="gde-find-box" @onkeydown="SearchKey">
+                                <TextInput Type="search" AriaLabel="@(_searchAll ? "Search all documents of this import" : "Search this document")" Placeholder="@(_searchAll ? "Search all documents of this import" : "Search this document")"
+                                           Value="@_searchInput" OnInput="SearchInput" TestId="gde-search" id="gde-search-input" />
+                            </span>
+                            <Button Size="UiSize.Sm" Pressed="@_searchAll" OnClick="ToggleSearchAll" data-testid="gde-search-scope" data-scope="@(_searchAll ? "import" : "document")">@(_searchAll ? "Search this document only" : "Search all documents of this import")</Button>
+                            @if (!string.IsNullOrWhiteSpace(_search))
+                            {
+                                <span class="gde-muted" role="status" data-testid="gde-search-count">@(_hits == 0 ? "No match" : $"{_hitIndex + 1} of {_hits}")</span>
+                                <Button Size="UiSize.Sm" Icon="IconName.ArrowUp" AriaLabel="Previous match" Title="Previous match" Disabled="@(_hits == 0)" DisabledReason="No match in this document"
+                                        OnClick="() => StepHit(-1)" data-testid="gde-search-prev" />
+                                <Button Size="UiSize.Sm" Icon="IconName.ArrowDown" AriaLabel="Next match" Title="Next match" Disabled="@(_hits == 0)" DisabledReason="No match in this document"
+                                        OnClick="() => StepHit(1)" data-testid="gde-search-next" />
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearSearch" data-testid="gde-search-clear">Clear</Button>
+                            }
+                        </div>
+                        <div class="gde-tools">
+                            <Button Size="UiSize.Sm" Pressed="@_wide" OnClick="() => _wide = !_wide" data-testid="gde-wide">@(_wide ? "Standard width" : "Wide reader")</Button>
+                            <Button Size="UiSize.Sm" Icon="IconName.Link" OnClick="CopyLinkAsync" data-testid="gde-copy-link">Copy link</Button>
+                            @if (_linkStatus is not null) { <span class="gde-muted" role="status" data-testid="gde-link-status">@_linkStatus</span> }
+                        </div>
+                    </div>
+                    @if (_searchAll)
+                    {
+                        var term = _search.Trim();
+                        <section class="gde-search-all" aria-label="Search results in all documents of this import" data-testid="gde-search-results">
+                            <GdeSearchResults Library="false" Term="@term" Search="@(term.Length >= GeneratedDocumentationExplorerContext.MinTermLength ? AllResults() : null)"
+                                              TypeFilter="@_allType" TypeFilterChanged="(string v) => _allType = v" Collapsed="@_resultsCollapsed" CollapsedChanged="(bool v) => _resultsCollapsed = v"
+                                              SelectedPath="@_selectedPath" TitleOf="TitleOf" OnOpen="(GeneratedExplorerDocument doc) => OpenResult(doc, _search, fromLibrary: false)" />
+                        </section>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_search) && _tab is not ("Read" or "Source"))
+                    {
+                        <p class="gde-muted" data-testid="gde-search-where">Matches are highlighted in Read and Source.</p>
+                    }
+                    <div id="gde-tabpanel" role="tabpanel" aria-label="@_tab">
+                    @if (view.State == GeneratedDocumentParseState.ContentUnavailable && _tab is "Read" or "Structure" or "Source")
+                    {
+                        <p class="gde-note" role="status" data-testid="gde-content-unavailable"><strong>Detected — content unavailable.</strong> @Gde.ContentUnavailableText</p>
+                    }
+                    else
+                    {
+                        @switch (_tab)
+                        {
+                            case "Read": @Read(view) break;
+                            case "Structure":
+                                <GdeOutlineView View="@view" Outline="@_outline" Filter="@_outlineFilter" FilterChanged="(string v) => _outlineFilter = v" CurrentSection="@_section"
+                                                OnGoTo="GoToHeading" Contract="@_contract" ContractLoading="@_contractLoading" />
+                                break;
+                            case "Source":
+                                <GdeSourceView View="@view" Search="@_search" OnCopy="CopySourceAsync" CopyStatus="@_copyStatus" />
+                                break;
+                            default: @Provenance(view) break;
+                        }
+                    }
+                    </div>
+                </section>
+            }
+            else if (_libraryTerm.Trim().Length == 0)
+            {
+                <EmptyState Compact="true" Icon="IconName.FileText" Title="Choose a document" Message="Choose a document in the list to read it." data-testid="gde-choose" />
+            }
+        </ChildContent>
+    </ExplorerPage>
 </div>
 
 @code {
-    private const string Intro = "Browse generated (implementation-derived) documentation by module, structured by document type. Read-only.";
     private static readonly DataModelAnalysisService Parser = new();
     private IReadOnlyList<DriftDocument> _catalog = [];
     private IReadOnlyList<DriftImport> _imports = [];
@@ -319,7 +329,7 @@
         _module = Modules.Contains(requestedModule) ? requestedModule : Modules.FirstOrDefault() ?? "";
         if (query.TryGetValue("document", out var document) && ModuleDocuments.Any(d => d.Path == document.ToString()))
         {
-            Select(document.ToString(), updateUrl: false);
+            ShowDocument(document.ToString(), updateUrl: false);
             // An explicit ?view= (read, outline/structure, source, provenance; the former overview opens Provenance) is honoured once, on arrival.
             if (query.TryGetValue("view", out var requested) && Gde.ViewFromQuery(requested.ToString()) is { } explicitView) { _tab = explicitView; EnsureHealth(); }
             // A deep link to a section opens Read at that heading (only an anchor the document really has).
@@ -359,11 +369,11 @@
         SyncUrl();
     }
 
-    private void ImportChanged(ChangeEventArgs e) { _importId = e.Value?.ToString() ?? ""; _module = Modules.FirstOrDefault() ?? ""; _view = null; _selectedPath = ""; _back = null; _allType = ""; _libraryType = ""; _libraryOpened = false; }
-    private void ModuleChanged(ChangeEventArgs e) { _module = e.Value?.ToString() ?? ""; _view = null; _selectedPath = ""; _back = null; _libraryOpened = false; }
+    private void ImportChanged(string importId) { _importId = importId; _module = Modules.FirstOrDefault() ?? ""; _view = null; _selectedPath = ""; _back = null; _allType = ""; _libraryType = ""; _libraryOpened = false; }
+    private void ModuleChanged(string module) { _module = module; _view = null; _selectedPath = ""; _back = null; _libraryOpened = false; }
 
     /// <summary>A document chosen from the library: a fresh reading (the "Back to …" of a search jump no longer applies).</summary>
-    private void Select(string path) { _back = null; _libraryOpened = false; Select(path, updateUrl: true); }
+    private void SelectDocument(string path) { _back = null; _libraryOpened = false; ShowDocument(path, updateUrl: true); }
 
     private void ToggleSearchAll() { _searchAll = !_searchAll; _resultsCollapsed = false; }
 
@@ -416,7 +426,7 @@
         else if (doc.Path != _selectedPath && _view is { } current)
             _back = new(current.Document.Module, _selectedPath, _tab, _section, TitleOf(current.Document));
         _module = doc.Module;
-        Select(doc.Path, updateUrl: false);
+        ShowDocument(doc.Path, updateUrl: false);
         if (_view is null) return;
         _libraryOpened = fromLibrary;
         _search = _searchInput = term;
@@ -437,7 +447,7 @@
         var term = _search;
         _back = null;
         _module = back.Module;
-        Select(back.Path, updateUrl: false);
+        ShowDocument(back.Path, updateUrl: false);
         if (_view is null) return;
         _search = _searchInput = term;
         _searchGeneration++;
@@ -494,7 +504,7 @@
         $"{NavigationCatalog.GeneratedDocumentationHealthRoute}?import={Uri.EscapeDataString(_importId)}{(doc.Document.SourceSnapshotId is { } snapshot ? $"&snapshot={snapshot}" : "")}"
         + $"&module={Uri.EscapeDataString(GeneratedDocumentationExplorerContext.HealthModuleKey(doc))}&document={Uri.EscapeDataString(doc.Path)}";
 
-    private void Select(string path, bool updateUrl)
+    private void ShowDocument(string path, bool updateUrl)
     {
         if (Repository?.SddLifecycle is not { } state || ModuleDocuments.FirstOrDefault(d => d.Path == path) is not { } doc) return;
         // Opening a document reads it: Read is the default view (metadata lives under Provenance).
@@ -542,7 +552,7 @@
     {
         if (!DocumentationDrift.IsMarkdown(v.Document.Path))
         {
-            <div data-testid="gde-read" data-format="structured">@Structure(v)</div>
+            <div data-testid="gde-read" data-format="structured"><GdeStructureView View="@v" Contract="@_contract" ContractLoading="@_contractLoading" /></div>
             return;
         }
         <article class="gde-read markdown-content @(_wide ? "is-wide" : "")" data-testid="gde-read" data-format="markdown" aria-label="@($"{v.Document.RoleLabel} document")">
@@ -573,471 +583,30 @@
         return before?.Text ?? _view?.Document.RoleLabel ?? "Document";
     }
 
-    /// <summary>Outline: the document's own headings (click to read that section), then the structured interpretation on request.</summary>
-    private RenderFragment Outline(GeneratedDocumentView v) => __builder =>
-    {
-        var items = _outline.Where(o => _outlineFilter.Trim().Length == 0 || o.Text.Contains(_outlineFilter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-        <nav class="gde-outline" aria-label="Document outline" data-testid="gde-outline">
-            @if (_outline.Count > 0)
-            {
-                <label class="gde-field gde-outline-filter">Filter headings <input type="search" data-testid="gde-outline-filter" @bind="_outlineFilter" @bind:event="oninput" /></label>
-                <p class="gde-muted" role="status" data-testid="gde-outline-count">@items.Count of @_outline.Count headings</p>
-                <ol class="gde-outline-list">
-                    @foreach (var item in items)
-                    {
-                        <li class="gde-outline-l@(Math.Min(item.Level, 6)) @(item.AnchorId == _section ? "is-current" : "")"><button type="button" class="gde-link" data-testid="gde-outline-item" data-anchor="@item.AnchorId" aria-current="@(item.AnchorId == _section ? "location" : null)" @onclick="() => GoToHeading(item.AnchorId)">@item.Text</button></li>
-                    }
-                </ol>
-            }
-            else { <p class="gde-muted" data-testid="gde-outline-empty">This document has no headings to navigate.</p> }
-        </nav>
-        <details class="gde-structured" data-testid="gde-structured" open="@(!DocumentationDrift.IsMarkdown(v.Document.Path) || v.DataModel is not null || v.ChangeLog.Count > 0)">
-            <summary>Structured interpretation (@v.StateLabel)</summary>
-            @Structure(v)
-        </details>
-    };
-
-    /// <summary>A fenced block: a recognised diagram as participants/steps or nodes/edges (source behind a disclosure); other code as code.</summary>
-    private static RenderFragment CodeBlock(string block, string heading) => __builder =>
-    {
-        if (!GeneratedDiagrams.IsDiagram(block)) { <pre class="gde-code">@block</pre> return; }
-        <BirkNext.Web.Components.GeneratedDiagramView Source="@block" Heading="@heading" InitialMode="steps" />
-    };
-
-    /// <summary>Document facts (formerly the Overview tab): technical metadata, shown with the provenance — never before the content.</summary>
-    private RenderFragment DocumentFacts(GeneratedDocumentView v) => __builder =>
-    {
-        <dl class="gde-facts" data-testid="gde-overview">
-            <div><dt>Title</dt><dd>@(v.Title ?? "Not stated")</dd></div>
-            <div><dt>Document type</dt><dd>@v.Document.RoleLabel</dd></div>
-            <div><dt>Module</dt><dd>@v.Document.Module</dd></div>
-            <div><dt>Lines</dt><dd>@v.LineCount</dd></div>
-            <div><dt>Size</dt><dd>@v.ByteSize bytes</dd></div>
-            <div><dt>Headings</dt><dd data-testid="gde-heading-count">@v.HeadingCount</dd></div>
-            <div><dt>Structured items</dt><dd data-testid="gde-structured-count">@v.StructuredItems</dd></div>
-            <div><dt>Content captured</dt><dd>@(v.Document.ContentAvailable ? "Yes" : "No")</dd></div>
-            <div><dt>Fingerprint</dt><dd><code>@Short(v.Document.Document.Fingerprint)</code></dd></div>
-            <div><dt>Freshness</dt><dd>See Generated Documentation Health</dd></div>
-        </dl>
-        @if (v.State == GeneratedDocumentParseState.PartiallyParsed) { <p class="gde-note" data-testid="gde-partial">Structured coverage: Partial. @Gde.PartialCoverage</p> }
-    };
-
-    private RenderFragment Structure(GeneratedDocumentView v) => __builder =>
-    {
-        <div data-testid="gde-structure" data-role="@v.Document.Role">
-        @if (v.DataModel is { } model)
-        {
-            <p class="gde-muted" data-testid="gde-dm-summary">@model.Entities.Count entities · @model.Entities.Sum(e => e.Columns.Count) fields · @model.Relationships.Count relationships · @model.Indexes.Count indexes · @model.Constraints.Count constraints</p>
-            @foreach (var e in model.Entities)
-            {
-                <details class="gde-entity" data-testid="gde-entity" data-name="@e.Name"><summary><strong>@e.Name</strong> <span class="gde-muted">@e.Columns.Count fields</span></summary>
-                    <table class="gde-table"><thead><tr><th>Field</th><th>Type</th><th>Nullable</th><th>Key</th></tr></thead><tbody>
-                        @foreach (var c in e.Columns) { <tr><td>@c.Name</td><td>@(c.Type ?? "Not stated")</td><td>@(c.Nullable switch { true => "Yes", false => "No", _ => "Not stated" })</td><td>@(c.IsPrimaryKey ? "PK" : c.IsForeignKey ? "FK" : "—")</td></tr> }
-                    </tbody></table>
-                    @foreach (var r in model.Relationships.Where(r => r.Source.StartsWith(e.Name + ".", StringComparison.OrdinalIgnoreCase) || r.Source == e.Name)) { <p class="gde-muted">→ @r.Target (@r.RelationshipType)</p> }
-                </details>
-            }
-            @if (model.NotStatedInGeneratedDocumentation.Count > 0) { <details><summary>Not stated in the generated documentation (@model.NotStatedInGeneratedDocumentation.Count)</summary><ul class="gde-plain">@foreach (var n in model.NotStatedInGeneratedDocumentation) { <li>@n</li> }</ul></details> }
-        }
-        else if (v.ChangeLog.Count > 0)
-        {
-            <p class="gde-muted" data-testid="gde-changelog-summary">@v.ChangeLog.Count release@(v.ChangeLog.Count == 1 ? "" : "s") · latest @v.ChangeLog[0].Version@(v.ChangeLog[0].Date is { } latestDate ? $" ({latestDate})" : "")</p>
-            @for (var i = 0; i < v.ChangeLog.Count; i++)
-            {
-                var version = v.ChangeLog[i];
-                <section class="gde-version" data-testid="gde-changelog-version">
-                    <ReviewDisclosure Text="@($"{version.Version}{(version.Date is { } date ? $" · {date}" : "")} · {version.Groups.Sum(g => g.Entries.Count)} change(s)")" Expanded="@(i == 0)" Class="disclosure-inline">
-                        @foreach (var (category, entries) in version.Groups) { <p><strong data-testid="gde-changelog-category">@category</strong></p><ul class="gde-plain">@foreach (var entry in entries) { <li>@entry</li> }</ul> }
-                    </ReviewDisclosure>
-                </section>
-            }
-        }
-        else if (v.Document.Role is GeneratedDocumentRole.ApiContract or GeneratedDocumentRole.GraphQlSchema && !DocumentationDrift.IsMarkdown(v.Document.Path))
-        {
-            @ContractStructure(v)
-        }
-        else
-        {
-            @foreach (var s in v.Sections.Where(s => s.Level > 0))
-            {
-                <section class="gde-section gde-level-@Math.Min(s.Level, 4)" data-testid="gde-section" data-heading="@s.Heading">
-                    <h3>@s.Heading <span class="gde-muted">L@(s.Line)</span></h3>
-                    @if (s.OrderedSteps.Count > 0) { <ol data-testid="gde-steps">@foreach (var step in s.OrderedSteps) { <li>@step</li> }</ol> }
-                    @if (s.Items.Count > 0) { <ul>@foreach (var item in s.Items) { <li>@item</li> }</ul> }
-                    @foreach (var t in s.Tables)
-                    {
-                        <div class="gde-table-wrap" tabindex="0" role="region" aria-label="@s.Heading table"><table class="gde-table" data-testid="gde-table"><thead><tr>@foreach (var h in t.Header) { <th>@h</th> }</tr></thead>
-                            <tbody>@foreach (var row in t.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody></table></div>
-                    }
-                    @foreach (var block in s.CodeBlocks) { @CodeBlock(block, s.Heading) }
-                    @if (s.Prose.Count > 0) { <details><summary>Text (@s.Prose.Count)</summary>@foreach (var p in s.Prose) { <p>@p</p> }</details> }
-                </section>
-            }
-        }
-        @if (v.UnmappedLines > 0)
-        {
-            <details class="gde-unmapped" data-testid="gde-unmapped"><summary>Source content not structured (@v.UnmappedLines)</summary>
-                <p class="gde-muted">Informational: content kept as text because it has no structured concept here. Not a defect; all content remains available in Source view.</p>
-            </details>
-        }
-        </div>
-    };
-
-    /// <summary>Source: exactly what was imported/generated — raw, in its own format (never transformed into Markdown).</summary>
-    private RenderFragment Source(GeneratedDocumentView v) => __builder =>
-    {
-        <div data-testid="gde-source">
-            <div class="gde-source-bar">
-                <p class="gde-muted" data-testid="gde-source-language">Raw @Gde.SourceLanguage(v.Document.Path) · @v.LineCount lines · @v.ByteSize bytes</p>
-                <button type="button" class="btn-secondary btn-small" data-testid="gde-source-copy" @onclick="() => CopySourceAsync(v.Content)">Copy source</button>
-                @if (_copyStatus is not null) { <span class="gde-muted" role="status" data-testid="gde-source-copied">@_copyStatus</span> }
-            </div>
-            @* The original text, unchanged, with line numbers beside it (the numbers are not part of the copied source). *@
-            <div class="gde-code gde-raw" data-testid="gde-raw">
-                <ol class="gde-lines" data-testid="gde-source-lines" aria-label="@($"{v.Document.RoleLabel} source with line numbers")">
-                    @foreach (var line in Gde.SourceLines(v.Content))
-                    {
-                        var hit = _search.Trim().Length >= 2 && line.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase);
-                        <li class="@(hit ? "is-hit" : null)" data-hit="@(hit ? "true" : null)"><code>@line</code></li>
-                    }
-                </ol>
-            </div>
-            <p class="gde-muted">Read-only. Generated documentation is never edited here.</p>
-        </div>
-    };
-
-    /// <summary>OpenAPI / GraphQL structure from the backend's Source Analysis readers: operations grouped by path or kind, types with their fields.</summary>
-    private RenderFragment ContractStructure(GeneratedDocumentView v) => __builder =>
-    {
-        if (_contractLoading) { <InlineLoading Text="Reading the contract structure…" Class="gde-muted" /> return; }
-        if (_contract is not { } c) { <p class="gde-note" role="status" data-testid="gde-contract-unparsed">The structure could not be read from this artifact. Its full content is in the Source tab.</p> return; }
-        var graphQl = v.Document.Role == GeneratedDocumentRole.GraphQlSchema;
-        <div data-testid="gde-contract" data-kind="@(graphQl ? "graphql" : "openapi")">
-            <p class="gde-muted" data-testid="gde-contract-summary">@c.Name@(c.Version is { } version ? $" · {version}" : "") · @c.Operations.Count operation@(c.Operations.Count == 1 ? "" : "s") · @c.Types.Count type@(c.Types.Count == 1 ? "" : "s")@(c.ParseSupport == BirkNext.SourceDomains.DomainSupport.Partial ? " · partially parsed" : "")</p>
-            @foreach (var group in c.Operations.GroupBy(o => graphQl ? o.Kind : o.Path ?? o.Name))
-            {
-                <section class="gde-section" data-testid="gde-contract-group">
-                    <h3>@group.Key <span class="gde-muted">@group.Count()</span></h3>
-                    <ul class="gde-plain">
-                        @foreach (var op in group)
-                        {
-                            <li data-testid="gde-contract-operation"><strong>@op.Name</strong>@if (op.Summary is { } summary) { <span> — @summary</span> }
-                                @if (op.OperationId is { } opId) { <span class="gde-muted"> · @opId</span> }
-                                @if (op.Parameters.Count > 0) { <span class="gde-muted"> · parameters: @string.Join(", ", op.Parameters)</span> }
-                                @if (op.RequestSchema is { } request) { <span class="gde-muted"> · request: @request</span> }
-                                @if (op.ResponseCodes.Count > 0) { <span class="gde-muted"> · responses: @string.Join(", ", op.ResponseCodes)</span> }
-                                @if (op.Security.Count > 0) { <span class="gde-muted"> · security: @string.Join(", ", op.Security)</span> }
-                                @if (op.ResultType is { } result) { <span class="gde-muted"> · returns @result</span> }</li>
-                        }
-                    </ul>
-                </section>
-            }
-            @if (c.Types.Count > 0)
-            {
-                <ReviewDisclosure Text="@($"Show {(graphQl ? "types" : "schemas")} ({c.Types.Count})")" CollapseText="Hide types" Class="disclosure-inline">
-                    @foreach (var type in c.Types)
-                    {
-                        <details class="gde-entity" data-testid="gde-contract-type"><summary><strong>@type.Name</strong> <span class="gde-muted">@type.Kind · @type.Fields.Count field@(type.Fields.Count == 1 ? "" : "s")</span></summary>
-                            <table class="gde-table"><thead><tr><th>Field</th><th>Type</th><th>Required</th></tr></thead><tbody>
-                                @foreach (var f in type.Fields) { <tr><td>@f.Name</td><td>@f.Type</td><td>@(f.Required ? "Yes" : "No")</td></tr> }
-                            </tbody></table>
-                            @if (type.Values.Count > 0) { <p class="gde-muted">Values: @string.Join(", ", type.Values)</p> }
-                        </details>
-                    }
-                </ReviewDisclosure>
-            }
-            @if (c.Limitations.Count > 0) { <p class="gde-muted" data-testid="gde-contract-limitations">@string.Join(" ", c.Limitations)</p> }
-            <p class="gde-muted">Static, imported document only: no remote reference is resolved and no endpoint is called.</p>
-        </div>
-    };
-
+    /// <summary>Provenance: the document's evidence kind, health, named systems, revisions and technical identifiers (GdeProvenanceView).</summary>
     private RenderFragment Provenance(GeneratedDocumentView v) => __builder =>
     {
-        var d = v.Document.Document;
-        <p class="gde-note" data-testid="gde-evidence-kind"><strong>Implementation-derived documentation</strong> (generated from source by @(d.Generator ?? "an unidentified generator")). Not an approved specification, not imported source documentation, not runtime-verified.@(v.State == GeneratedDocumentParseState.PartiallyParsed ? " Partially parsed: some content has no structured interpretation." : "")</p>
-        @HealthSummary(v)
-        @SystemsReferenced(v)
-        @Revisions(v)
-        <details class="gde-technical" data-testid="gde-technical"><summary>Technical details</summary>
-        @DocumentFacts(v)
-        <p data-testid="gde-provenance-summary">Generated by @(d.Generator ?? "an unidentified generator") from Source Analysis snapshot @(d.SourceSnapshotId is { } snap ? snap.ToString()[..8] : "(not known)")@(d.ImportedAt is { } importedAt ? $", imported {importedAt.ToLocalTime():g}" : "").</p>
-        <dl class="gde-facts" data-testid="gde-provenance">
-            <div><dt>Project / import</dt><dd>@(d.ProjectRevision ?? "—")</dd></div>
-            <div><dt>Module</dt><dd>@v.Document.Module</dd></div>
-            <div><dt>Generated-document set</dt><dd><code>@d.GeneratedSetId</code></dd></div>
-            <div><dt>Relative path</dt><dd><code class="gde-wrap">@d.Path</code></dd></div>
-            <div><dt>Generated kind</dt><dd>@d.TypeLabel.Replace("Generated · ", "")</dd></div>
-            <div><dt>Generator</dt><dd>@(d.Generator ?? "Not established")</dd></div>
-            <div><dt>Fingerprint</dt><dd><code data-testid="gde-fingerprint">@d.Fingerprint</code></dd></div>
-            <div><dt>Content captured</dt><dd>@(v.Document.ContentAvailable ? "Yes" : "No")</dd></div>
-            <div><dt>Source snapshot</dt><dd><code>@(d.SourceSnapshotId?.ToString() ?? "Not known")</code></dd></div>
-            <div><dt>Imported at</dt><dd>@(d.ImportedAt?.ToLocalTime().ToString("g") ?? "—")</dd></div>
-        </dl>
-        </details>
-    };
-
-    /// <summary>
-    /// Documentation health for THIS document, from the existing Generated Documentation Health run of its source snapshot: parse problems of this
-    /// document, required documents missing in its module, and its module's consistency candidates (only those naming this document when they
-    /// name one). Compact counts with the detail on request; without a run it says so — never "healthy".
-    /// </summary>
-    private RenderFragment HealthSummary(GeneratedDocumentView v) => __builder =>
-    {
         var doc = v.Document;
-        var snapshot = doc.Document.SourceSnapshotId;
-        var href = HealthHref(doc);
         var (findings, reason, loading) = HealthOf(doc);
-        <section class="gde-context gde-health" aria-labelledby="gde-health-h" data-testid="gde-health" data-state="@(loading ? "loading" : findings is null ? "not-evaluated" : "evaluated")">
-            <h3 id="gde-health-h" class="gde-h3">Documentation health</h3>
-            @if (loading)
-            {
-                <InlineLoading Text="Reading Generated Documentation Health…" Class="gde-muted" />
-            }
-            else if (findings is null)
-            {
-                <p class="gde-muted" data-testid="gde-health-not-evaluated">Health not evaluated for this document. @reason</p>
-            }
-            else
-            {
-                var f = findings;
-                var runKey = (_importId, snapshot.GetValueOrDefault());
-                var run = _healthRuns[runKey]!;
-                var (authored, assessed) = GeneratedDocumentationExplorerContext.AuthoredDrift(run, f, doc.Path);
-                var authoredState = assessed ? "assessed" : authored.Count > 0 ? "partial" : "not-assessed";
-                var authoredReason = _healthAuthoredSent.Contains(runKey) || _importId == Repository?.SddLifecycle.CurrentProjectImportId
-                    ? run.Authored.Reason
-                    : "Authored artifacts are compared only when this import is the current project.";
-                var total = f.ParseErrors.Count + f.MissingExpected.Count + f.SourceDiscrepancies.Count + authored.Count;
-                <p data-testid="gde-health-summary">@(total == 0 ? "No finding of the health run concerns this document." : $"{total} finding{(total == 1 ? "" : "s")} concern this document or its module.") Freshness: @f.Freshness.</p>
-                @* Three kinds, kept apart: the generated documentation's own health, generated documentation vs source, authored vs generated documentation. *@
-                <div class="gde-health-group" data-testid="gde-health-generated">
-                    <h4 class="gde-h4">Generated documentation health</h4>
-                    <ul class="gde-plain gde-health-counts" data-testid="gde-health-counts">
-                        <li data-testid="gde-health-count" data-kind="parse">Parse problems in this document: <strong>@f.ParseErrors.Count</strong></li>
-                        <li data-testid="gde-health-count" data-kind="missing">Required documents missing in module @doc.Module: <strong>@f.MissingExpected.Count</strong></li>
-                        <li data-testid="gde-health-count" data-kind="freshness">Freshness: <strong>@f.Freshness</strong></li>
-                    </ul>
-                </div>
-                <div class="gde-health-group" data-testid="gde-health-source">
-                    <h4 class="gde-h4">Source/document mismatch</h4>
-                    <ul class="gde-plain gde-health-counts">
-                        <li data-testid="gde-health-count" data-kind="source">Source consistency candidates (generated documentation vs source): <strong>@f.SourceDiscrepancies.Count</strong></li>
-                    </ul>
-                </div>
-                <div class="gde-health-group" data-testid="gde-health-authored" data-state="@authoredState">
-                    <h4 class="gde-h4">Authored documentation drift</h4>
-                    @if (authoredState == "not-assessed")
-                    {
-                        <p class="gde-muted" data-testid="gde-health-authored-not-assessed">Drift not assessed. @authoredReason</p>
-                    }
-                    else
-                    {
-                        <ul class="gde-plain gde-health-counts">
-                            <li data-testid="gde-health-count" data-kind="drift">Authored/generated consistency candidates: <strong>@authored.Count</strong></li>
-                        </ul>
-                        @if (authoredState == "partial")
-                        {
-                            <p class="gde-muted" data-testid="gde-health-authored-partial">From the snapshot's own authored contracts only; the workspace's authored artifacts were not compared. @authoredReason</p>
-                        }
-                        else
-                        {
-                            <p class="gde-muted" data-testid="gde-health-authored-basis">Compared with @(run.Authored.Artifacts.Count > 0 ? string.Join(", ", run.Authored.Artifacts) : "the workspace's authored artifacts").@(authored.Count == 0 ? " " + BirkNext.GeneratedDocumentation.GeneratedDocumentationText.NotSynchronized : "")</p>
-                        }
-                    }
-                </div>
-                @if (total > 0)
-                {
-                    <details class="gde-health-detail" data-testid="gde-health-detail">
-                        <summary>Show the findings (@total)</summary>
-                        @if (f.ParseErrors.Count > 0) { <p><strong>Generated documentation health · parse problems</strong></p><ul class="gde-plain">@foreach (var e in f.ParseErrors) { <li data-testid="gde-health-parse">@e</li> }</ul> }
-                        @if (f.MissingExpected.Count > 0) { <p><strong>Generated documentation health · required documents missing in the module</strong></p><ul class="gde-plain">@foreach (var m in f.MissingExpected) { <li data-testid="gde-health-missing">@m</li> }</ul> }
-                        @foreach (var (label, kind, items) in new[] { ("Source/document mismatch", "source", f.SourceDiscrepancies), ("Authored documentation drift", "authored", authored) })
-                        {
-                            @if (items.Count > 0)
-                            {
-                                <p><strong>@label</strong></p>
-                                <ul class="gde-plain">@foreach (var c in items) { <li data-testid="@(kind == "authored" ? "gde-health-authored-candidate" : "gde-health-candidate")" data-id="@c.Id">@(kind == "authored" ? BirkNext.GeneratedDocumentation.GeneratedDocumentationText.Label(c.DriftType) + " · " : "")@c.Family@(c.StructuredKey.Length > 0 ? $" · {c.StructuredKey}" : "")@(c.Explanation.Length > 0 ? $" — {c.Explanation}" : "")</li> }</ul>
-                            }
-                        }
-                        <p class="gde-muted">Consistency candidates are review candidates, not defects; BirkNext does not decide which side is wrong.</p>
-                    </details>
-                }
-                <p class="gde-muted" data-testid="gde-health-basis">From Generated Documentation Health of this source snapshot · module @f.Module.Module: @BirkNext.GeneratedDocumentation.GeneratedDocumentationText.Label(f.Module.Status).</p>
-            }
-            <p><a class="gde-link" data-testid="gde-health-open" href="@href">Open Generated Documentation Health for this snapshot</a></p>
-        </section>
+        var runKey = (_importId, doc.Document.SourceSnapshotId.GetValueOrDefault());
+        var run = findings is null ? null : _healthRuns.GetValueOrDefault(runKey);
+        var authoredReason = run is null ? "" : _healthAuthoredSent.Contains(runKey) || _importId == Repository?.SddLifecycle.CurrentProjectImportId
+            ? run.Authored.Reason
+            : "Authored artifacts are compared only when this import is the current project.";
+        var state = Repository?.SddLifecycle;
+        <GdeProvenanceView View="@v" HealthHref="@HealthHref(doc)" Findings="@findings" HealthReason="@reason" HealthLoading="@loading" Run="@run" AuthoredReason="@authoredReason"
+                           Systems="@_systems" SystemsNote="@_systemsNote" Versions="@DocumentationDrift.Versions(_catalog, doc.Document)"
+                           TextOf="@(state is { } lifecycle ? (DriftDocument x) => DocumentationDrift.Text(lifecycle, x) : null)" DriftHref="@DriftHref(doc)" />
     };
 
-    /// <summary>
-    /// Library search results: the same cross-document search (and cache) as the toolbar, grouped by document — title, type, module, match count and
-    /// a few matching lines — with a document-type filter. While a document opened from them is shown, only the summary stays (Back returns).
-    /// </summary>
-    private RenderFragment LibrarySearchResults() => __builder =>
-    {
-        var term = _libraryTerm.Trim();
-        if (term.Length == 0) return;
-        if (term.Length < GeneratedDocumentationExplorerContext.MinTermLength)
-        {
-            <p class="gde-muted" data-testid="gde-library-search-hint">Type at least @GeneratedDocumentationExplorerContext.MinTermLength characters to search every generated document of this import.</p>
-            return;
-        }
-        var all = AllResults(term);
-        var shown = all.Results.Where(r => _libraryType.Length == 0 || r.Document.Role.ToString() == _libraryType).ToList();
-        var matches = shown.Sum(r => r.Matches);
-        var collapsed = _libraryOpened && _view is not null;
-        <div class="gde-search-all-head">
-            <p role="status" data-testid="gde-library-search-summary">@(shown.Count == 0 ? $"No match for “{term}” in the generated documents of this import." : $"{matches} match{(matches == 1 ? "" : "es")} in {shown.Count} document{(shown.Count == 1 ? "" : "s")} of this import")@(all.Truncated ? $" · limited to the first {GeneratedDocumentationExplorerContext.MaxDocuments} documents" : "")</p>
-            @if (all.Results.Count > 0)
-            {
-                <label class="gde-field gde-inline"><span class="visually-hidden">Result document type</span>
-                    <select data-testid="gde-library-search-type" @onchange="e => _libraryType = e.Value?.ToString() ?? string.Empty">
-                        <option value="">All types</option>
-                        @foreach (var role in all.Results.Select(r => r.Document.Role).Distinct().OrderBy(r => r)) { <option value="@role" selected="@(_libraryType == role.ToString())">@Gde.RoleLabel(role)</option> }
-                    </select></label>
-            }
-            @if (collapsed) { <button type="button" class="btn-link" data-testid="gde-library-search-show" @onclick="BackToLibrarySearch">Back to search results</button> }
-        </div>
-        @if (!collapsed && shown.Count > 0)
-        {
-            <ol class="gde-plain gde-search-groups" data-testid="gde-library-search-results">
-                @foreach (var result in shown)
-                {
-                    var doc = result.Document;
-                    <li class="gde-search-group" data-testid="gde-library-search-result" data-path="@doc.Path" data-module="@doc.Module" data-role="@doc.Role">
-                        <div class="gde-search-group-head">
-                            <button type="button" class="gde-link" data-testid="gde-library-search-open" title="@doc.Path" @onclick="() => OpenResult(doc, term, fromLibrary: true)"><strong data-testid="gde-library-search-title">@TitleOf(doc)</strong></button>
-                            <span class="gde-pill" data-testid="gde-library-search-doc-type">@doc.RoleLabel</span>
-                            <span class="gde-muted">@doc.Module</span>
-                            <span class="gde-muted" data-testid="gde-library-search-count">@result.Matches match@(result.Matches == 1 ? "" : "es")</span>
-                        </div>
-                        <ul class="gde-plain gde-snippets">
-                            @foreach (var snippet in result.Snippets)
-                            {
-                                <li data-testid="gde-library-search-snippet" data-line="@snippet.Line"><span class="gde-muted">L@(snippet.Line)</span> @snippet.Before<mark>@snippet.Match</mark>@snippet.After</li>
-                            }
-                        </ul>
-                    </li>
-                }
-            </ol>
-        }
-    };
+    /// <summary>Documentation Drift's comparison for a module document whose type Drift pairs with authored documentation (none at the repository level).</summary>
+    private string? DriftHref(GeneratedExplorerDocument d) => Gde.DriftConcernOf(d.Role) is { } concern && !d.RepositoryLevel
+        ? $"documentation-drift?tab=compare&import={Uri.EscapeDataString(_importId)}&module={Uri.EscapeDataString(d.Module)}&concern={concern}"
+        : null;
 
-    /// <summary>Cross-document results: grouped by document (title, type, count, a few matching lines), bounded, the selected import only.</summary>
-    private RenderFragment SearchAllResults() => __builder =>
-    {
-        var term = _search.Trim();
-        <section class="gde-search-all" aria-label="Search results in all documents of this import" data-testid="gde-search-results">
-            @if (term.Length < GeneratedDocumentationExplorerContext.MinTermLength)
-            {
-                <p class="gde-muted" data-testid="gde-search-all-hint">Type at least @GeneratedDocumentationExplorerContext.MinTermLength characters to search every generated document of this import.</p>
-            }
-            else
-            {
-                var all = AllResults();
-                var shown = all.Results.Where(r => _allType.Length == 0 || r.Document.Role.ToString() == _allType).ToList();
-                var matches = shown.Sum(r => r.Matches);
-                <div class="gde-search-all-head">
-                    <p role="status" data-testid="gde-search-summary">@(shown.Count == 0 ? "No match in the generated documents of this import." : $"{matches} match{(matches == 1 ? "" : "es")} in {shown.Count} document{(shown.Count == 1 ? "" : "s")} of this import")@(all.Truncated ? $" · limited to the first {GeneratedDocumentationExplorerContext.MaxDocuments} documents" : "")</p>
-                    @if (all.Results.Count > 0)
-                    {
-                        <label class="gde-field gde-inline"><span class="visually-hidden">Result document type</span>
-                            <select data-testid="gde-search-all-type" @onchange="e => _allType = e.Value?.ToString() ?? string.Empty">
-                                <option value="">All types</option>
-                                @foreach (var role in all.Results.Select(r => r.Document.Role).Distinct().OrderBy(r => r)) { <option value="@role" selected="@(_allType == role.ToString())">@Gde.RoleLabel(role)</option> }
-                            </select></label>
-                        <button type="button" class="btn-link" data-testid="gde-search-results-toggle" aria-expanded="@(_resultsCollapsed ? "false" : "true")" @onclick="() => _resultsCollapsed = !_resultsCollapsed">@(_resultsCollapsed ? "Show results" : "Hide results")</button>
-                    }
-                </div>
-                @if (!_resultsCollapsed && shown.Count > 0)
-                {
-                    <ol class="gde-plain gde-search-groups">
-                        @foreach (var result in shown)
-                        {
-                            var doc = result.Document;
-                            <li class="gde-search-group @(doc.Path == _selectedPath ? "is-current" : "")" data-testid="gde-search-result" data-path="@doc.Path" data-module="@doc.Module" data-role="@doc.Role">
-                                <div class="gde-search-group-head">
-                                    <button type="button" class="gde-link" data-testid="gde-search-result-open" title="@doc.Path" @onclick="() => OpenResult(doc, _search, fromLibrary: false)"><strong>@TitleOf(doc)</strong></button>
-                                    <span class="gde-pill">@doc.RoleLabel</span>
-                                    <span class="gde-muted">@doc.Module</span>
-                                    <span class="gde-muted" data-testid="gde-search-result-count">@result.Matches match@(result.Matches == 1 ? "" : "es")</span>
-                                </div>
-                                <ul class="gde-plain gde-snippets">
-                                    @foreach (var snippet in result.Snippets)
-                                    {
-                                        <li data-testid="gde-search-snippet" data-line="@snippet.Line"><span class="gde-muted">L@(snippet.Line)</span> @snippet.Before<mark>@snippet.Match</mark>@snippet.After</li>
-                                    }
-                                </ul>
-                            </li>
-                        }
-                    </ol>
-                }
-            }
-        </section>
-    };
-
-    /// <summary>Registered systems the document names exactly, linked to Integration Topology; nothing when no registry or no active environment.</summary>
-    private RenderFragment SystemsReferenced(GeneratedDocumentView v) => __builder =>
-    {
-        <section class="gde-context" aria-labelledby="gde-systems-h" data-testid="gde-systems">
-            <h3 id="gde-systems-h" class="gde-h3">Systems named in this document</h3>
-            @if (_systems is null) { <p class="gde-muted" data-testid="gde-systems-unavailable">@(_systemsNote ?? "Loading the registered systems…")</p> }
-            else
-            {
-                var mentions = GeneratedDocumentationReader.SystemMentions(v.Content, _systems);
-                @if (mentions.Count == 0) { <p class="gde-muted" data-testid="gde-systems-none">No registered system or service is named here by its exact name. Similar names are not linked.</p> }
-                else
-                {
-                    <ul class="gde-chips">
-                        @foreach (var (system, mention) in mentions)
-                        {
-                            <li><a class="gde-chip" data-testid="gde-system-link" data-key="@system.Key" href="integration-topology" title="Open Integration Topology (components and connections)">@system.Name</a>
-                                @if (mention != system.Name) { <span class="gde-muted"> (named “@mention”)</span> }</li>
-                        }
-                    </ul>
-                    <p class="gde-muted">Exact names of systems the shared registry holds for the active Target Environment. A name in a document is a reference, not a verified relationship.</p>
-                }
-            }
-        </section>
-    };
-
-    /// <summary>The same document in other imports (Documentation Drift's own version list), with a heading/diagram comparison as a reading aid.</summary>
-    private RenderFragment Revisions(GeneratedDocumentView v) => __builder =>
-    {
-        var versions = DocumentationDrift.Versions(_catalog, v.Document.Document);
-        <section class="gde-context" aria-labelledby="gde-rev-h" data-testid="gde-revisions">
-            <h3 id="gde-rev-h" class="gde-h3">Revisions</h3>
-            @if (versions.Count <= 1) { <p class="gde-muted" data-testid="gde-revisions-none">No other import holds this document, so there is nothing to compare with yet.</p> }
-            else
-            {
-                var index = versions.ToList().FindIndex(x => x.Id == v.Document.Document.Id);
-                var previous = index > 0 ? versions[index - 1] : null;
-                <ol class="gde-plain" data-testid="gde-revision-list">
-                    @foreach (var r in versions)
-                    {
-                        <li data-current="@(r.Id == v.Document.Document.Id ? "true" : "false")">@(r.ProjectRevision ?? r.ProjectImportId) · @(r.ImportedAt?.ToLocalTime().ToString("g") ?? "date not known")@(r.Id == v.Document.Document.Id ? " · this one" : r.Fingerprint == v.Document.Document.Fingerprint ? " · same content" : " · different content")</li>
-                    }
-                </ol>
-                @if (previous is not null && Repository?.SddLifecycle is { } state)
-                {
-                    var diff = GeneratedDocumentationReader.CompareOutline(DocumentationDrift.Text(state, previous), v.Content);
-                    <div data-testid="gde-revision-diff">
-                        @if (previous.Fingerprint == v.Document.Document.Fingerprint) { <p class="gde-muted">Same content as the previous import.</p> }
-                        else
-                        {
-                            <p>Compared with the previous import: <strong>@diff.Added.Count</strong> heading@(diff.Added.Count == 1 ? "" : "s") added, <strong>@diff.Removed.Count</strong> removed, diagrams @(diff.DiagramsChanged ? $"changed ({diff.DiagramsBefore} → {diff.DiagramsAfter})" : "unchanged").</p>
-                            @if (diff.Added.Count > 0) { <p class="gde-muted">Added: @string.Join(" · ", diff.Added.Take(12))</p> }
-                            @if (diff.Removed.Count > 0) { <p class="gde-muted">Removed: @string.Join(" · ", diff.Removed.Take(12))</p> }
-                            <p class="gde-muted">A reading aid from headings and diagram sources; wording changes inside sections are not listed. Documentation Drift owns the comparison.</p>
-                        }
-                    </div>
-                }
-            }
-            @if (Gde.DriftConcernOf(v.Document.Role) is { } concern && !v.Document.RepositoryLevel)
-            {
-                <p><a class="gde-link" data-testid="gde-revisions-drift" href="@($"documentation-drift?tab=compare&import={Uri.EscapeDataString(_importId)}&module={Uri.EscapeDataString(v.Document.Module)}&concern={concern}")">Compare in Documentation Drift</a></p>
-            }
-        </section>
-    };
-
-    private static string Short(string fingerprint) => fingerprint.Length > 12 ? fingerprint[..12] : fingerprint;
+    private DriftImport? CurrentImport => _imports.FirstOrDefault(i => i.ImportId == _importId);
+    private IReadOnlyList<BirkNext.Ui.Select.Item> ImportItems => _imports.Select(i => new BirkNext.Ui.Select.Item(i.ImportId, i.Label)).ToList();
+    private IReadOnlyList<BirkNext.Ui.Select.Item> ModuleItems => Modules.Select(m => new BirkNext.Ui.Select.Item(m, m)).ToList();
+    private IReadOnlyList<BirkNext.Ui.Select.Item> DocTypeItems => ModuleDocuments.Select(d => d.Role).Distinct().OrderBy(r => r)
+        .Select(r => new BirkNext.Ui.Select.Item(r.ToString(), Gde.RoleLabel(r))).ToList();
 }

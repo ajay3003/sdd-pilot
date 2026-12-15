@@ -1,0 +1,42 @@
+@namespace BirkNext.Web.Components.GeneratedDocumentation.Explorer
+@using BirkNext.Web.Services
+
+@* 2026-12-15 (explorer migration): the Outline view of one generated document, split out of the Generated Documentation Explorer page: the
+   document's own headings (choose one to read that section), then the structured interpretation on request. *@
+@{ var items = Outline.Where(o => Filter.Trim().Length == 0 || o.Text.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); }
+<nav class="gde-outline" aria-label="Document outline" data-testid="gde-outline">
+    @if (Outline.Count > 0)
+    {
+        <TextInput Label="Filter headings" Type="search" Value="@Filter" ValueChanged="FilterChanged" TestId="gde-outline-filter" Class="gde-outline-filter" />
+        <p class="gde-muted" role="status" data-testid="gde-outline-count">@items.Count of @Outline.Count headings</p>
+        <ol class="gde-outline-list">
+            @foreach (var item in items)
+            {
+                var anchor = item.AnchorId;
+                <li class="gde-outline-l@(Math.Min(item.Level, 6)) @(anchor == CurrentSection ? "is-current" : "")">
+                    <Button Variant="ButtonVariant.Link" Class="gde-link" Title="@($"Read the section «{item.Text}»")" aria-current="@(anchor == CurrentSection ? "location" : null)"
+                            OnClick="() => OnGoTo.InvokeAsync(anchor)" data-testid="gde-outline-item" data-anchor="@anchor">@item.Text</Button>
+                </li>
+            }
+        </ol>
+    }
+    else { <p class="gde-muted" data-testid="gde-outline-empty">This document has no headings to navigate.</p> }
+</nav>
+<Details Summary="@($"Structured interpretation ({View.StateLabel})")" Class="gde-structured" data-testid="gde-structured"
+         Open="@(!DocumentationDrift.IsMarkdown(View.Document.Path) || View.DataModel is not null || View.ChangeLog.Count > 0)">
+    <GdeStructureView View="@View" Contract="@Contract" ContractLoading="@ContractLoading" />
+</Details>
+
+@code {
+    [Parameter, EditorRequired] public GeneratedDocumentView View { get; set; } = default!;
+    /// <summary>The document's headings, parsed once per selection by the page.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<GeneratedOutlineItem> Outline { get; set; } = [];
+    [Parameter] public string Filter { get; set; } = "";
+    [Parameter] public EventCallback<string> FilterChanged { get; set; }
+    /// <summary>The section read last (marked as the current location).</summary>
+    [Parameter] public string? CurrentSection { get; set; }
+    /// <summary>Opens Read at the heading with this anchor.</summary>
+    [Parameter] public EventCallback<string> OnGoTo { get; set; }
+    [Parameter] public BirkNext.SourceDomains.SourceContract? Contract { get; set; }
+    [Parameter] public bool ContractLoading { get; set; }
+}

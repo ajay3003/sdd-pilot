@@ -176,7 +176,7 @@ public sealed class GeneratedDocumentationExplorerTests : BunitContext
         Seed();
         var cut = Render<Page>();
         cut.Find("[data-testid=gde-module]").Change("Hendelse");
-        cut.FindAll("[data-testid=gde-document-card]").Single(c => c.TextContent.Contains("eventhub-routing")).QuerySelector("[data-testid=gde-open]")!.Click();
+        cut.FindAll("[data-testid=gde-document-card]").Single(c => c.GetAttribute("data-path")!.Contains("eventhub-routing")).QuerySelector("[data-testid=gde-open]")!.Click();
         cut.FindAll("[data-testid=gde-tab]").Single(t => t.GetAttribute("data-tab") == "Structure").Click();
         cut.Find("[data-testid=gde-content-unavailable]").TextContent.Should().Contain("Detected — content unavailable").And.Contain("not captured during the import in Prosjektkilder").And.Contain("nothing is fabricated");
         cut.FindAll("[data-testid=gde-compare-drift]").Should().BeEmpty("Drift has no authored counterpart for messaging documents");

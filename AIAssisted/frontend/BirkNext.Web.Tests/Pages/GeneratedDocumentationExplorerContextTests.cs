@@ -93,7 +93,7 @@ public sealed class GeneratedDocumentationExplorerContextTests : BunitContext
         cut.Find("[data-testid=gde-search-summary]").TextContent.Should().Be("4 matches in 3 documents of this import");
         results[0].QuerySelector("[data-testid=gde-search-result-open]")!.TextContent.Should().Be("Person overview", "the document's own title");
         results[0].QuerySelector("[data-testid=gde-search-result-count]")!.TextContent.Should().Be("2 matches");
-        results[0].QuerySelector(".gde-pill")!.TextContent.Should().Be("Overview");
+        results[0].QuerySelector("[data-testid=gde-search-doc-type]")!.TextContent.Should().Be("Overview");
         var snippet = results[0].QuerySelector("[data-testid=gde-search-snippet]")!;
         snippet.GetAttribute("data-line").Should().Be("3");
         snippet.QuerySelector("mark")!.TextContent.Should().Be("Barnetrygd");

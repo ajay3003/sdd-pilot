@@ -105,10 +105,10 @@ public sealed class GeneratedDocumentationStructureTests : BunitContext
     {
         var cut = Open("dataflow.md");
         var cards = cut.FindAll("[data-testid=gde-document-card]");
-        var graphql = cards.Single(c => c.TextContent.Contains("schema.graphql"));
+        var graphql = cards.Single(c => c.GetAttribute("data-path")!.Contains("schema.graphql"));
         graphql.QuerySelector("[data-testid=gde-card-state]")!.TextContent.Should().Be("Detected — content unavailable");
         graphql.GetAttribute("data-state").Should().Be("unavailable", "the card itself opens the document's details; no separate Open/Details button");
-        cards.Single(c => c.GetAttribute("aria-current") == "true").TextContent.Should().Contain("dataflow.md");
+        cards.Single(c => c.GetAttribute("aria-current") == "true").GetAttribute("data-path").Should().Contain("dataflow.md");
         JSInterop.Invocations.Should().Contain(i => i.Identifier == "birknextFocusElement" && (string)i.Arguments[0]! == "gde-doc-h");
     }
 
@@ -246,7 +246,7 @@ public sealed class GeneratedDocumentationStructureTests : BunitContext
         cut.Find("[data-testid=gde-provenance]").TextContent.Should().Contain("fp-dataflow.md");
         Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("view=provenance");
 
-        cut.FindAll("[data-testid=gde-document-card]").Single(c => c.TextContent.Contains("CHANGELOG.md")).QuerySelector("[data-testid=gde-open]")!.Click();
+        cut.FindAll("[data-testid=gde-document-card]").Single(c => c.GetAttribute("data-path")!.Contains("CHANGELOG.md")).QuerySelector("[data-testid=gde-open]")!.Click();
         cut.Find("[data-testid=gde-tab][aria-selected=true]").GetAttribute("data-tab").Should().Be("Read");
         cut.Find("[data-testid=gde-read]").TextContent.Should().Contain("1.2.0").And.NotContain("REST Ingestion Flow");
         Services.GetRequiredService<NavigationManager>().Uri.Should().Contain(Uri.EscapeDataString("Person/autodoc/CHANGELOG.md")).And.NotContain("view=");

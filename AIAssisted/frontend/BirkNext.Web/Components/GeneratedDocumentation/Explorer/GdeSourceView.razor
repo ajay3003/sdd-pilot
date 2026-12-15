@@ -1,0 +1,33 @@
+@namespace BirkNext.Web.Components.GeneratedDocumentation.Explorer
+@using BirkNext.Web.Services
+@using Gde = BirkNext.Web.Services.GeneratedDocumentationExplorer
+
+@* 2026-12-15 (explorer migration): the Source view of one generated document, split out of the Generated Documentation Explorer page: exactly
+   what was imported/generated — raw, in its own format (never transformed into Markdown), with line numbers beside it (not part of the copy)
+   and the lines that hold the current search term marked. Read-only. *@
+<div data-testid="gde-source-view">
+    <div class="gde-source-bar">
+        <p class="gde-muted" data-testid="gde-source-language">Raw @Gde.SourceLanguage(View.Document.Path) · @View.LineCount lines · @View.ByteSize bytes</p>
+        <Button Size="UiSize.Sm" Icon="IconName.Files" Title="Copies the imported text exactly" OnClick="() => OnCopy.InvokeAsync(View.Content)" data-testid="gde-source-copy">Copy source</Button>
+        @if (CopyStatus is not null) { <span class="gde-muted" role="status" data-testid="gde-source-copied">@CopyStatus</span> }
+    </div>
+    <div class="gde-code gde-raw" data-testid="gde-raw">
+        <ol class="gde-lines" data-testid="gde-source-lines" aria-label="@($"{View.Document.RoleLabel} source with line numbers")">
+            @foreach (var line in Gde.SourceLines(View.Content))
+            {
+                var hit = Search.Trim().Length >= 2 && line.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase);
+                <li class="@(hit ? "is-hit" : null)" data-hit="@(hit ? "true" : null)"><code>@line</code></li>
+            }
+        </ol>
+    </div>
+    <p class="gde-muted">Read-only. Generated documentation is never edited here.</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GeneratedDocumentView View { get; set; } = default!;
+    /// <summary>The (debounced) search term of the document toolbar: lines holding it are marked.</summary>
+    [Parameter] public string Search { get; set; } = "";
+    /// <summary>Copies the given text (the page owns the clipboard call and its status line).</summary>
+    [Parameter] public EventCallback<string?> OnCopy { get; set; }
+    [Parameter] public string? CopyStatus { get; set; }
+}
