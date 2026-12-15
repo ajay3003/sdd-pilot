@@ -3,13 +3,13 @@
 
 <PageTitle>Backup &amp; Transfer – BirkNext</PageTitle>
 
-<div class="wtx" data-testid="wtx" aria-busy="@(_busy ? "true" : "false")">
-    <header class="wtx-hero">
-        <div>
-            <h1>Backup &amp; Transfer</h1>
-            <p class="wtx-muted">Back up this installation, or move a project or an integration to another BirkNext. Packages carry configuration and history — never credentials, sessions or active connections. <BirkNext.Web.Components.HelpLink Topic="workspace-transfer" /></p>
-        </div>
-    </header>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title, one purpose line with «How it
+   works», and per area the ONE pill and card from the shared engine: Export (a scope chosen), Import (a package chosen, its verdict, the
+   environment mapping, unsupported capabilities), Backup & Restore (the backup readiness items; «Check again» re-runs the detection). *@
+<ReadinessPage Title="Backup &amp; Transfer" TestIdPrefix="wtx" Class="wtx" data-testid="wtx" aria-busy="@(_busy ? "true" : "false")"
+               Purpose="Back up this installation, or move a project or integration to another BirkNext."
+               GuideHref="@BirkNext.Web.Services.UserGuideContent.Href("workspace-transfer")"
+               Report="@PageReadiness" CardContent="@(Area == "backup" ? BackupLookup : null)" OnCheckAgain="@(Area == "backup" ? EventCallback.Factory.Create(this, RetryDetection) : EventCallback.Empty)">
 
     @if (_error is not null) { <p class="wtx-error" role="alert" data-testid="wtx-error">@_error</p> }
     @if (_message is not null) { <p class="wtx-message" role="status" data-testid="wtx-message">@_message</p> }
@@ -313,26 +313,6 @@
                         <li><span class="wtx-ready-name">Encryption</span><span class="wtx-pill wtx-info">Required</span>
                             <span class="wtx-muted">Passphrase-protected; never stored</span></li>
                     </ul>
-                    @if (Readiness is { } r && r.Backup != BackupReadinessStatus.Ready)
-                    {
-                        <div class="wtx-blocker" role="status" data-testid="wtx-backup-blocker">
-                            <strong>@(ToolsMissing ? "PostgreSQL backup tools could not be found." : "Backups cannot run yet.")</strong>
-                            <span>@r.BackupBlocker</span>
-                            <dl class="wtx-facts wtx-facts-tight">
-                                <div><dt>Runtime</dt><dd>@r.RuntimeProfile</dd></div>
-                                <div><dt>Expected tools</dt><dd>pg_dump, pg_restore</dd></div>
-                                <div><dt>Looked in</dt><dd class="wtx-mono">@string.Join(" · ", r.SearchLocations) (@r.ToolProvider)</dd></div>
-                            </dl>
-                            <div class="wtx-actions">
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="RetryDetection" data-testid="wtx-retry-detection">Retry detection</button>
-                                <a class="wtx-link" href="user-guide#workspace-transfer">How to set up backups</a>
-                            </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="wtx-actions"><button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="RetryDetection" data-testid="wtx-retry-detection">Check again</button></div>
-                    }
                     <details class="wtx-details" data-testid="wtx-readiness-details"><summary>Readiness details</summary>
                         <ul class="wtx-checks">
                             @foreach (var i in Readiness?.Items ?? [])
@@ -462,4 +442,18 @@
             </section>
             break;
     }
-</div>
+</ReadinessPage>
+
+@code {
+    /// <summary>Where BirkNext looked for the backup tools, inside the card while backups cannot run (was the page's own blocker box).</summary>
+    private RenderFragment? BackupLookup => Readiness is not { } r || r.Backup == BackupReadinessStatus.Ready ? null : __builder =>
+    {
+        <Details Quiet="true" Summary="@(ToolsMissing ? "PostgreSQL backup tools could not be found" : "Why backups cannot run yet")" data-testid="wtx-backup-blocker">
+            <dl class="wtx-facts wtx-facts-tight">
+                <div><dt>Runtime</dt><dd>@r.RuntimeProfile</dd></div>
+                <div><dt>Expected tools</dt><dd>pg_dump, pg_restore</dd></div>
+                <div><dt>Looked in</dt><dd class="wtx-mono">@string.Join(" · ", r.SearchLocations) (@r.ToolProvider)</dd></div>
+            </dl>
+        </Details>
+    };
+}

@@ -356,7 +356,7 @@ public sealed class DeliveryReportingPageTests : BunitContext
         var page = RenderAt($"?project={ProjectId}&tab=overview");
 
         page.WaitForAssertion(() => page.Find("[data-testid=dlr-comparison]"));
-        string Kpi(string key) => page.Find($"[data-testid=dlr-comparison] [data-key={key}] .dd-kpi-value").TextContent;
+        string Kpi(string key) => page.Find($"[data-testid=dlr-comparison] [data-key={key}] .ui-metric-value").TextContent;
         page.FindAll("[data-testid=dlr-comparison] [data-testid=dd-kpi]").Select(k => k.GetAttribute("data-key"))
             .Should().Equal("scope", "new", "removed", "changed", "declared", "verified", "checklist", "attention");
         Kpi("attention").Should().Be("1", "only the feature-attached item counts; hygiene is listed apart");

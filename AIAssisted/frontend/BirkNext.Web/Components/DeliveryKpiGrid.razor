@@ -1,18 +1,17 @@
 @using BirkNext.Web.Services
-@* Shared KPI row of both Delivery pages: value, label, what it measures (detail) and its definition (ⓘ). The tone is always backed by text. *@
-<ul class="dd-kpis" aria-label="@Label" data-testid="@TestId">
+@* Shared KPI row of both Delivery pages: value, label, and what it measures with its definition as the tile's tooltip. The tone is always
+   backed by text. 2026-12-15 (ReadinessPage migration): kit MetricGroup + Metric tiles (was a hand-built list). *@
+<MetricGroup Label="@Label" Class="dd-kpis" data-testid="@TestId">
     @foreach (var k in Kpis)
     {
-        <li class="dd-kpi dd-tone-@DeliveryDashboard.ToneClass(k.Tone)" data-testid="dd-kpi" data-key="@k.Key" title="@k.Info">
-            <span class="dd-kpi-value @(k.Value.Length > 7 ? "is-text" : "")">@k.Value</span>
-            <span class="dd-kpi-label">@k.Label@if (k.Info is { } info) { <span class="dd-info" aria-label="@info" tabindex="0">ⓘ</span> }</span>
-            <span class="dd-kpi-detail">@k.Detail</span>
-        </li>
+        <Metric Label="@k.Label" Value="@k.Value" Help="@Help(k)" Class="@($"dd-kpi dd-tone-{DeliveryDashboard.ToneClass(k.Tone)}{(k.Value.Length > 7 ? " is-text" : "")}")" data-testid="dd-kpi" data-key="@k.Key" />
     }
-</ul>
+</MetricGroup>
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<DeliveryKpi> Kpis { get; set; } = [];
     [Parameter] public string Label { get; set; } = "Key figures";
     [Parameter] public string TestId { get; set; } = "dd-current";
+
+    private static string Help(DeliveryKpi k) => string.Join(" ", new[] { k.Detail, k.Info }.Where(t => !string.IsNullOrWhiteSpace(t)));
 }

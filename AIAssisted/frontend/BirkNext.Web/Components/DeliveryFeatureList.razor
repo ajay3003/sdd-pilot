@@ -17,7 +17,7 @@
                 var open = card.FeatureKey == SelectedKey;
                 var detailId = $"dfl-detail-{(uint)card.FeatureKey.GetHashCode()}";
                 <li class="dfl-card @(open ? "is-open" : "") @(card.Removed ? "is-removed" : "")" data-testid="dfl-card" data-key="@card.FeatureKey" data-status="@card.Status" @key="card.FeatureKey">
-                    <button type="button" class="dfl-head" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId" data-testid="dfl-open" @onclick="() => Toggle(card.FeatureKey)">
+                    <Button Variant="ButtonVariant.Tertiary" FullWidth="true" Class="dfl-head" Title="@(open ? "Hide the feature's details" : "Show the feature's details")" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId" data-testid="dfl-open" OnClick="() => Toggle(card.FeatureKey)">
                         <span class="dfl-name">
                             <strong data-testid="dfl-title">@card.Title</strong>
                             <span class="dfl-module">@(card.Module.Length == 0 ? "Project" : card.Module)</span>
@@ -25,16 +25,16 @@
                             @if (Why?.Invoke(card.FeatureKey) is { Length: > 0 } why) { <span class="dfl-why" data-testid="dfl-why" title="@why">Why included: @why</span> }
                         </span>
                         <span class="dfl-progress" title="@DeliveryIntelligence.ProgressNote">
-                            @if (card.ProgressPercent is { } pct) { <span class="dd-bar" aria-hidden="true"><span class="dd-bar-fill dd-tone-progress" style="width:@(pct)%"></span></span> }
+                            @if (card.ProgressPercent is { } pct) { <ProgressBar Value="@pct" Max="100" Label="@card.Progress" Class="dfl-progress-bar" aria-hidden="true" /> }
                             <span data-testid="dfl-progress">@card.Progress</span>
                         </span>
                         <span class="dfl-badges">
-                            <span class="dd-badge dd-tone-@DeliveryDashboard.ToneClass(card.StatusTone)" data-testid="dfl-status">@card.StatusLabel</span>
-                            <span class="dd-badge dd-tone-@DeliveryDashboard.ToneClass(card.EvidenceTone)" data-testid="dfl-evidence" title="Verification evidence">@(card.Verified ? card.Evidence : "Not verified")</span>
-                            @if (ShowChange && card.Change is not ("—" or "Unchanged")) { <span class="dd-badge dd-tone-@DeliveryDashboard.ToneClass(card.ChangeTone)" data-testid="dfl-change">@card.Change</span> }
-                            @if (card.Attention > 0) { <span class="dd-badge dd-tone-review" data-testid="dfl-attention">@card.Attention to review</span> }
+                            <Tag Text="@card.StatusLabel" Color="@DeliveryBarChart.Tone(card.StatusTone)" Title="Delivery status" data-testid="dfl-status" />
+                            <Tag Text="@(card.Verified ? card.Evidence : "Not verified")" Color="@DeliveryBarChart.Tone(card.EvidenceTone)" Title="Verification evidence" data-testid="dfl-evidence" />
+                            @if (ShowChange && card.Change is not ("—" or "Unchanged")) { <Tag Text="@card.Change" Color="@DeliveryBarChart.Tone(card.ChangeTone)" Title="Change since the baseline" data-testid="dfl-change" /> }
+                            @if (card.Attention > 0) { <Tag Text="@($"{card.Attention} to review")" Color="UiColor.Warning" Title="Items that need a look" data-testid="dfl-attention" /> }
                         </span>
-                    </button>
+                    </Button>
                     @if (open)
                     {
                         <div id="@detailId" class="dfl-detail">
@@ -48,7 +48,7 @@
         {
             <p class="dfl-more">
                 <span class="do-muted" role="status">Showing @_shown of @Cards.Count features</span>
-                <button type="button" class="btn-secondary btn-sm" data-testid="dfl-show-more" @onclick="ShowMore">Show @Math.Min(PageSize, Cards.Count - _shown) more</button>
+                <Button Size="UiSize.Sm" Title="Shows the next features in the list" data-testid="dfl-show-more" OnClick="ShowMore">Show @Math.Min(PageSize, Cards.Count - _shown) more</Button>
             </p>
         }
     }

@@ -17,9 +17,12 @@
 
 <PageTitle>@P.Title · Change Traceability</PageTitle>
 
-<div class="scc" data-testid="scc" aria-busy="@(_checking ? "true" : "false")">
-    <PageTitleRow Title="@(Features.ImplementationTraceability && Features.StoryClosureCheck ? "Change Traceability" : P.Title)" />
-    <ChangeTraceabilityTabs Selected="closure" />
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title, one purpose line with «How it
+   works», the Change Traceability tabs, the story as Setup, then the ONE pill and card (work item, BirkNext project, where the code lives) from
+   the shared engine, the action and the verdict. *@
+<ReadinessPage Title="@(Features.ImplementationTraceability && Features.StoryClosureCheck ? "Change Traceability" : P.Title)" TestIdPrefix="scc" Class="scc" data-testid="scc" aria-busy="@(_checking ? "true" : "false")"
+               Purpose="@(Features.StoryClosureCheck ? P.Purpose : null)" GuideHref="@(Features.StoryClosureCheck ? BirkNext.Web.Services.UserGuideContent.Href("tt-story-closure") : null)"
+               Notices="Tabs" Report="@(Features.StoryClosureCheck ? Readiness : null)">
     @if (!Features.StoryClosureCheck)
     {
         @* Feature Visibility switched it off: a deep link shows nothing of the check, only why and where to switch it on. *@
@@ -33,15 +36,6 @@
     }
     else
     {
-    <p class="scc-intro" data-testid="scc-intro">@P.Intro</p>
-    @* 2026-12-15: the project's code is on GitHub — the story, its pull requests and the runs are still read from Azure DevOps only. *@
-    @if (_gitHubCode)
-    {
-        <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="scc-ado-only">
-            <ProviderBadge Provider="Azure DevOps" Only="true" Title="@GitHubCodeProvider.AzureDevOpsOnlyTip" /> Reads the user story, its pull requests and pipeline runs in Azure DevOps. Pull requests and Actions runs on GitHub are not part of this check.
-        </Alert>
-    }
-
     @* ── Setup ── *@
     <Card Title="Which user story?" Icon="IconName.Tasklist" Class="scc-setup" data-testid="scc-setup">
         <div class="scc-fields">
@@ -62,9 +56,9 @@
     </Card>
 
     <ActionBar Label="Check the story" Summary="Reads the work item, its pull requests and the pipeline runs after the merge (read-only), and compares them with the imported source."
-               DisabledReason="@P.CheckDisabledReason(_workItem)" WhyTestId="scc-check-why">
-        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" OnClick="CheckAsync" Busy="@_checking" Disabled="@(P.CheckDisabledReason(_workItem) is not null)"
-                Title="@(P.CheckDisabledReason(_workItem) ?? "Checks the story now. Nothing is sent to Azure DevOps.")" data-testid="scc-check">Check story</Button>
+               DisabledReason="@Readiness.RunDisabledReason" WhyTestId="scc-check-why">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" OnClick="CheckAsync" Busy="@_checking" Disabled="@(!Readiness.CanRun)"
+                Title="@(Readiness.RunDisabledReason ?? "Checks the story now. Nothing is sent to Azure DevOps.")" data-testid="scc-check">Check story</Button>
     </ActionBar>
 
     @if (_error is { Length: > 0 } error)
@@ -206,9 +200,32 @@
         </section>
     }
     }
-</div>
+</ReadinessPage>
 
 @code {
+    private RenderFragment Tabs => __builder => { <ChangeTraceabilityTabs Selected="closure" /> };
+
+    /// <summary>The work item (Blocker), the BirkNext project whose source is compared (a limit without one: the newest import is used), and a
+    /// project whose code is on GitHub (a limit: pull requests and runs there are not part of the check).</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            var facts = new List<ReadinessFact>
+            {
+                P.CheckDisabledReason(_workItem) is { } why
+                    ? ReadinessFact.Blocker(ReadinessAreas.Scope, why.TrimEnd('.'))
+                    : ReadinessFact.Ok(ReadinessAreas.Scope, "User story", _workItem?.Trim()),
+                _context?.ProjectName is { Length: > 0 } project
+                    ? ReadinessFact.Ok(ReadinessAreas.Sources, "BirkNext project", project)
+                    : ReadinessFact.Limit(ReadinessAreas.Sources, "BirkNext project", "none chosen: the newest imported source is used", new("Open Prosjektkilder", "/project-import")),
+            };
+            if (_gitHubCode)
+                facts.Add(ReadinessFact.Limit("Azure DevOps", "Code on GitHub", "pull requests and runs there are not part of the check") with { Tip = GitHubCodeProvider.AzureDevOpsOnlyTip });
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
+    }
+
     [SupplyParameterFromQuery(Name = "workItem")] public string? WorkItemQuery { get; set; }
 
     private string? _workItem;

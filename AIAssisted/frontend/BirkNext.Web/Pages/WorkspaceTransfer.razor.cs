@@ -255,6 +255,50 @@ public partial class WorkspaceTransfer : IDisposable
     private bool PassphraseMismatch => _passphrase2.Length > 0 && _passphrase != _passphrase2;
     private bool PassphraseTooShort => _passphrase.Length is > 0 and < 12;
     private BackupReadiness? Readiness => _status?.Readiness;
+
+    /// <summary>2026-12-15 (ReadinessPage migration): the area's prerequisites as engine facts. Export: a scope chosen. Import: a package chosen,
+    /// its verdict, the environment mapping, capabilities this BirkNext lacks (a limit). Backup: every backup readiness item (Ready → Ok,
+    /// Unavailable/Blocked/Incompatible → Blocker, Not checked → Limit). Overview: none (the pill and card are not shown).</summary>
+    private BirkNext.Ui.ReadinessReport? PageReadiness
+    {
+        get
+        {
+            var facts = new List<BirkNext.Readiness.ReadinessFact>();
+            switch (Area)
+            {
+                case "export":
+                    facts.Add(CanPreview ? BirkNext.Readiness.ReadinessFact.Ok("Export", "Scope chosen")
+                        : BirkNext.Readiness.ReadinessFact.Blocker("Export", "Scope chosen", _kind == TransferKind.IntegrationWorkspace ? "choose an environment" : _kind == TransferKind.ProjectWorkspace ? "choose a project" : "enter what to export"));
+                    break;
+                case "import":
+                    if (_importPreview is not { } ip) { facts.Add(BirkNext.Readiness.ReadinessFact.Blocker("Import", "Package chosen", "choose a package file")); break; }
+                    facts.Add(BirkNext.Readiness.ReadinessFact.Ok("Import", "Package chosen", ip.Manifest?.Label));
+                    facts.Add(ip.CanApply ? BirkNext.Readiness.ReadinessFact.Ok("Import", "Package checks", Pretty(ip.Verdict))
+                        : BirkNext.Readiness.ReadinessFact.Blocker("Import", "Package checks", Pretty(ip.Verdict)) with { Tip = string.Join(" ", ip.Checks.Where(x => x.Status is TransferCheckStatus.Fail or TransferCheckStatus.Warning).Select(x => $"{x.Name}: {x.Detail}")) });
+                    if (ip.Environment is not null && _envAction == EnvironmentMappingAction.ReuseVerified && _targetEnv is null)
+                        facts.Add(BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Target, "Destination environment", "choose one of your verified environments"));
+                    if (ip.UnsupportedCapabilities.Count > 0)
+                        facts.Add(BirkNext.Readiness.ReadinessFact.Limit("Import", "Capabilities available here", $"{ip.UnsupportedCapabilities.Count} not available")
+                            with { Tip = "They stay unsupported and are not executable.", Codes = ip.UnsupportedCapabilities.ToList() });
+                    break;
+                case "backup":
+                    if (Readiness is not { } r) return _status is null ? BirkNext.Ui.ReadinessReport.Checking("Checking backup readiness …") : null;
+                    foreach (var item in r.Items)
+                        facts.Add(item.Status switch
+                        {
+                            BackupReadinessStatus.Ready => BirkNext.Readiness.ReadinessFact.Ok("Backup", item.Name, item.Detail),
+                            BackupReadinessStatus.NotChecked => BirkNext.Readiness.ReadinessFact.Limit("Backup", item.Name, "not checked") with { Tip = item.Detail },
+                            _ => BirkNext.Readiness.ReadinessFact.Blocker("Backup", item.Name, item.Detail),
+                        });
+                    if (r.Backup != BackupReadinessStatus.Ready && !facts.Any(f => f.Kind == BirkNext.Readiness.ReadinessFactKind.Blocker))
+                        facts.Add(BirkNext.Readiness.ReadinessFact.Blocker("Backup", "Backups can run", r.BackupBlocker));
+                    break;
+                default:
+                    return null;
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts, checkedAt: Area == "backup" ? Readiness?.CheckedAt : null);
+        }
+    }
     private bool BackupReady => Readiness?.Backup == BackupReadinessStatus.Ready;
     private bool RestoreReady => Readiness?.Restore == BackupReadinessStatus.Ready;
 

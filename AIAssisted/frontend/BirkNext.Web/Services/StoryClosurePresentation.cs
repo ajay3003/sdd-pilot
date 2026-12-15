@@ -13,6 +13,8 @@ public static class StoryClosurePresentation
 {
     public const string Route = "implementation-traceability/story-closure";
     public const string Title = "Story closure check";
+    /// <summary>The page's purpose line (at most 15 words; the rest is in the user guide).</summary>
+    public const string Purpose = "Gathers the facts that decide whether a user story can be closed.";
     public const string Intro = "Gathers the facts that decide whether a user story can be closed — implementation in the imported source, pull requests, pipeline runs after the merge, automated tests, vulnerabilities and dependencies — and gives one verdict. Read-only: nothing is sent to Azure DevOps.";
 
     /// <summary>The kit status of a closure check: Verified = Passed, Failed = Failed, a limit = Warning, not verified = Unavailable, reported and context = Info.</summary>

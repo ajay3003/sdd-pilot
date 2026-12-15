@@ -20,22 +20,62 @@
 
 <PageTitle>@(OnSnapshotsRoute ? "Delivery Snapshots" : "Delivery Reports")</PageTitle>
 
-<div class="sd-workspace dlr-page" data-testid="dlr-page" aria-busy="@(_loaded ? "false" : "true")">
-    @* One header for every tab (sticky while scrolling): which report, which period, what it holds, and the project/import actions. *@
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the title, one purpose line with
+   «How it works», the sticky header (report context, project and import actions, tabs) as notices, and the ONE pill and card (reporting project,
+   snapshots, the chosen pair) from the shared engine, on Summary (Delivery Reports) or on Delivery Snapshots. *@
+<ReadinessPage Title="@(OnSnapshotsRoute ? "Delivery Snapshots" : "Delivery Reports")" TitleTestId="dlr-page-title" TestIdPrefix="dlr" Class="sd-workspace dlr-page" data-testid="dlr-page" aria-busy="@(_loaded ? "false" : "true")"
+               Purpose="@(OnSnapshotsRoute ? "Import and choose the snapshots Delivery Overview and Delivery Reports read." : "Understand what changed between delivery snapshots.")"
+               GuideHref="@UserGuideContent.Href("delivery-reporting")" Notices="StickyHeader"
+               Report="@(_loaded ? DeliveryReadiness : null)" ShowCard="@(OnSnapshotsRoute || _tab == "overview")">
+    @if (_error is not null) { <p class="dlr-error" role="alert" data-testid="dlr-error">@_error</p> }
+    @if (_notice is not null) { <p class="dlr-notice" role="status" data-testid="dlr-notice">@_notice</p> }
+
+    @if (_loaded && CurrentWithoutReportingProject() is { } unlinked)
+    {
+        @* The project chosen in the Project list has no reporting project yet: one click creates it (same name, linked). *@
+        <section class="dlr-card dlr-inline-form" data-testid="dlr-create-for-current">
+            <p><strong>@unlinked.Name</strong> (your current project) has no reporting project yet.</p>
+            <div class="dlr-actions">
+                <button type="button" class="btn-primary" data-testid="dlr-create-for-current-button" @onclick="() => CreateForAsync(unlinked)">Create reporting project for @unlinked.Name</button>
+            </div>
+        </section>
+    }
+
+    @if (!_loaded)
+    {
+        <div class="dlr-skeleton" role="status" aria-label="Loading Delivery Reporting"><span></span><span></span><span></span></div>
+    }
+    else if (_projectId is null)
+    {
+        <section class="dlr-card dlr-empty" data-testid="dlr-no-project">
+            <h2 class="dlr-h2">Create a reporting project to start</h2>
+            <p>Create a project such as <strong>M2LB</strong>, import a baseline and a current snapshot (repository ZIPs), and generate the weekly report.</p>
+            <button type="button" class="btn-primary" @onclick="ToggleNewProject">+ New reporting project</button>
+        </section>
+    }
+    else
+    {
+        @if (_tab == "overview") { @Overview() }
+        else if (_tab == "stories") { @Stories() }
+        else if (_tab == "changes") { @ChangeBoardTab() }
+        else if (_tab == "snapshots") { @Snapshots() }
+        else if (_tab == "scope") { <FunctionalQualityScopePanel ProjectId="_projectId.Value" InitialScope="@ScopeKeyQuery" /> }
+        else { @History() }
+    }
+
+    @if (_importOpen) { @ImportDialog() }
+    @if (_confirm is not null) { @ConfirmDialog() }
+</ReadinessPage>
+
+@code {
+    private RenderFragment StickyHeader => __builder =>
+    {
     <div class="dlr-sticky" data-testid="dlr-sticky-header" data-sticky-offset>
     <header class="dlr-header">
         <div>
-            @if (OnSnapshotsRoute)
+            @if (!OnSnapshotsRoute)
             {
-                <h1 class="dlr-page-title" data-testid="dlr-page-title">Delivery Snapshots</h1>
-                <p class="dlr-lead" data-testid="dlr-lead">Import, inspect and choose the immutable snapshots that Delivery Overview and Delivery Reports read.</p>
-            }
-            else
-            {
-            <h1 class="dlr-page-title" data-testid="dlr-page-title">Delivery Reports</h1>
-            <p class="dlr-lead" data-testid="dlr-lead">Understand what changed between delivery snapshots.
-                <span class="dlr-info" tabindex="0" title="@CoverageHelp" aria-label="@CoverageHelp">ⓘ</span></p>
-            <p class="dlr-sub">Compare scope, Features, User Stories, tasks and quality findings. Generate reports and inspect historical evidence.</p>
+            <p class="dlr-sub"><Tooltip Text="@CoverageHelp" Focusable="true">Compare scope, Features, User Stories, tasks and quality findings.</Tooltip></p>
             @if (_report is { } headerReport)
             {
                 @* "Weekly" only when the comparison genuinely covers a reporting week; a same-day or ad-hoc comparison is a change report. *@
@@ -111,47 +151,40 @@
     }
     </div>
 
-    @if (_error is not null) { <p class="dlr-error" role="alert" data-testid="dlr-error">@_error</p> }
-    @if (_notice is not null) { <p class="dlr-notice" role="status" data-testid="dlr-notice">@_notice</p> }
+    };
 
-    @if (_loaded && CurrentWithoutReportingProject() is { } unlinked)
+    /// <summary>The reporting project (Blocker → New reporting project); on Delivery Reports two snapshots, the current and baseline chosen and a
+    /// possible pair (Blockers: «Generate report» needs them), a direction to confirm (Blocker until confirmed) and the comparison's warnings (Limits).</summary>
+    private BirkNext.Ui.ReadinessReport DeliveryReadiness
     {
-        @* The project chosen in the Project list has no reporting project yet: one click creates it (same name, linked). *@
-        <section class="dlr-card dlr-inline-form" data-testid="dlr-create-for-current">
-            <p><strong>@unlinked.Name</strong> (your current project) has no reporting project yet.</p>
-            <div class="dlr-actions">
-                <button type="button" class="btn-primary" data-testid="dlr-create-for-current-button" @onclick="() => CreateForAsync(unlinked)">Create reporting project for @unlinked.Name</button>
-            </div>
-        </section>
+        get
+        {
+            const string area = "Delivery";
+            var facts = new List<BirkNext.Readiness.ReadinessFact>
+            {
+                _projectId is null ? BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Scope, "Reporting project", "none yet") with { Tip = "Create a reporting project with «+ New reporting project»." }
+                    : BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Scope, "Reporting project", ProjectName),
+            };
+            if (_projectId is not null && !OnSnapshotsRoute)
+            {
+                facts.Add(_snapshots.Count >= 2 ? BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Sources, "Two snapshots imported", $"{_snapshots.Count}")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Sources, "Two snapshots imported", $"{_snapshots.Count} of 2", new("Manage Delivery Snapshots", P.SnapshotsHref(_projectId))));
+                if (_snapshots.Count >= 2)
+                {
+                    facts.Add(_currentId is null || _baselineId is null ? BirkNext.Readiness.ReadinessFact.Blocker(area, "Current and baseline chosen", "choose both below")
+                        : BirkNext.Readiness.ReadinessFact.Ok(area, "Current and baseline chosen"));
+                    if (_comparisonError is { } previewError) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(area, "Comparison preview", "could not be read") with { Tip = previewError });
+                    if (_comparison is { } cmp)
+                    {
+                        if (!cmp.CanGenerate) facts.Add(BirkNext.Readiness.ReadinessFact.Blocker(area, "A possible pair", "swap the snapshots") with { Tip = "The same snapshot, or the dates inverted." });
+                        else if (cmp.RequiresConfirmation && !_confirmDirection) facts.Add(BirkNext.Readiness.ReadinessFact.Blocker(area, "Direction confirmed", "confirm below") with { Tip = string.Join(" ", cmp.Warnings) });
+                        foreach (var warning in cmp.Warnings.Where(_ => !cmp.RequiresConfirmation)) facts.Add(BirkNext.Readiness.ReadinessFact.Limit(area, "Comparison", warning));
+                    }
+                }
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
     }
-
-    @if (!_loaded)
-    {
-        <div class="dlr-skeleton" role="status" aria-label="Loading Delivery Reporting"><span></span><span></span><span></span></div>
-    }
-    else if (_projectId is null)
-    {
-        <section class="dlr-card dlr-empty" data-testid="dlr-no-project">
-            <h2 class="dlr-h2">Create a reporting project to start</h2>
-            <p>Create a project such as <strong>M2LB</strong>, import a baseline and a current snapshot (repository ZIPs), and generate the weekly report.</p>
-            <button type="button" class="btn-primary" @onclick="ToggleNewProject">+ New reporting project</button>
-        </section>
-    }
-    else
-    {
-        @if (_tab == "overview") { @Overview() }
-        else if (_tab == "stories") { @Stories() }
-        else if (_tab == "changes") { @ChangeBoardTab() }
-        else if (_tab == "snapshots") { @Snapshots() }
-        else if (_tab == "scope") { <FunctionalQualityScopePanel ProjectId="_projectId.Value" InitialScope="@ScopeKeyQuery" /> }
-        else { @History() }
-    }
-
-    @if (_importOpen) { @ImportDialog() }
-    @if (_confirm is not null) { @ConfirmDialog() }
-</div>
-
-@code {
     // ── Shared presentation helpers (header, headline cards, attention split) ──────────────────────────────────────
 
     /// <summary>Attention items shown per category on the Overview; the rest stay one click away in Stories.</summary>

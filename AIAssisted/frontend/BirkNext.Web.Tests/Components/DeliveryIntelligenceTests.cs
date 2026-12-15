@@ -215,7 +215,7 @@ public sealed class DeliveryIntelligenceTests : BunitContext
         var page = Render<DeliveryReportingPage>();
 
         page.WaitForAssertion(() => page.Find("[data-testid=dlr-comparison]"));
-        page.Find("[data-testid=dlr-comparison] [data-key=checklist] .dd-kpi-label").TextContent.Should().StartWith("Task checklist");
+        page.Find("[data-testid=dlr-comparison] [data-key=checklist] .ui-metric-label").TextContent.Should().StartWith("Task checklist");
         page.FindAll("[data-testid=dlr-change-bar]").Should().NotBeEmpty();
         page.Find("[data-testid=dlr-trend]").TextContent.Should().Contain("not a trend");
         page.Find("[data-testid=dlr-generate-more]").HasAttribute("open").Should().BeFalse("generating another report is secondary once a report is shown");

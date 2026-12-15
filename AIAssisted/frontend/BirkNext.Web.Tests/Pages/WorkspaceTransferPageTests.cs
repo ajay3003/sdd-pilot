@@ -213,7 +213,7 @@ public sealed class WorkspaceTransferPageTests : BunitContext
         page.Find("[data-testid=wtx-create-reason]").TextContent.Should().StartWith("Backups cannot run yet");
         page.Find("[data-testid=wtx-create-backup]").HasAttribute("disabled").Should().BeTrue();
         page.Find("[data-testid=wtx-restore-blocker]").TextContent.Should().Contain("cannot run here yet");
-        page.Find("[data-testid=wtx-retry-detection]").Click();
+        page.Find("[data-testid=wtx-readiness-card-check-again]").Click();   // 2026-12-15: the page card's «Check again»
         _api.Verify(a => a.BackupStatusAsync(It.IsAny<CancellationToken>()), Times.AtLeast(2), "Retry detection asks the backend again");
     }
 
