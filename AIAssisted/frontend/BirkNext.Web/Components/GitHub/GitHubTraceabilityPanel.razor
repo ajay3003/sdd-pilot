@@ -1,0 +1,176 @@
+@using BirkNext.SourceControl
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* Change Traceability with GitHub (2026-12-15, read-only): commits ↔ pull requests ↔ issues (#12, «Fixes #12», issue/PR links) and Azure DevOps
+   work items named in GitHub (AB#1234). Confirmed only where GitHub records the link (a closing keyword in a pull request); a reference in text or
+   a branch name is Likely; nothing found is Missing. A commit no pull request contains and no message links is Unlinked and listed, never hidden.
+   Like the Azure DevOps view, this is change provenance, not proof that a requirement is implemented; nothing here counts toward readiness.
+   English like the rest of Change Traceability; kit only. *@
+<Card Title="What to trace" Icon="IconName.Branching" Compact="true" data-testid="ct-gh-setup">
+    <Actions><ProviderBadge Provider="GitHub" Title="Commits, pull requests and issues are read from GitHub (read-only)" /></Actions>
+    <ChildContent>
+        <FormStack>
+            <TextInput Label="Issues and work items (optional)" Placeholder="#12, AB#1234" @bind-Value="_references" TestId="ct-gh-references"
+                       Help="#12 is a GitHub issue; AB#1234 is an Azure DevOps work item named in GitHub. Empty: every recent commit on the branch" />
+            <FormStack Row="true">
+                <TextInput Label="Repository (optional)" Placeholder="@(_connection?.DefaultRepository ?? "repository or owner/repository")" @bind-Value="_repository" TestId="ct-gh-repository"
+                           Help="Empty: the default repository of the GitHub connection" />
+                <TextInput Label="Branch (optional)" Placeholder="@(_connection?.DefaultBranch ?? "main")" @bind-Value="_branch" TestId="ct-gh-branch" Help="Empty: the default branch" />
+            </FormStack>
+        </FormStack>
+    </ChildContent>
+</Card>
+<ActionBar Label="Trace" Summary="Reads the newest commits, pull requests and the named issues (read-only) and links them." DisabledReason="@DisabledReason" WhyTestId="ct-gh-why">
+    <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass" Busy="@_busy" Disabled="@(DisabledReason is not null || _busy)" OnClick="TraceAsync"
+            Title="@(DisabledReason ?? "Traces now. Nothing is written to GitHub.")" data-testid="ct-gh-trace">Trace</Button>
+</ActionBar>
+
+@if (_report is { } r)
+{
+    @if (r.Error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" data-testid="ct-gh-error">@error</Alert>
+    }
+    else
+    {
+        <Card Title="@($"{r.Owner}/{r.Repository} · {r.Branch}")" Icon="IconName.Branching" Compact="true" data-testid="ct-gh-report">
+            <Actions><ProviderBadge Provider="GitHub" Title="Read from GitHub just now (read-only)" /></Actions>
+            <ChildContent>
+                <div class="ctgh-summary" data-testid="ct-gh-summary">
+                    @foreach (var (text, color, tip, id) in Summary(r))
+                    {
+                        <Tag Text="@text" Color="@color" Title="@tip" data-testid="@id" />
+                    }
+                </div>
+                @if (r.Gaps.Count > 0)
+                {
+                    <Alert Severity="AlertSeverity.Warning" Compact="true" Title="Gaps" data-testid="ct-gh-gaps">
+                        <ul class="ctgh-list">@foreach (var gap in r.Gaps) { <li data-testid="ct-gh-gap">@gap</li> }</ul>
+                    </Alert>
+                }
+                @if (r.Truncated) { <p class="ctgh-muted" data-testid="ct-gh-truncated">Newest commits and pull requests only: older ones were not read.</p> }
+
+                @if (r.Items.Count > 0)
+                {
+                    <Table Caption="Issues and work items" CaptionVisible="true" Compact="true" Stacked="true" data-testid="ct-gh-items">
+                        <thead><tr><th scope="col">Item</th><th scope="col">Link</th><th scope="col">Pull requests</th><th scope="col">Commits</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in r.Items)
+                            {
+                                var (text, color, tip) = Confidence(item.Confidence);
+                                <tr data-testid="ct-gh-item" data-confidence="@item.Confidence">
+                                    <th scope="row">
+                                        <ProviderBadge Provider="@(item.Kind == "AzureBoards" ? "Azure DevOps" : "GitHub")" Title="@(item.Kind == "AzureBoards" ? "An Azure DevOps work item named as AB# in GitHub; its title is not read here" : "A GitHub issue")" />
+                                        @if (item.Url is { } url) { <a href="@url" target="_blank" rel="noopener">@Label(item)</a> } else { <span>@Label(item)</span> }
+                                        @if (item.Title is { Length: > 0 } title) { <span class="ctgh-muted"> @title</span> }
+                                        @if (item.State is { Length: > 0 } state) { <span class="ctgh-muted"> · @state</span> }
+                                    </th>
+                                    <td data-label="Link"><Tag Text="@text" Color="@color" Title="@tip" /></td>
+                                    <td data-label="Pull requests">
+                                        @if (item.PullRequests.Count == 0) { <span class="ctgh-muted">None</span> }
+                                        @foreach (var pr in item.PullRequests)
+                                        {
+                                            <div title="@($"{Reason(pr.Reason)} · {pr.HeadBranch} → {pr.BaseBranch}")">
+                                                @if (pr.Url is { } prUrl) { <a href="@prUrl" target="_blank" rel="noopener">#@pr.Number</a> } else { <span>#@pr.Number</span> }
+                                                <span> @pr.Title</span> <span class="ctgh-muted">· @(pr.Merged ? "merged" : pr.State) · @Reason(pr.Reason)</span>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td data-label="Commits">@item.CommitShas.Count</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                }
+
+                <Details Summary="@($"Commits on {r.Branch} ({r.Commits.Count})")" Open="@(r.Commits.Any(c => c.Link == GitHubCommitLink.Unlinked))" data-testid="ct-gh-commits-details">
+                    <Table Caption="Commits" Compact="true" Stacked="true" data-testid="ct-gh-commits">
+                        <thead><tr><th scope="col">Commit</th><th scope="col">Linked</th><th scope="col">Pull requests</th><th scope="col">Issues</th><th scope="col">Work items</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in r.Commits)
+                            {
+                                var (text, color, tip) = CommitLink(c.Link);
+                                <tr data-testid="ct-gh-commit" data-link="@c.Link">
+                                    <th scope="row"><code title="@c.Sha">@c.ShortSha</code> <span>@c.Message</span>@if (c.Author is { } a) { <span class="ctgh-muted"> · @a</span> }</th>
+                                    <td data-label="Linked"><Tag Text="@text" Color="@color" Title="@tip" /></td>
+                                    <td data-label="Pull requests">@(c.PullRequests.Count == 0 ? "–" : string.Join(", ", c.PullRequests.Select(n => $"#{n}")))</td>
+                                    <td data-label="Issues">@(c.Issues.Count == 0 ? "–" : string.Join(", ", c.Issues.Select(n => $"#{n}")))</td>
+                                    <td data-label="Work items">@(c.WorkItems.Count == 0 ? "–" : string.Join(", ", c.WorkItems.Select(n => $"AB#{n}")))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                </Details>
+            </ChildContent>
+        </Card>
+    }
+}
+
+@code {
+    private IGitHubApiService? _api;
+    private GitHubConnectionView? _connection;
+    private GitHubTraceabilityReport? _report;
+    private string? _references, _repository, _branch;
+    private bool _busy, _loaded;
+
+    private string? DisabledReason => _api is null ? "GitHub is not available here."
+        : _loaded && _connection is null ? "Add the GitHub connection in System Settings › Source control & work items › GitHub."
+        : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _api = Services.GetService(typeof(IGitHubApiService)) as IGitHubApiService;
+        if (_api is not null) _connection = (await _api.ConnectionAsync()).Connection;
+        _loaded = true;
+    }
+
+    private async Task TraceAsync()
+    {
+        if (_busy || _api is null || DisabledReason is not null) return;
+        _busy = true;
+        _report = await _api.TraceAsync(new(_repository, _branch, _references));
+        _busy = false;
+    }
+
+    private static string Label(GitHubTracedItem item) => item.Kind == "AzureBoards" ? $"AB#{item.Number}" : $"#{item.Number}";
+
+    public static (string Text, UiColor Color, string Tip) Confidence(GitHubLinkConfidence c) => c switch
+    {
+        GitHubLinkConfidence.Confirmed => ("Confirmed", UiColor.Success, "GitHub records the link: a closing keyword such as «Fixes #12» in a pull request"),
+        GitHubLinkConfidence.Likely => ("Likely", UiColor.Warning, "Named in a title, message or branch: not a link GitHub records"),
+        _ => ("Missing", UiColor.Danger, "No pull request or commit names it"),
+    };
+
+    public static (string Text, UiColor Color, string Tip) CommitLink(GitHubCommitLink l) => l switch
+    {
+        GitHubCommitLink.PullRequest => ("Pull request", UiColor.Success, "A pull request contains this commit"),
+        GitHubCommitLink.ReferenceOnly => ("Reference only", UiColor.Warning, "Only its message names an issue or work item; no pull request contains it"),
+        _ => ("Unlinked", UiColor.Danger, "No pull request contains it and its message names nothing"),
+    };
+
+    private static string Reason(GitHubLinkReason r) => r switch
+    {
+        GitHubLinkReason.ClosingKeyword => "closing keyword",
+        GitHubLinkReason.AzureBoardsReference => "AB# reference",
+        GitHubLinkReason.BranchName => "branch name",
+        GitHubLinkReason.PullRequestLink => "pull request link",
+        _ => "reference",
+    };
+
+    /// <summary>Counts as tags; unlinked and missing are never folded into a green total.</summary>
+    private static IEnumerable<(string Text, UiColor Color, string Tip, string Id)> Summary(GitHubTraceabilityReport r)
+    {
+        int Items(GitHubLinkConfidence c) => r.Items.Count(i => i.Confidence == c);
+        int Commits(GitHubCommitLink l) => r.Commits.Count(c => c.Link == l);
+        if (r.Items.Count > 0)
+        {
+            yield return ($"{Items(GitHubLinkConfidence.Confirmed)} confirmed", UiColor.Success, "Items GitHub links to a pull request", "ct-gh-confirmed");
+            yield return ($"{Items(GitHubLinkConfidence.Likely)} likely", UiColor.Warning, "Items only named in text or a branch", "ct-gh-likely");
+            yield return ($"{Items(GitHubLinkConfidence.Missing)} missing", Items(GitHubLinkConfidence.Missing) > 0 ? UiColor.Danger : UiColor.Neutral, "Items with no pull request or commit", "ct-gh-missing");
+        }
+        yield return ($"{Commits(GitHubCommitLink.PullRequest)} commit(s) in a pull request", UiColor.Neutral, "Commits a pull request contains", "ct-gh-commits-pr");
+        yield return ($"{Commits(GitHubCommitLink.ReferenceOnly)} reference only", Commits(GitHubCommitLink.ReferenceOnly) > 0 ? UiColor.Warning : UiColor.Neutral, "Commits only their message links", "ct-gh-commits-ref");
+        yield return ($"{Commits(GitHubCommitLink.Unlinked)} unlinked", Commits(GitHubCommitLink.Unlinked) > 0 ? UiColor.Danger : UiColor.Neutral, "Commits nothing links", "ct-gh-commits-unlinked");
+    }
+}
