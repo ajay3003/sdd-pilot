@@ -61,6 +61,9 @@ public class FeatureVisibilityService
     public bool InfrastructureReview       => _flags.InfrastructureReview;
     /// <summary>2026-12-14: the Headless E2E menu section and its pages (on unless switched off in Feature Visibility).</summary>
     public bool HeadlessE2E                => _flags.HeadlessE2E;
+    /// <summary>2026-12-15: GitHub (off by default): the GitHub settings tab, Delivery Reporting's GitHub import, Change Traceability with
+    /// GitHub, Actions runs in Pipeline Review and the «Azure DevOps only» badges. Off hides all of it.</summary>
+    public bool GitHub                     => _flags.GitHub;
     /// <summary>2026-12-14: Verktøy → Resilience (on unless switched off in Feature Visibility). Gates the menu rows and the page itself.</summary>
     public bool ResilienceReview           => _flags.ResilienceReview;
     public bool MessagingReview            => _flags.MessagingReview;

@@ -77,6 +77,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("GeneratedDocumentationExplorer", "Generated Documentation Explorer"),
         // 2026-12-14: Change Traceability › Story closure check — on by default (it says «Not verified» without Azure DevOps).
         ("StoryClosureCheck",          "Story Closure Check"),
+        // 2026-12-15: GitHub, the second source-control provider (read-only); off by default — everything GitHub-specific is hidden while off.
+        ("GitHub",                     "GitHub"),
         // 2026-12-11: System Settings → Logging — on by default (a person may hide it).
         ("Logging",                    "Logging")
     ];
@@ -86,7 +88,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
     /// DevOps integration and never counts toward workflow, coverage or readiness, so it is not shown by default.
     /// </summary>
     internal static readonly IReadOnlySet<string> CoreFeaturesDisabledByDefault =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ImplementationTraceability" };
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ImplementationTraceability", "GitHub" };
 
     /// <summary>The value a feature key takes when the configuration does not set it.</summary>
     internal static bool CoreDefault(string key) => !CoreFeaturesDisabledByDefault.Contains(key);
@@ -339,6 +341,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             ResilienceReview            = s.GetValue("ResilienceReview",            true),
             MessagingReview             = s.GetValue("MessagingReview",             true),
             HeadlessE2E                 = s.GetValue("HeadlessE2E",                 true),
+            GitHub                      = s.GetValue("GitHub",                      CoreDefault("GitHub")),
             BlazorWasmSecurityReview    = s.GetValue("BlazorWasmSecurityReview",    true),
             BlazorWasmPerformanceReview = s.GetValue("BlazorWasmPerformanceReview", true),
             TaskExplorer                = s.GetValue("TaskExplorer",                true),

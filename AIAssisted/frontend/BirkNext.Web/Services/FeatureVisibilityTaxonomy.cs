@@ -37,7 +37,9 @@ public static class FeatureVisibilityTaxonomy
     /// (no sidebar entry since Logging moved into System Settings); it is listed under «Other switches».</summary>
     public const string MaintenanceKey = "Maintenance";
     public const string LoggingKey = "Logging";
-    public static readonly IReadOnlySet<string> SettingsSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MaintenanceKey, LoggingKey };
+    /// <summary>2026-12-15: GitHub — a provider switch, not a page: it shows the GitHub parts of System Settings and of the tool pages.</summary>
+    public const string GitHubKey = "GitHub";
+    public static readonly IReadOnlySet<string> SettingsSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MaintenanceKey, LoggingKey, GitHubKey };
 
     /// <summary>Switches that are not plain implemented pages. Every other configured switch is <see cref="FeatureLifecycle.Implemented"/>.</summary>
     public static IReadOnlyList<FeatureDeclaration> Declarations { get; } =
@@ -47,6 +49,7 @@ public static class FeatureVisibilityTaxonomy
         new("ImpactAnalysis", FeatureLifecycle.Optional, "Off by default. Relationship Review uses the shared canonical relations.",
             Successor: "correlation-review"),
         new("AiChangeReview", FeatureLifecycle.Optional, "Off by default in every shipped configuration."),
+        new(GitHubKey, FeatureLifecycle.Optional, "Shows GitHub as a second source-control provider (read-only): System Settings › Source control & work items › GitHub, Delivery Reporting's import from GitHub, Change Traceability with GitHub and Actions runs in Pipeline Review. Off by default; off hides every GitHub part."),
         new(LoggingKey, FeatureLifecycle.Implemented, "Shows System Settings → Logging (log levels, stored logs) and Diagnostics → Live log. On by default. The unattended login's «Last run» trace follows the unattended login setup (Target Environments → Authentication), not this switch."),
         new("LegacyTraceabilityNavigationEnabled", FeatureLifecycle.Legacy,
             "Shows the three legacy traceability entries (Traceability & Coverage, Traceability Suggestions, Code Traceability) when their own switches are on too.",

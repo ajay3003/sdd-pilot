@@ -36,6 +36,8 @@ public static class FeatureVisibilityFixture
         ("GeneratedDocumentationExplorer", "Generated Documentation Explorer", true),
         // 2026-12-14: Change Traceability › Story closure check, on by default.
         ("StoryClosureCheck", "Story Closure Check", true),
+        // 2026-12-15: GitHub, the second source-control provider — a settings switch (no sidebar row), off by default.
+        ("GitHub", "GitHub", false),
         // 2026-12-11: System Settings → Logging, on by default (2026-12-13: a settings switch, no sidebar row any more).
         ("Logging", "Logging", true),
     ];
@@ -78,7 +80,7 @@ public sealed class FeatureVisibilityInventoryTests
         var inv = Real();
 
         inv.Issues.Should().BeEmpty("every entry opens a page, every switch with an effect gates an entry, every page is in the sidebar or classified");
-        inv.SwitchCount.Should().Be(35, "28 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience, Story Closure Check, Messaging Review, Gateway Review, Infrastructure Review and Headless E2E added 2026-12-14)");
+        inv.SwitchCount.Should().Be(36, "29 core + 7 advanced configurable switches (GitHub added 2026-12-15; platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience, Story Closure Check, Messaging Review, Gateway Review, Infrastructure Review and Headless E2E added 2026-12-14)");
         inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)).Should().OnlyContain(s => s.HasEffect,
             "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
         inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");

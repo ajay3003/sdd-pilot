@@ -42,7 +42,8 @@ public sealed class ChangeTraceabilityFeatureVisibilityTests : IDisposable
         var entry = core.Single(e => e.Key == "ImplementationTraceability");
         entry.Label.Should().Be("Change Traceability");
         entry.Value.Should().BeFalse();
-        core.Where(e => e.Key != "ImplementationTraceability").Should().OnlyContain(e => e.Value, "only Change Traceability changed its default");
+        // 2026-12-15: GitHub is the other core feature off by default (FeatureVisibilityDefaultsTests).
+        core.Where(e => e.Key is not ("ImplementationTraceability" or "GitHub")).Should().OnlyContain(e => e.Value, "only Change Traceability and GitHub are off by default");
         Service(new() { ["FeatureVisibility:ImplementationTraceability"] = "true" }).BuildEditableSettings().FeatureVisibility.Core
             .Single(e => e.Key == "ImplementationTraceability").Value.Should().BeTrue();
     }

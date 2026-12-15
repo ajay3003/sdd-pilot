@@ -154,6 +154,8 @@ public class FeatureVisibilityInfo
     public bool InfrastructureReview { get; set; } = true;
     /// <summary>2026-12-14: Headless E2E (menu section next to Manuell/Teknisk testing); on by default.</summary>
     public bool HeadlessE2E { get; set; } = true;
+    /// <summary>2026-12-15: GitHub as a second source-control provider (settings tab, Delivery import, Change Traceability, Actions runs). Off by default.</summary>
+    public bool GitHub { get; set; }
     public bool ApiQualityReview { get; set; } = true;
     public bool IntegrationQualityReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Resilience; on by default.</summary>

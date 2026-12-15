@@ -875,6 +875,30 @@
             <Step Title="Les den nattlige kjøringen" Where="Headless E2E → Resultater → «Velg TRX-fil»" WhereHref="/headless-e2e/results" Result="Kjeden med tilstand per stadium, fulgt referanse (inst-…) og tid brukt. Tidsavbrudd er Blokkert (oransje) med siste tilstand, og stadiene etter er «Ikke nådd». «Ikke implementert» er grå og teller ikke.">Bruk TRX-filen fra den planlagte nattlige kjøringen; pull request-kjøringer har ikke integrasjonsflyten. Stadier som bare går via Service Bus eller lagring, dekkes av testplanen «Skolenærvær – API-kall ende til ende» i BirkNext (med tester til stede). Blokkert «Feltet … finnes ikke i datamodellen» betyr at Altinn-appen har fått en ny skjemaversjon der et felt har nytt navn eller er fjernet: ingenting ble sendt. En ny XSD-versjon med de samme feltene trenger ingen endring i BirkNext.</Step>
         </StepList>
     </Card>
+
+    @* 2026-12-15: GitHub as the second source-control provider (read-only). Keep in step with Components/GitHub/* and the Source control & work items section. *@
+    <Card id="tt-github" Title="25 · Les koden fra GitHub (Delivery Reporting, Change Traceability, Pipeline Review)" HeadingLevel="3" Icon="IconName.Branching" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Slå på GitHub" Where="System Settings → Feature Visibility → «GitHub»" WhereHref="/admin/system-settings?section=feature-visibility" Result="Gruppen «GitHub» med fanene Connection og Actions i System Settings → Source control &amp; work items.">
+                Bryteren er av som standard. Er den av, er alt som gjelder GitHub skjult.
+            </Step>
+            <Step Title="Koble til GitHub" Where="System Settings → Source control &amp; work items → GitHub → Connection" WhereHref="/admin/system-settings?section=azure-devops&tab=github" Result="Eieren, standard-repoet og -grenen, og hvordan BirkNext logger inn.">
+                Git Credential Manager er førstevalget: BirkNext lagrer ikke noe token, og GCM viser sitt eget innloggingsvindu første gang. Alternativt et fine-grained token med bare lesetilgang (Contents, Metadata, Pull requests, Issues og Actions), lagret kryptert og aldri vist igjen. «Check connection» viser hvem du er logget inn som. BirkNext skriver aldri til GitHub.
+            </Step>
+            <Step Title="Si at koden ligger på GitHub" Where="Samme kort → «This project's code is on GitHub»" Result="Delivery Reporting, Change Traceability og Pipeline Review leser GitHub.">
+                Arbeidselementer og testplaner blir i Azure DevOps. Story Closure Check og testplanene viser «Azure DevOps only».
+            </Step>
+            <Step Title="Importer et øyeblikksbilde fra GitHub" Where="Delivery Reporting → Import snapshot → «Import from GitHub»" WhereHref="/delivery-reporting" Result="Eier, repo, gren og tidspunkt; commiten som gjaldt da, og den samme forhåndsvisningen som for en ZIP.">
+                Bare den løste commiten lastes ned, aldri en gren som kan flytte seg.
+            </Step>
+            <Step Title="Spor endringene" Where="Change Traceability" WhereHref="/implementation-traceability" Result="Saker og arbeidselementer med pull-forespørsler og commits, og hver commit som «Pull request», «Reference only» eller «Unlinked».">
+                Skriv #12 for en GitHub-sak og AB#1234 for et arbeidselement i Azure DevOps, eller la feltet stå tomt for de nyeste commitene. «Confirmed» bare når GitHub selv har lenken («Fixes #12» i en pull-forespørsel); ellers «Likely». En commit uten lenke står som «Unlinked», aldri skjult.
+            </Step>
+            <Step Title="Se Actions-kjøringene" Where="Pipeline Review → «GitHub Actions runs» → «Load runs»" WhereHref="/pipeline-review" Result="Kjøringene per arbeidsflyt og gren med resultat, varighet og commit.">
+                En kjøring som ikke er ferdig, står som «Running» eller «Queued», aldri bestått. Arbeidsflytfilene analyseres som før.
+            </Step>
+        </StepList>
+    </Card>
 </section>
 
 <section id="how-to-testplans" class="ug-section ug-topic" data-topic="how-to-testplans" aria-labelledby="how-to-testplans-title">

@@ -509,6 +509,8 @@ public class FeatureVisibilityDto
     [JsonPropertyName("implementationTraceability")] public bool ImplementationTraceability { get; set; } = false;
     // 2026-12-14: Change Traceability › Story closure check — on by default.
     [JsonPropertyName("storyClosureCheck")] public bool StoryClosureCheck { get; set; } = true;
+    // 2026-12-15: GitHub as the second source-control provider — off by default; everything GitHub-specific is hidden while off.
+    [JsonPropertyName("gitHub")] public bool GitHub { get; set; } = false;
     [JsonPropertyName("sourceAnalysis")] public bool SourceAnalysis { get; set; } = true;
     [JsonPropertyName("azureEnvironmentAnalysis")] public bool AzureEnvironmentAnalysis { get; set; } = true;
     [JsonPropertyName("generatedDocumentationHealth")] public bool GeneratedDocumentationHealth { get; set; } = true;
