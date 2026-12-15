@@ -1,0 +1,352 @@
+@inject NavigationManager Nav
+@* 2026-12-15 (user: «an import template for all explorer pages», «use BirkNext.ui for explorers as well»): the kit page template for every
+   explorer (import and browse). Rules: AIAssisted/docs/ui-rules.md (rule 0). Fixed layout, so an explorer cannot break the rules:
+     1. title row: the generic title, the detected products as evidence tags, the SOURCE badge (which import the explorer reads: project ·
+        source · when it was imported) and the «changed since the previous import» badge with «See changes» (the Change Review page decides;
+        the explorer never accepts a change);
+     2. purpose: one line (at most 15 words, a DEBUG check) and the «How it works / Slik gjør du» guide link;
+     3. Scope (the source, module or feature read; never the project), then the ONE import state, the same on every explorer (ExplorerImportState): nothing imported (EmptyState + «Import», which opens the shared
+        import flow), importing (kit progress), imported (a compact source line + «Import again» in a ⋯ menu), stale or failed (a Callout with
+        the reason and the fix), format not supported (said plainly; never an empty or wrong tree);
+     4. tabs (optional), the toolbar (search, filters), then Navigation (the kit Tree or a list) beside the content, then Details.
+   There is no per-page upload UI: pasting text, where it exists, is a secondary action of the empty state (EmptyActions). *@
+<div class="@UiClass.Join("ui-explorer-page", Embedded ? "ui-explorer-page-embedded" : null, Class)" data-ui-explorer-page data-import-state="@ImportState"
+     data-testid="@Part("page")" @attributes="AdditionalAttributes">
+    @if (Embedded)
+    {
+        <div class="ui-explorer-heading" data-ui-page-title-row>
+            <h2 class="ui-explorer-title">@Title</h2>
+            @TitleBadges
+            @if (Status is not null) { <div class="ui-page-title-status" data-ui-page-status>@Status</div> }
+        </div>
+    }
+    else
+    {
+        <PageTitleRow Title="@Title">
+            <TitleContent>@TitleBadges</TitleContent>
+            <Status>@Status</Status>
+        </PageTitleRow>
+    }
+
+    @if (Purpose is { Length: > 0 } || GuideHref is { Length: > 0 })
+    {
+        <div class="ui-explorer-purpose" data-testid="@Part("guide")">
+            @if (Purpose is { Length: > 0 } purpose) { <p class="ui-explorer-lead" data-testid="@Part("lead")">@purpose</p> }
+            @if (GuideHref is { Length: > 0 } guide)
+            {
+                <GuideLink Href="@guide" Title="@(GuideTitle ?? T("How this explorer works, step by step (user guide)"))" Text="@(GuideText ?? T("How it works"))"
+                           data-testid="@Part("guide-link")" />
+            }
+        </div>
+    }
+
+    @if (Loading)
+    {
+        @if (LoadingContent is not null) { @LoadingContent }
+        else { <Spinner Label="@(LoadingText ?? T("Loading …"))" data-testid="@Part("loading")" /> }
+    }
+    else
+    {
+        @if (Scope is not null) { <div class="ui-explorer-scope" data-ui-slot="scope">@Scope</div> }
+        <div class="ui-explorer-import" data-ui-explorer-import="@ImportState" data-testid="@Part("import-state")">
+            @switch (ImportState)
+            {
+                case ExplorerImportState.NothingImported:
+                    <EmptyState Icon="@EmptyIcon" Title="@(EmptyTitle ?? T("Nothing imported yet"))" Message="@(EmptyMessage ?? T("Import the project's sources to explore them here."))"
+                                data-testid="@Part("empty")" data-state="@EmptyReason">
+                        <ChildContent>@EmptyContent</ChildContent>
+                        <Actions>
+                            @if (ShowImportAction)
+                            {
+                                <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" Href="@(OnImport.HasDelegate ? null : ImportHref)" OnClick="ImportAsync"
+                                        Title="@(ImportTip ?? T("Opens the shared import flow (Project Sources)"))" data-testid="@(ImportTestId ?? Part("import"))">@(ImportText ?? T("Import"))</Button>
+                            }
+                            @EmptyActions
+                        </Actions>
+                    </EmptyState>
+                    break;
+
+                case ExplorerImportState.Importing:
+                    @if (ImportProgress is { } progress)
+                    {
+                        <ProgressBar Value="@progress" Label="@(ImportingText ?? T("Importing …"))" data-testid="@Part("importing")" />
+                    }
+                    else
+                    {
+                        <Spinner Label="@(ImportingText ?? T("Importing …"))" data-testid="@Part("importing")" />
+                    }
+                    break;
+
+                case ExplorerImportState.Stale:
+                case ExplorerImportState.Failed:
+                case ExplorerImportState.NotSupported:
+                    <Callout Title="@(StateTitle ?? DefaultStateTitle)" Color="@(ImportState == ExplorerImportState.Failed ? UiColor.Danger : UiColor.Warning)"
+                             Icon="@(ImportState == ExplorerImportState.Failed ? IconName.XMarkOctagon : IconName.ExclamationmarkTriangle)" data-testid="@(StateTestId ?? Part("state"))"
+                             data-state="@ImportState">
+                        <ChildContent>@if (StateReason is { Length: > 0 } reason) { <span data-testid="@Part("state-reason")">@reason</span> }</ChildContent>
+                        <Actions>
+                            @if (FixText is { Length: > 0 } fix)
+                            {
+                                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Href="@(OnFix.HasDelegate ? null : FixHref)" OnClick="FixAsync" data-testid="@Part("fix")">@fix</Button>
+                            }
+                            @StateActions
+                        </Actions>
+                    </Callout>
+                    break;
+            }
+            @if (ShowsContent && (SourceLine is not null || ShowMenu))
+            {
+                <div class="ui-explorer-source" data-testid="@Part("source-line")">
+                    @if (SourceLine is not null) { <div class="ui-explorer-source-line">@SourceLine</div> }
+                    @if (ShowMenu)
+                    {
+                        <MenuButton Items="@AllMenuItems" OnSelect="MenuSelectAsync" AriaLabel="@T("Import options")" Title="@T("Import again, and more")"
+                                    TriggerTestId="@Part("menu")" />
+                    }
+                </div>
+            }
+        </div>
+
+        @Notices
+
+        @if (ShowsContent)
+        {
+            @if (TabItems is { Count: > 0 } tabs)
+            {
+                <Tabs Items="@tabs" Selected="@SelectedTab" SelectedChanged="SelectedTabChanged" Label="@(TabsLabel ?? Title)" TestIdPrefix="@Part("tab-")" data-testid="@Part("views")" />
+            }
+            @if (Toolbar is not null) { <div class="ui-explorer-toolbar" data-ui-slot="toolbar">@Toolbar</div> }
+            @if (Navigation is not null)
+            {
+                <div class="ui-explorer-body ui-explorer-body-split">
+                    <nav class="ui-explorer-nav" data-ui-slot="navigation" aria-label="@(NavigationLabel ?? Title)">@Navigation</nav>
+                    <div class="ui-explorer-content" data-ui-slot="content">@ChildContent</div>
+                </div>
+            }
+            else if (ChildContent is not null)
+            {
+                <div class="ui-explorer-content" data-ui-slot="content">@ChildContent</div>
+            }
+            @if (Details is not null) { <div class="ui-explorer-details" data-ui-slot="details">@Details</div> }
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The purpose line's word limit (rule 3, the text budget).</summary>
+    public const int PurposeMaxWords = 15;
+
+    /// <summary>The generic title (rule 5: no project or product names; those are <see cref="Evidence"/> or the source badge).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>An explorer inside another page (a review or report): the title is an h2, not the page's h1.</summary>
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public IReadOnlyList<string>? Evidence { get; set; }
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>At the right end of the title row (e.g. the explorer's own state tag).</summary>
+    [Parameter] public RenderFragment? Status { get; set; }
+    [Parameter] public string? Purpose { get; set; }
+    [Parameter] public string? GuideHref { get; set; }
+    [Parameter] public string? GuideTitle { get; set; }
+    [Parameter] public string? GuideText { get; set; }
+
+    // ── The source badge ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The project the import belongs to (the header ContextBar chooses it; shown, never chosen here).</summary>
+    [Parameter] public string? SourceProject { get; set; }
+    /// <summary>The source or snapshot the explorer reads.</summary>
+    [Parameter] public string? SourceName { get; set; }
+    [Parameter] public DateTimeOffset? ImportedAt { get; set; }
+    /// <summary>The longer provenance (path, revision), as the badge's tooltip.</summary>
+    [Parameter] public string? SourceTip { get; set; }
+    /// <summary>The source changed since the previous import: a badge with «See changes» to the change review page (which decides).</summary>
+    [Parameter] public bool ChangedSinceImport { get; set; }
+    [Parameter] public string ChangesHref { get; set; } = "change-review";
+
+    // ── The import state ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+    [Parameter] public ExplorerImportState ImportState { get; set; } = ExplorerImportState.Imported;
+    /// <summary>The shared import flow (Project Sources) that «Import» and «Import again» open.</summary>
+    [Parameter] public string ImportHref { get; set; } = "project-import";
+    /// <summary>Replaces the navigation to <see cref="ImportHref"/> (e.g. a page that imports in place).</summary>
+    [Parameter] public EventCallback OnImport { get; set; }
+    [Parameter] public string? ImportText { get; set; }
+    /// <summary>The test id of «Import» (default «prefix-import»).</summary>
+    [Parameter] public string? ImportTestId { get; set; }
+    [Parameter] public string? ImportTip { get; set; }
+    /// <summary>False when the empty state has no «Import» (e.g. the project has none of this kind; EmptyActions say what to do).</summary>
+    [Parameter] public bool ShowImportAction { get; set; } = true;
+    [Parameter] public IconName EmptyIcon { get; set; } = IconName.Inbox;
+    [Parameter] public string? EmptyTitle { get; set; }
+    [Parameter] public string? EmptyMessage { get; set; }
+    /// <summary>Why nothing is shown (data-state on the empty state, e.g. «NoWorkspace»), for tests and journeys.</summary>
+    [Parameter] public string? EmptyReason { get; set; }
+    /// <summary>One or two short lines under the empty state's message (e.g. where else the documents are).</summary>
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
+    /// <summary>The test id of the Stale/Failed/NotSupported Callout (default «prefix-state»).</summary>
+    [Parameter] public string? StateTestId { get; set; }
+    /// <summary>Secondary actions of the empty state (e.g. «Open a demo project», «Paste text»).</summary>
+    [Parameter] public RenderFragment? EmptyActions { get; set; }
+    /// <summary>0–100 while importing; null shows a spinner.</summary>
+    [Parameter] public double? ImportProgress { get; set; }
+    [Parameter] public string? ImportingText { get; set; }
+    /// <summary>The Callout's title for Stale, Failed and NotSupported (default: a plain sentence per state).</summary>
+    [Parameter] public string? StateTitle { get; set; }
+    [Parameter] public string? StateReason { get; set; }
+    [Parameter] public string? FixText { get; set; }
+    [Parameter] public string? FixHref { get; set; }
+    [Parameter] public EventCallback OnFix { get; set; }
+    [Parameter] public RenderFragment? StateActions { get; set; }
+    /// <summary>The compact source line of the Imported state (e.g. «Project · 3 modules · 12 documents»).</summary>
+    [Parameter] public RenderFragment? SourceLine { get; set; }
+    /// <summary>The ⋯ menu beside the source line: «Import again» first, then these.</summary>
+    [Parameter] public IReadOnlyList<MenuButton.MenuItem>? MenuItems { get; set; }
+    [Parameter] public EventCallback<string> OnMenuSelect { get; set; }
+    /// <summary>Replaces the navigation of «Import again».</summary>
+    [Parameter] public EventCallback OnReimport { get; set; }
+    [Parameter] public bool ShowReimport { get; set; } = true;
+    /// <summary>One-line notices after the import state (a save warning, a role hint).</summary>
+    [Parameter] public RenderFragment? Notices { get; set; }
+
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? LoadingText { get; set; }
+    /// <summary>Replaces the spinner (e.g. the steps a long load runs).</summary>
+    [Parameter] public RenderFragment? LoadingContent { get; set; }
+
+    /// <summary>What the explorer reads within the project (a source, module or feature choice): above the import state, in every state, so a
+    /// tester can leave an empty source. Never the project itself (the header ContextBar chooses it).</summary>
+    [Parameter] public RenderFragment? Scope { get; set; }
+
+    // ── Navigation, content, details ─────────────────────────────────────────────────────────────────────────────────────────────
+    [Parameter] public IReadOnlyList<Tabs.TabItem>? TabItems { get; set; }
+    [Parameter] public string? SelectedTab { get; set; }
+    [Parameter] public EventCallback<string> SelectedTabChanged { get; set; }
+    [Parameter] public string? TabsLabel { get; set; }
+    /// <summary>Search and filters, above the navigation and the content.</summary>
+    [Parameter] public RenderFragment? Toolbar { get; set; }
+    /// <summary>The kit Tree or a list, left of the content.</summary>
+    [Parameter] public RenderFragment? Navigation { get; set; }
+    [Parameter] public string? NavigationLabel { get; set; }
+    /// <summary>The content: the selected item or the explorer's view.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Provenance and other details, after the content (folded).</summary>
+    [Parameter] public RenderFragment? Details { get; set; }
+
+    /// <summary>«en» (tool pages, default) or «nb».</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    /// <summary>Prefix of the test ids: «sx» gives sx-page, sx-lead, sx-guide-link, sx-source-badge, sx-source-line, sx-empty, sx-import, sx-state, sx-menu, ….</summary>
+    [Parameter] public string? TestIdPrefix { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool ShowsContent => ImportState is ExplorerImportState.Imported or ExplorerImportState.Stale;
+    private bool ShowMenu => ImportState == ExplorerImportState.Imported && (ShowReimport || MenuItems is { Count: > 0 });
+
+    private IReadOnlyList<MenuButton.MenuItem> AllMenuItems =>
+        [.. (ShowReimport ? [new MenuButton.MenuItem(ReimportKey, T("Import again"), IconName.ArrowsCirclepath, TestId: Part("reimport"), Tip: T("Opens the shared import flow (Project Sources)"))] : Array.Empty<MenuButton.MenuItem>()),
+         .. MenuItems ?? []];
+
+    /// <summary>The ⋯ menu key of «Import again».</summary>
+    public const string ReimportKey = "explorer-reimport";
+
+    protected override void OnParametersSet()
+    {
+#if DEBUG
+        if (Words(Purpose) > PurposeMaxWords)
+            throw new InvalidOperationException($"ExplorerPage «{Title}»: the purpose has {Words(Purpose)} words; at most {PurposeMaxWords} (AIAssisted/docs/ui-rules.md rule 3). Move the rest to the user guide.");
+#endif
+    }
+
+    public static int Words(string? text) => string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>«Project · Source · imported 14 Dec 2026»: what the source badge says.</summary>
+    public string? SourceBadgeText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (SourceProject is { Length: > 0 } project) parts.Add(project);
+            if (SourceName is { Length: > 0 } source && !string.Equals(source, SourceProject, StringComparison.Ordinal)) parts.Add(source);
+            if (ImportedAt is { } at) parts.Add($"{T("imported")} {at.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(Language == "nb" ? "nb-NO" : "en-GB"))}");
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        }
+    }
+
+    private RenderFragment TitleBadges => __builder =>
+    {
+        if (Evidence is { Count: > 0 } evidence)
+        {
+            <span class="ui-explorer-evidence" data-testid="@Part("evidence")">
+                @foreach (var product in evidence)
+                {
+                    <Tag Text="@product" Variant="TagVariant.Outline" Title="@T("Detected in the analysed code")" data-ui-evidence="@product" />
+                }
+            </span>
+        }
+        if (ImportState != ExplorerImportState.NothingImported && SourceBadgeText is { } badge)
+        {
+            <Tag Text="@badge" Icon="IconName.FileImport" Variant="TagVariant.Outline" Title="@(SourceTip ?? T("The import this explorer reads"))" data-testid="@Part("source-badge")" data-ui-source-badge />
+        }
+        if (ChangedSinceImport && ImportState != ExplorerImportState.NothingImported)
+        {
+            <span class="ui-explorer-changed" data-testid="@Part("changed")">
+                <Tag Text="@T("Changed since the previous import")" Color="UiColor.Info" Icon="IconName.ArrowsCirclepath" />
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@ChangesHref" Title="@T("The change review page shows and decides what changed")"
+                        data-testid="@Part("see-changes")">@T("See changes")</Button>
+            </span>
+        }
+        @TitleContent
+    };
+
+    private string DefaultStateTitle => ImportState switch
+    {
+        ExplorerImportState.Stale => T("The import is out of date"),
+        ExplorerImportState.Failed => T("The import could not be read"),
+        _ => T("This format cannot be read here"),
+    };
+
+    private async Task ImportAsync()
+    {
+        if (OnImport.HasDelegate) await OnImport.InvokeAsync();
+    }
+
+    private async Task FixAsync()
+    {
+        if (OnFix.HasDelegate) await OnFix.InvokeAsync();
+    }
+
+    private async Task MenuSelectAsync(string key)
+    {
+        if (key == ReimportKey)
+        {
+            if (OnReimport.HasDelegate) await OnReimport.InvokeAsync();
+            else Nav.NavigateTo(ImportHref);
+            return;
+        }
+        await OnMenuSelect.InvokeAsync(key);
+    }
+
+    private string? Part(string part) => TestIdPrefix is { Length: > 0 } prefix ? $"{prefix}-{part}" : null;
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "How it works" => "Slik gjør du",
+        "How this explorer works, step by step (user guide)" => "Slik bruker du utforskeren, steg for steg (brukerveiledningen)",
+        "Loading …" => "Laster …",
+        "Detected in the analysed code" => "Funnet i den analyserte koden",
+        "Nothing imported yet" => "Ingenting importert ennå",
+        "Import the project's sources to explore them here." => "Importer prosjektets kilder for å utforske dem her.",
+        "Import" => "Importer",
+        "Import again" => "Importer på nytt",
+        "Import options" => "Importvalg",
+        "Import again, and more" => "Importer på nytt, og mer",
+        "Opens the shared import flow (Project Sources)" => "Åpner den felles importen (Prosjektkilder)",
+        "Importing …" => "Importerer …",
+        "The import is out of date" => "Importen er utdatert",
+        "The import could not be read" => "Importen kunne ikke leses",
+        "This format cannot be read here" => "Dette formatet kan ikke leses her",
+        "imported" => "importert",
+        "The import this explorer reads" => "Importen denne utforskeren leser",
+        "Changed since the previous import" => "Endret siden forrige import",
+        "See changes" => "Se endringer",
+        "The change review page shows and decides what changed" => "Endringsgjennomgangen viser og avgjør hva som er endret",
+        _ => en,
+    };
+}

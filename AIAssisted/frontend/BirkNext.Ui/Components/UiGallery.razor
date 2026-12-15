@@ -249,6 +249,39 @@
         </ReadinessPage>
     </Card>
 
+    <Card Title="ExplorerPage" Icon="IconName.FolderFile" Description="The explorer template: title with the source badge and «changed since the previous import», one purpose line, one import state (nothing imported, importing, imported with a ⋯ menu, stale, failed, format not supported), then toolbar, navigation beside the content, details." data-ui-component="ExplorerPage">
+        <ExplorerPage Title="Example explorer" Purpose="Browse the project's documents." GuideHref="#utforskere" TestIdPrefix="gallery-ex"
+                      SourceProject="Demo" SourceName="docs.zip" ImportedAt="@(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero))" ChangedSinceImport="true">
+            <SourceLine><span>Demo · 3 modules · 12 documents</span></SourceLine>
+            <Toolbar><SearchInput Label="Search" Value="" /></Toolbar>
+            <Navigation>
+                <Tree Label="Documents">
+                    <TreeItem Text="Requirements" Expanded="true" OnSelect="() => { }">
+                        <TreeItem Text="FR-001" Level="2" Selected="true" OnSelect="() => { }"><Badges><Tag Text="Covered" Color="UiColor.Success" /></Badges></TreeItem>
+                    </TreeItem>
+                </Tree>
+            </Navigation>
+            <ChildContent><p>FR-001: the selected item.</p></ChildContent>
+        </ExplorerPage>
+        <ExplorerPage Title="Empty explorer" Embedded="true" ImportState="ExplorerImportState.NothingImported" TestIdPrefix="gallery-ex-empty" />
+        <ExplorerPage Title="Unsupported format" Embedded="true" ImportState="ExplorerImportState.NotSupported" StateReason="This explorer reads Markdown specifications." FixText="Open Project Sources" FixHref="project-import" />
+    </Card>
+
+    <Card Title="Tree" Icon="IconName.Branching" Description="An explorer's navigation tree (WAI-ARIA tree): TreeItem rows nested by level, a chevron button for children, badges beside the label." data-ui-component="Tree">
+        <Tree Label="Example tree">
+            <TreeItem Text="Plan" Expanded="@_galleryTreeOpen" ExpandedChanged="v => _galleryTreeOpen = v">
+                <TreeItem Text="Phase 1" Level="2" OnSelect="() => { }" />
+                <TreeItem Text="Phase 2" Level="2" OnSelect="() => { }"><Badges><Tag Text="3 tasks" /></Badges></TreeItem>
+            </TreeItem>
+        </Tree>
+    </Card>
+
+    <Card Title="TreeItem" Icon="IconName.ChevronRight" Description="One row of the Tree: text or Content, Icon, Badges, Expanded, Selected and OnSelect; Level indents it." data-ui-component="TreeItem">
+        <Tree Label="Single row">
+            <TreeItem Text="A row without children" Selected="true" OnSelect="() => { }" />
+        </Tree>
+    </Card>
+
     <Card Title="PageTitleRow" Icon="IconName.FileText" Description="A page's title row: the h1, what sits beside it, and a Status slot at the right (the tool pages' ReadinessPill). The app's PageHeader uses it." data-ui-component="PageTitleRow">
         <PageTitleRow Title="Example tool">
             <Status><ReadinessPill Report="@_galleryNotReady" TestId="gallery-title-pill" /></Status>
@@ -473,6 +506,7 @@
 </div>
 
 @code {
+    private bool _galleryTreeOpen = true;
     private const string _galleryDiff = "diff --git a/testdata/qa.json b/testdata/qa.json\nindex 1..2 100644\n--- a/testdata/qa.json\n+++ b/testdata/qa.json\n@@ -3,3 +3,3 @@\n   \"inputs\": {\n-    \"child.birkId\": \"B022-0098\",\n+    \"child.birkId\": \"B022-0059\",\n   }\n";
     private string _text = "", _select = "";
     private string _notes = "", _radio = "attended";

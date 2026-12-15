@@ -1,0 +1,11 @@
+@* 2026-12-15 (explorer template): the kit tree (WAI-ARIA tree) for an explorer's navigation: a list of TreeItem rows, nested by ChildContent.
+   Generic: the caller supplies the items, their text and badges, in the page's language. *@
+<div class="@UiClass.Join("ui-tree", Class)" role="tree" aria-label="@Label" data-ui-tree @attributes="AdditionalAttributes">@ChildContent</div>
+
+@code {
+    /// <summary>The tree's accessible name (e.g. «Requirements»).</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

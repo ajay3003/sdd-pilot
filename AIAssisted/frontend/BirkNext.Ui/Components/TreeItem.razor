@@ -1,0 +1,72 @@
+@* 2026-12-15 (explorer template): one row of the kit Tree. A row with children has the kit expand/collapse button (a chevron with an accessible
+   name); the row itself is a plain kit button when it can be chosen (OnSelect), so keyboard and screen readers work without page markup.
+   Badges sit right after the text (rule 8: the status beside its label). The extra attributes (data-testid …) go on the treeitem. *@
+<div class="@UiClass.Join("ui-tree-item", Selected ? "is-selected" : null, Class)" role="treeitem" aria-level="@Level" aria-selected="@(Selected ? "true" : "false")"
+     aria-expanded="@(HasChildren ? (Expanded ? "true" : "false") : null)" @attributes="AdditionalAttributes">
+    <div class="ui-tree-row" style="--ui-tree-level: @(Level - 1)">
+        @if (HasChildren)
+        {
+            <Button Variant="ButtonVariant.Plain" Size="UiSize.Sm" Icon="@(Expanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="ui-tree-toggle"
+                    AriaLabel="@($"{(Expanded ? CollapseLabel : ExpandLabel)} {Text}".Trim())" Title="@(Expanded ? CollapseLabel : ExpandLabel)"
+                    OnClick="ToggleAsync" data-testid="@ToggleTestId" />
+        }
+        else
+        {
+            <span class="ui-tree-spacer" aria-hidden="true"></span>
+        }
+        @if (OnSelect.HasDelegate)
+        {
+            <Button Variant="ButtonVariant.Plain" Class="ui-tree-label" Title="@Title" Pressed="@(Selected ? true : null)" OnClick="SelectAsync" data-testid="@LabelTestId">
+                @if (Icon is { } icon) { <Icon Name="icon" /> }
+                @(Content ?? (RenderFragment)(b => b.AddContent(0, Text)))
+            </Button>
+        }
+        else
+        {
+            <span class="ui-tree-label" title="@Title" data-testid="@LabelTestId">
+                @if (Icon is { } icon) { <Icon Name="icon" /> }
+                @(Content ?? (RenderFragment)(b => b.AddContent(0, Text)))
+            </span>
+        }
+        @if (Badges is not null) { <span class="ui-tree-badges">@Badges</span> }
+    </div>
+    @if (HasChildren && Expanded)
+    {
+        <div class="ui-tree-group" role="group">@ChildContent</div>
+    }
+</div>
+
+@code {
+    /// <summary>The row's text (also the expand button's accessible name).</summary>
+    [Parameter] public string Text { get; set; } = "";
+    /// <summary>Richer row content instead of <see cref="Text"/>.</summary>
+    [Parameter] public RenderFragment? Content { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public RenderFragment? Badges { get; set; }
+    /// <summary>The children (TreeItem rows at Level + 1).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Whether the row has children (default: it has ChildContent).</summary>
+    [Parameter] public bool? Expandable { get; set; }
+    [Parameter] public bool Expanded { get; set; }
+    [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback OnSelect { get; set; }
+    [Parameter] public int Level { get; set; } = 1;
+    [Parameter] public string ExpandLabel { get; set; } = "Expand";
+    [Parameter] public string CollapseLabel { get; set; } = "Collapse";
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? ToggleTestId { get; set; }
+    [Parameter] public string? LabelTestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool HasChildren => Expandable ?? ChildContent is not null;
+
+    private async Task ToggleAsync()
+    {
+        Expanded = !Expanded;
+        await ExpandedChanged.InvokeAsync(Expanded);
+    }
+
+    private Task SelectAsync() => OnSelect.InvokeAsync();
+}
