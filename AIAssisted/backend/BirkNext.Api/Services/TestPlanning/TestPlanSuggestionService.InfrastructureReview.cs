@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using BirkNext.InfrastructureReview;
 using BirkNext.SourceDomains;
 using BirkNext.TestPlanning;
+using Microsoft.EntityFrameworkCore;
 
 namespace BirkNext.Api.Services.TestPlanning;
 
@@ -81,14 +82,14 @@ public static class InfrastructureTestPlans
         },
         new()
         {
-            Id = "INFRA-05", Title = "QA og TT02 er satt opp likt", Priority = "P2", EstimateMinutes = 5,
-            Purpose = "Vite om QA og TT02 er satt opp forskjellig før du sammenligner testresultater mellom dem.",
+            Id = "INFRA-05", Title = "QA og de andre testmiljøene er satt opp likt", Priority = "P2", EstimateMinutes = 5,
+            Purpose = "Vite om QA og de andre testmiljøene koden deklarerer, er satt opp forskjellig før du sammenligner testresultater mellom dem.",
             Preconditions = [.. Preconditions],
-            Steps = [new("Åpne Infrastructure Review → Checks → «Drift between QA and TT02».", "Raden «… are declared the same way», eller en liste over forskjeller."),
+            Steps = [new("Åpne Infrastructure Review og se funnene under «Drift».", "Ingen funn under «Drift», eller en liste over forskjeller. Med bare ett testmiljø er det ingenting å sammenligne."),
                      new("For hver forskjell: spør utviklerne om den er tilsiktet.", "Hver forskjell er forklart eller meldt som feil.")],
             TestData = "Ingen: bare lesing.", Evidence = "Listen over forskjeller med svaret for hver.",
             TestKind = ScenarioTestKind.Technical, ExecutionMethod = TestExecutionMethod.Manual, TestType = TestCaseType.Integration,
-            Technical = Tool(), Environment = "QA", ExpectedResult = "Ingen uforklarte forskjeller mellom QA og TT02.",
+            Technical = Tool(), Environment = "QA", ExpectedResult = "Ingen uforklarte forskjeller mellom QA og de andre testmiljøene.",
         },
     ];
 
@@ -101,7 +102,7 @@ public static class InfrastructureTestPlans
             DeliveryLabel = "Infrastruktur",
             Description =
             [
-                "Røyktest av infrastrukturen i QA etter en endring i Terraform: adressene svarer, helsesjekkene svarer, bare HTTPS, appene når hemmelighetene sine, og QA og TT02 er satt opp likt.",
+                "Røyktest av infrastrukturen i QA etter en endring i Terraform: adressene svarer, helsesjekkene svarer, bare HTTPS, appene når hemmelighetene sine, og QA og de andre testmiljøene er satt opp likt.",
                 "Alle testtilfellene er bare lesing og kjøres av en tester i QA. BirkNext kontakter aldri et miljø, og produksjon testes aldri.",
                 "Overlates til utviklerne og pipelinen (testes ikke her): terraform validate og plan, policy- og sikkerhetsskanning av Terraform (for eksempel tfsec eller Checkov), modultester og at deployen går gjennom. Denne planen sjekker bare det en tester ser i QA etterpå.",
             ],
@@ -143,6 +144,29 @@ public sealed partial class TestPlanSuggestionService
     private static bool IsInfrastructurePlan(string? seedKey, string planName) =>
         InfrastructureTestPlans.IsKey(seedKey) || string.Equals(planName, InfrastructureReviewNames.SmokePlanName, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 2026-12-15 (bug: «No infrastructure testplan yet» although Terraform for QA was imported). Cause: the seed condition read only the project's
+    /// OWN import snapshot (<see cref="ToolSeededDefinitionsAsync"/> → the current specification catalog's snapshot, e.g. the app ZIP), while the
+    /// Terraform is imported from a separate ZIP (Prosjektkilder › Infrastruktur) into a snapshot of its own — the one Infrastructure Review reads.
+    /// So the app snapshot had no Terraform, the condition was false and nothing was seeded. Fix: the snapshot the page reviews seeds the project's
+    /// plan by the same rule (non-production Terraform, the project's application, add-missing only, never a second plan). Never shown as present
+    /// when it is not: nothing is created when that snapshot has no non-production Terraform or the project has no import.
+    /// </summary>
+    internal async Task EnsureInfrastructurePlanForAsync(string projectKey, Guid snapshotId, CancellationToken ct)
+    {
+        if (!await InfrastructureAppliesAsync(snapshotId, ct)) return;
+        var key = TestScenarioDiscoveryService.Key(projectKey);
+        (string? Application, IReadOnlyCollection<string> Paths) facts;
+        try { facts = await ImportFactsAsync(key, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return; }
+        if (facts.Application is not { Length: > 0 } application) return;
+        var definition = InfrastructureTestPlans.Definition(application);
+        await PermanentGate.WaitAsync(ct);
+        try { await EnsurePermanentPlanAsync(definition, key, application, ct); }
+        catch (Exception e) when (e is TestPlanException or DbUpdateException or InvalidOperationException) { PermanentPlanErrors[definition.Key] = e.Message; }
+        finally { PermanentGate.Release(); }
+    }
+
     /// <summary>Story closure check: every recorded result of the project's «Infrastruktur røyktest i QA» (seeded key, or a plan of that name) —
     /// case, status, when and in which testmiljø.</summary>
     public async Task<List<BirkNext.Api.Services.StoryClosure.ClosureSmokeResult>> InfrastructureSmokeResultsAsync(string projectKey, CancellationToken ct)
@@ -160,11 +184,14 @@ public sealed partial class TestPlanSuggestionService
 
     /// <summary>Infrastructure Review → Testplan: the project's «Infrastruktur røyktest i QA» (seeded first, add-missing only) and any plan whose cases
     /// use Infrastructure Review (archived flagged, deleted left out), each case with the latest result in the plan's current round.</summary>
-    public async Task<List<InfraPlanView>> InfrastructurePlansAsync(string? projectKey, CancellationToken ct)
+    /// <param name="reviewedSnapshotId">2026-12-15: the snapshot Infrastructure Review shows. Its Terraform seeds the plan too (see
+    /// <see cref="EnsureInfrastructurePlanForAsync"/>).</param>
+    public async Task<List<InfraPlanView>> InfrastructurePlansAsync(string? projectKey, CancellationToken ct, Guid? reviewedSnapshotId = null)
     {
         var list = new List<InfraPlanView>();
         if (string.IsNullOrWhiteSpace(projectKey)) return list;
         await EnsurePermanentPlansAsync(projectKey, ct);
+        if (reviewedSnapshotId is { } reviewed) await EnsureInfrastructurePlanForAsync(projectKey, reviewed, ct);
         foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct))
         {
             var seeded = IsInfrastructurePlan(plan.SeedKey, plan.PlanName);

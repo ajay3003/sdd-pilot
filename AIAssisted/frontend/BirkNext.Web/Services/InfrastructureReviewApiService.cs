@@ -12,7 +12,9 @@ public interface IInfrastructureReviewApiService
 {
     Task<InfraReviewSources> SourcesAsync(CancellationToken ct = default);
     Task<(InfraReviewResult? Result, string? Error)> ReviewAsync(InfraReviewRequest request, CancellationToken ct = default);
-    Task<(InfraTestplansView? View, string? Error)> TestplansAsync(string? projectKey, CancellationToken ct = default);
+    /// <param name="snapshotId">2026-12-15: the snapshot the page reviews; its Terraform seeds «Infrastruktur røyktest i QA» when the project's own
+    /// import has none (the Terraform is often a separate import).</param>
+    Task<(InfraTestplansView? View, string? Error)> TestplansAsync(string? projectKey, CancellationToken ct = default, Guid? snapshotId = null);
 }
 
 public sealed class InfrastructureReviewApiService(HttpClient http) : IInfrastructureReviewApiService
@@ -37,11 +39,12 @@ public sealed class InfrastructureReviewApiService(HttpClient http) : IInfrastru
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return (null, BackendRequestClassifier.FromException("Infrastructure Review", e, "POST " + Base, ct).UserMessage); }
     }
 
-    public async Task<(InfraTestplansView? View, string? Error)> TestplansAsync(string? projectKey, CancellationToken ct = default)
+    public async Task<(InfraTestplansView? View, string? Error)> TestplansAsync(string? projectKey, CancellationToken ct = default, Guid? snapshotId = null)
     {
         try
         {
-            var url = $"{Base}/testplans{(projectKey is { Length: > 0 } p ? $"?projectKey={Uri.EscapeDataString(p)}" : "")}";
+            var url = $"{Base}/testplans{(projectKey is { Length: > 0 } p ? $"?projectKey={Uri.EscapeDataString(p)}" : "")}"
+                + (snapshotId is { } id ? $"{(projectKey is { Length: > 0 } ? "&" : "?")}snapshotId={id}" : "");
             using var response = await http.GetAsync(url, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<InfraTestplansView>(Json, ct), null);
             return (null, await MessageAsync(response, "The testplans could not be read", ct));

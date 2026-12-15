@@ -26,11 +26,12 @@ public sealed class InfrastructureReviewController(IInfrastructureReviewService 
         Ok(await service.ReviewAsync(request ?? new(null, []), ct));
 
     [HttpGet("testplans")]
-    public async Task<ActionResult<InfraTestplansView>> Testplans([FromQuery] string? projectKey, CancellationToken ct)
+    public async Task<ActionResult<InfraTestplansView>> Testplans([FromQuery] string? projectKey, [FromQuery] Guid? snapshotId, CancellationToken ct)
     {
         if (HttpContext?.RequestServices.GetService(typeof(TestPlanSuggestionService)) is not TestPlanSuggestionService plans)
             return Ok(new InfraTestplansView([], InfrastructureReviewNames.SmokePlanName));
-        return Ok(new InfraTestplansView(await plans.InfrastructurePlansAsync(projectKey, ct), InfrastructureReviewNames.SmokePlanName));
+        // 2026-12-15: the snapshot the page reviews (its Terraform is often a separate import) seeds the plan too.
+        return Ok(new InfraTestplansView(await plans.InfrastructurePlansAsync(projectKey, ct, snapshotId), InfrastructureReviewNames.SmokePlanName));
     }
 
     /// <summary>Story closure hook: does a story that changes these paths touch the infrastructure, and what to run.</summary>

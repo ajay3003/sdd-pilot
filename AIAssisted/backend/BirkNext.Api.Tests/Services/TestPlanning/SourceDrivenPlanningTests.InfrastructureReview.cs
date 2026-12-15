@@ -77,6 +77,55 @@ public sealed partial class SourceDrivenPlanningTests
         (await x.Plans.InfrastructurePlansAsync(project, default)).Should().BeEmpty();
     }
 
+    /// <summary>A Source Analysis snapshot of its own (no specification catalog): the Terraform ZIP imported beside the project's app ZIP.</summary>
+    private async Task<Guid> SeparateSnapshotAsync(string repositoryKey, SourceEvidenceDomainsSnapshot? domains)
+    {
+        var id = Guid.NewGuid();
+        await using var db = Context();
+        db.IqrSourceSnapshots.Add(new IqrSourceSnapshotRecord
+        {
+            Id = id, EnvironmentId = "", IntegrationId = IqrSourceStore.SourceAnalysisOwner, AnalyzedAt = DateTimeOffset.UtcNow,
+            EvidenceJson = JsonSerializer.Serialize(new IqrSourceSnapshot
+            {
+                Id = id, Archive = new SourceArchive("infra.zip", Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 10, "infra.zip"), AnalyzedAt = DateTimeOffset.UtcNow,
+                Repository = new SourceRepositoryIdentity(repositoryKey, repositoryKey.ToUpperInvariant(), "Archive file name"), EvidenceDomains = domains,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    [Fact]
+    public async Task Infrastruktur_royktest_is_seeded_from_the_reviewed_Terraform_snapshot_when_the_app_import_has_none()
+    {
+        // 2026-12-15 bug: the project's app ZIP holds no Terraform; the Terraform came in a separate import (its own snapshot), which Infrastructure
+        // Review reads. The seed condition read only the app snapshot, so the Testplan tab said «No infrastructure testplan yet».
+        var project = await ImportWithInfrastructureAsync("import-shop-app-only", "shop-app", null);
+        var terraform = await SeparateSnapshotAsync("shop-iac", InfrastructureReviewRulesTests.Shop());
+        await using var db = Context();
+        var x = Services(db);
+
+        (await x.Plans.InfrastructurePlansAsync(project, default)).Should().BeEmpty("without the reviewed snapshot the app import alone has no Terraform");
+        (await InfrastructureRowsAsync(db, "shop-app")).Should().BeEmpty();
+
+        var listed = await x.Plans.InfrastructurePlansAsync(project, default, terraform);
+        listed.Should().ContainSingle(p => p.PlanName == InfrastructureReviewNames.SmokePlanName).Which.Cases.Should().HaveCount(5);
+        await x.Plans.InfrastructurePlansAsync(project, default, terraform);
+        (await InfrastructureRowsAsync(db, "shop-app")).Should().ContainSingle("opening the page again never seeds a second plan");
+    }
+
+    [Fact]
+    public async Task A_reviewed_snapshot_without_Terraform_seeds_nothing()
+    {
+        var project = await ImportWithInfrastructureAsync("import-shop-app-noiac", "shop-app2", null);
+        var other = await SeparateSnapshotAsync("shop-docs", null);
+        await using var db = Context();
+        var x = Services(db);
+
+        (await x.Plans.InfrastructurePlansAsync(project, default, other)).Should().BeEmpty("never shown as present when it is not");
+        (await InfrastructureRowsAsync(db, "shop-app2")).Should().BeEmpty();
+    }
+
     [Fact]
     public void The_definition_is_valid_editable_and_says_what_is_left_to_the_developers()
     {
