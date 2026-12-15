@@ -90,8 +90,8 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Story closure check | `Pages/StoryClosureCheck.razor` | Check story, Create cases | own list (check rows) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
 | Backup & Transfer | `Pages/WorkspaceTransfer.razor` | Create package, Apply import | own list (transfer readiness) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
 | Demo projects | `Pages/SampleProjects.razor` | Import a demo | none | not needed: one-click import of a bundled demo; nothing to prepare | — |
-| Source Analysis | `Pages/SourceAnalysis.razor` | Upload, import | none | other: ExplorerPage; import and browse | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | none | none | other: ExplorerPage; browse only | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
+| Source Analysis | `Pages/SourceAnalysis.razor` | Upload, import | none | other: ExplorerPage; import and browse | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | none | none | other: ExplorerPage; browse only | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
 | Generated Documentation Explorer | `Pages/GeneratedDocumentationExplorer.razor` | Import | none | other: ExplorerPage; import and browse | done (ExplorerPage job; explorer-inventory.md) |
 | Delivery Overview | `Pages/DeliveryOverview.razor` | Open report | none | other: DashboardPage; an overview, its report link opens Delivery Reporting | done (DashboardPage job; dashboard-inventory.md) |
 
@@ -103,19 +103,19 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | All modules | `Pages/AllModules.razor` | none | none | other: DashboardPage; module overview | done (DashboardPage job; dashboard-inventory.md) |
 | Technology & Analysis Coverage | `Pages/TechnologyCoverage.razor` | Open analysis | none | other: DashboardPage; coverage overview | done (DashboardPage job; dashboard-inventory.md) |
 | Generated Documentation Health | `Pages/GeneratedDocumentationHealthPage.razor` | Run diagnostics | none | other: ReviewPage job; a health review whose Run reads the stored snapshot the tester picks, nothing else to prepare (dashboard-inventory.md: not a dashboard) | ReviewPage job |
-| Test Execution & Evidence | `Pages/ExecutionResults.razor` | Export, delete run | none | other: ExplorerPage; browse runs, export needs nothing | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| System Understanding | `Pages/SystemUnderstanding.razor` | Approve a candidate | none | other: ExplorerPage; approving a listed item needs nothing else | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
+| Test Execution & Evidence | `Pages/ExecutionResults.razor` | Export, delete run | none | other: ExplorerPage; browse runs, export needs nothing | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| System Understanding | `Pages/SystemUnderstanding.razor` | Approve a candidate | none | other: ExplorerPage; approving a listed item needs nothing else | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
 | Specification Explorer | `Pages/SpecificationExplorer.razor` | Analyse | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |
 | Plan Explorer | `Pages/PlanExplorer.razor` | none | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |
 | Task Explorer | `Pages/TaskExplorer.razor` | none | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |
 | Constitution Explorer | `Pages/ConstitutionExplorer.razor` | none | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |
 | Data Model Explorer | `Pages/DataModelExplorer.razor` | Export | none | other: ExplorerPage; browse, export needs nothing | done (ExplorerPage job; explorer-inventory.md) |
 | Privacy Impact Explorer | `Pages/DpiaExplorer.razor` | none | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |
-| Requirements Traceability | `Pages/ArtifactTraceability.razor` | none | none | other: ExplorerPage; browse links | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| Requirements Traceability (legacy) | `Pages/Traceability.razor` | none | none | other: ExplorerPage; browse links | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| Code Traceability | `Pages/CodeTraceability.razor` | none | none (readiness panel of the evidence) | other: ExplorerPage; browse links | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| Change Traceability | `Pages/ImplementationTraceability.razor` | Export HTML | none | other: ExplorerPage; browse, export needs nothing | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
-| Impact Analysis | `Pages/ImpactAnalysis.razor` | none | none | other: ExplorerPage; compares two chosen snapshots | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
+| Requirements Traceability | `Pages/ArtifactTraceability.razor` | none | none | other: ExplorerPage; browse links | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| Requirements Traceability (legacy) | `Pages/Traceability.razor` | none | none | other: ExplorerPage; browse links | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| Code Traceability | `Pages/CodeTraceability.razor` | none | none (readiness panel of the evidence) | other: ExplorerPage; browse links | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| Change Traceability | `Pages/ImplementationTraceability.razor` | Export HTML | none | other: ExplorerPage; browse, export needs nothing | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
+| Impact Analysis | `Pages/ImpactAnalysis.razor` | none | none | other: ExplorerPage; compares two chosen snapshots | done (ExplorerPage migration — remaining explorers; explorer-inventory.md) |
 | Integration Journeys | `Pages/IntegrationJourneys.razor` | none | none | not needed: list of declared journeys | — |
 | Declared Integration Journeys | `Pages/DeclaredIntegrationJourneys.razor` | Save a declaration | none | not needed: an editor; saving needs nothing else | — |
 
