@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | | Pages and tabs |
 |---|---|
-| On the template (`yes`) | 24 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway and Messaging Review on ReviewPage) |
-| Needs it, engine today (tool pages) | 7 tool pages: Infrastructure (its redesign job); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
+| On the template (`yes`) | 25 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging and Infrastructure Review on ReviewPage) |
+| Needs it, engine today (tool pages) | 6 tool pages: API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 80 rows; 19 files on the G6c baseline (8 tool pages + 11 of part B; was 38 before part A) |
+| In all | 80 rows; 17 files on the G6c baseline (6 tool pages + 11 of part B; was 38 before part A) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -50,7 +50,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Page / tab | Source | Action | Readiness today | Template | Migrated by |
 |---|---|---|---|---|---|
 | Gateway Review | `Pages/GatewayReview.razor` | Run checks | engine | yes (ReviewPage) | done (Gateway redesign job; review-inventory.md) |
-| Infrastructure Review | `Pages/InfrastructureReview.razor` | Run checks | engine | needed (ReviewPage) | Infrastructure redesign job |
+| Infrastructure Review | `Pages/InfrastructureReview.razor` | Check again | engine | yes (ReviewPage) | done (Infrastructure redesign job; review-inventory.md) |
 | Messaging Review | `Pages/MessagingReview.razor` | Run stand-in checks | engine | yes (ReviewPage) | done (Messaging redesign job; review-inventory.md) |
 | Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | needed (ReviewPage) | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | needed (ReviewPage) | Tool-pages job |
@@ -155,3 +155,9 @@ through `<ReadinessPage>` with the slots Setup → (card) → Action → Results
 **Selectors and journeys.** Keep the pages' test ids (ReadinessPage's `TestIdPrefix` produces `<prefix>-readiness-pill`, `-readiness-card`,
 `-lead`, `-guide-link`, `-views`, `-tab-…`). Run each migrated page's Playwright journey class (targeted) and the guards; lower
 `UiRulesGuardTests.Ceilings` with the baseline.
+
+**Follow-up (from the Infrastructure Review job, 2026-12-15): message receipts are personal data.** A message receipt («kvittering») can carry
+the reporter's identity in its recipient field (seen in a real receiver's receipt payload). No privacy-family detector exists in the repository
+yet, so nothing recognises a receipt payload as a personal-data flow. When the DPIA / privacy review gets its own page or job: classify
+receipt and kvittering payloads (recipient, sender, reporter fields) as a personal-data flow, with a test of that shape (a receipt whose
+recipient holds a person's identity is flagged; a receipt with only a system id is not).

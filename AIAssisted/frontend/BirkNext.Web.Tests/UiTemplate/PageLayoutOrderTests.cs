@@ -100,9 +100,8 @@ public sealed class PageLayoutOrderTests
     [InlineData("Pages/FrontendQualityReview.razor")]
     [InlineData("Pages/PerformanceTestReview.razor")]
     [InlineData("Pages/PipelineReview.razor")]
-    [InlineData("Pages/InfrastructureReview.razor")]
     [InlineData("Pages/ResilienceReview.razor")]
-    // Dependency Review, Gateway Review and Messaging Review left this list on 2026-12-15: they render through the kit ReviewPage, whose ReadinessPage holds the one pill and the
+    // Dependency Review, Gateway Review, Messaging Review and Infrastructure Review left this list on 2026-12-15: they render through the kit ReviewPage, whose ReadinessPage holds the one pill and the
     // one card (ReviewPageTests G-RV1).
     public void Every_tool_page_has_the_readiness_pill_in_its_title_row_and_the_card(string file)
     {

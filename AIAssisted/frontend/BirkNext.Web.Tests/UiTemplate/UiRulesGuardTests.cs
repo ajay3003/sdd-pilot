@@ -28,7 +28,7 @@ public sealed class UiRulesGuardTests
     internal static readonly Dictionary<string, int> Ceilings = new(StringComparer.Ordinal)
     {
         ["g2-product-title"] = 11,
-        ["g3-long-text"] = 433,
+        ["g3-long-text"] = 431,
         ["g3-paragraphs"] = 642,
         ["g4-file-reference"] = 6,
         ["g5-disabled-without-reason"] = 418,
@@ -36,7 +36,7 @@ public sealed class UiRulesGuardTests
         ["g6-success-summary"] = 0,
         ["g6-repeated-readiness"] = 9,
         ["g6b-own-prerequisites"] = 53,
-        ["g6c-readiness-outside-template"] = 18,
+        ["g6c-readiness-outside-template"] = 17,
         ["g7-small-font"] = 1550,
         ["g7-far-end-status"] = 19,
     };

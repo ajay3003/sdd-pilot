@@ -26,7 +26,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
 |---|---|---|---|
 | Dependency Review | `Pages/DependencyReview.razor` | migrated | ReviewPage job (the model page) |
 | Gateway Review | `Pages/GatewayReview.razor` | migrated | Gateway redesign job (adapter `Services/GatewayReviewFindings.cs`; the shared G-WAF firewall check `shared/PublicRouteFirewallRules.cs`) |
-| Infrastructure Review | `Pages/InfrastructureReview.razor` | next | Infrastructure redesign job (its brief says ReviewPage) |
+| Infrastructure Review | `Pages/InfrastructureReview.razor` | migrated | Infrastructure redesign job (adapter `Services/InfrastructureReviewFindings.cs`; the shared G-WAF check and I-ALERT `shared/AlertDeploymentRules.cs`) |
 | Messaging Review | `Pages/MessagingReview.razor` | migrated | Messaging redesign job (adapter `Services/MessagingReviewFindings.cs`; kit SourcePicker; checks M-PBC, M-NOC) |
 | Resilience Review | `Pages/ResilienceReview.razor` | next | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | next | Tool-pages job |
