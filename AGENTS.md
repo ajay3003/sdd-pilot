@@ -4,7 +4,7 @@ Codex and other agents read this file; Claude reads CLAUDE.md (same content).
 
 ## UI rules (summary of [AIAssisted/docs/ui-rules.md](AIAssisted/docs/ui-rules.md); read it before any UI change)
 1. Reuse before build: a page with an action that needs prerequisites renders through the kit **ReadinessPage** (ReviewPage, ExplorerPage, DashboardPage for the other kinds).
-2. BirkNext.Ui kit only, icons included; a missing component is created in the kit with a UiGallery card, never raw HTML in a page.
+2. BirkNext.Ui kit only, icons included; a missing component is created in the kit with a UiGallery card, never raw HTML in a page (a row of tags = BadgeRow, a source filter = SourcePicker; never a page-local pill/badge class).
 3. Purpose first, in one line of at most 15 words; no explanatory paragraphs; long text lives in the user guide behind «Slik gjør du».
 4. No file names, file:line, code or variable names in visible text: SourceRef, CodeChip, tooltip or a fold-out.
 5. Generic titles: project and product names (M2LB, YARP, Terraform …) are evidence badges, never title words.

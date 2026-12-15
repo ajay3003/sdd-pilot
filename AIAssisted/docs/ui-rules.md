@@ -55,6 +55,8 @@ Ready / Ready with limits / Not ready. Every action with prerequisites shows the
 ### 8. Cards and badges, not full-width rows
 **Why:** the eye pairs a status with the label beside it. The status badge sits next to its label, never spread label | text | far-right pill.
 ✅ `<CheckRow Label="…" Status="…">` ❌ a flex row with `justify-content: space-between` and the pill at the far end. Guard: G7.
+A row of several tags or badges is the kit `<BadgeRow>`; a single label is `<Tag>`, an interactive one `<Chip>`, a count `<Badge>`.
+✅ `<BadgeRow><Tag …/><Tag …/></BadgeRow>` ❌ `<span class="xx-badges">` or any page-local pill/chip/badge/tag class. Guard: local-pill (UiTemplateSourceScanTests).
 
 ### 9. Setup above the action, results after
 **Why:** read top to bottom: choose, check, act, see. Long or advanced parts are folded. ReadinessPage fixes the order: Setup, card, Action, Results, Details, Diagram.
