@@ -26,8 +26,13 @@
 
 <PageTitle>System Settings — BirkNext</PageTitle>
 
-<PageHeader Title="System Settings"
-            Description="Manage feature visibility and platform configuration. Secrets are never shown.">
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title with the edit and diagnostics
+   actions, one purpose line with «How it works», and on the sections whose action checks something (Configuration Health, Git Sources,
+   Maintenance's data reset) the ONE pill and card from the shared engine. The other sections show no readiness (their cards say their state). *@
+<ReadinessPage Title="System Settings" TestIdPrefix="ss" Purpose="Manage feature visibility and platform configuration. Secrets are never shown."
+               GuideHref="@UserGuideContent.Href("system-settings")" Report="@SectionReadiness"
+               OnCheckAgain="@(_activeSection == "config-health" ? EventCallback.Factory.Create(this, RefreshOverviewAsync) : EventCallback.Empty)">
+<TitleContent>
     @if (_settings is not null)
     {
         @if (_isEditMode)
@@ -68,8 +73,8 @@
             }
         }
     }
-</PageHeader>
-
+</TitleContent>
+<ChildContent>
 @if (_saveSuccess is not null)
 {
     <div class="notification notification-success" role="status">@_saveSuccess</div>
@@ -772,9 +777,55 @@ else if (_settings is not null)
         </div>
     </div>
 }
+</ChildContent>
+</ReadinessPage>
 
 
 @code {
+    /// <summary>2026-12-15 (ReadinessPage migration): the readiness of the open section's check, as engine facts. Configuration Health: each
+    /// required check that fails is a Blocker, an optional one that fails or warns and an unavailable one are Limits. Git Sources: the administrator
+    /// setup and the failed checks (Blockers for an import from Git). Maintenance: switched on and resets allowed (Blockers for a data reset).
+    /// Null on every other section (no card).</summary>
+    private BirkNext.Ui.ReadinessReport? SectionReadiness
+    {
+        get
+        {
+            if (_settings is null) return null;
+            var facts = new List<BirkNext.Readiness.ReadinessFact>();
+            switch (_activeSection)
+            {
+                case "config-health":
+                    if (_configHealthReport is not { } report) return BirkNext.Ui.ReadinessReport.Checking("Reading the configuration checks …");
+                    foreach (var check in report.RequiredChecks)
+                        facts.Add(check.Status switch
+                        {
+                            SystemSettingsStatus.Pass => BirkNext.Readiness.ReadinessFact.Ok("Required", check.Name),
+                            SystemSettingsStatus.Fail => BirkNext.Readiness.ReadinessFact.Blocker("Required", check.Name, check.Message),
+                            _ => BirkNext.Readiness.ReadinessFact.Limit("Required", check.Name, check.Message),
+                        });
+                    foreach (var check in report.OptionalChecks.Where(x => x.Status != SystemSettingsStatus.Pass))
+                        facts.Add(BirkNext.Readiness.ReadinessFact.Limit("Optional", check.Name, check.Message));
+                    break;
+                case "git-sources":
+                    facts.Add(_gitPrerequisites > 0 ? BirkNext.Readiness.ReadinessFact.Blocker("Git", "Administrator setup", $"{_gitPrerequisites} to set up") with { Tip = "The Git Sources card below lists what to set up on this machine." }
+                        : BirkNext.Readiness.ReadinessFact.Ok("Git", "Administrator setup"));
+                    facts.Add(_gitFailures > 0 ? BirkNext.Readiness.ReadinessFact.Blocker("Git", "Connection checks", $"{_gitFailures} failed") with { Tip = "Check again in the Git Sources card after fixing them." }
+                        : BirkNext.Readiness.ReadinessFact.Ok("Git", "Connection checks"));
+                    break;
+                case "maintenance":
+                    facts.Add(MaintenanceOn ? BirkNext.Readiness.ReadinessFact.Ok("Maintenance", "Maintenance switched on")
+                        : BirkNext.Readiness.ReadinessFact.Blocker("Maintenance", "Maintenance switched on", "off", new("Open Feature Visibility", "admin/system-settings?section=feature-visibility"))
+                            with { Tip = _settings.FeatureVisibility.MaintenanceReason ?? "Maintenance is turned off in Feature Visibility." });
+                    facts.Add(_settings.Maintenance.ResetAllowed ? BirkNext.Readiness.ReadinessFact.Ok("Maintenance", "Resets allowed here")
+                        : BirkNext.Readiness.ReadinessFact.Blocker("Maintenance", "Resets allowed here", _settings.Maintenance.ResetNotAllowedReason));
+                    break;
+                default:
+                    return null;
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
+    }
+
     /// <summary>2026-12-06: when Maintenance switches itself off. Without an end time it runs in the Development environment (always open) or with
     /// the time limit set to 0 — before, the banner said only «after a reset», which read as if the 60-minute limit was missing.</summary>
     private string MaintenanceOffLine => _settings?.FeatureVisibility.MaintenanceOpenUntil is { } until
