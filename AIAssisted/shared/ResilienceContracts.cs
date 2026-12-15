@@ -138,7 +138,13 @@ public sealed record ResilienceSnapshotOption(Guid Id, string ArchiveName, DateT
 public sealed record ResilienceReviewSources(bool SourceAnalysisEnabled, IReadOnlyList<ResilienceSnapshotOption> Snapshots, Guid? DefaultSnapshotId);
 
 /// <summary>GET api/resilience-review: the three layers' facts of one snapshot (the page builds the overview per environment itself).</summary>
-public sealed record ResilienceReviewResult(Guid? SnapshotId, string? ArchiveName, DateTimeOffset? AnalyzedAt, IReadOnlyList<string> Services, IReadOnlyList<ResilienceFactSet> Layers);
+public sealed record ResilienceReviewResult(Guid? SnapshotId, string? ArchiveName, DateTimeOffset? AnalyzedAt, IReadOnlyList<string> Services, IReadOnlyList<ResilienceFactSet> Layers)
+{
+    public IReadOnlyList<HealthDependencyEvidence> HealthDependencyEvidence { get; init; } = [];
+}
+
+/// <summary>A readiness endpoint compared with the external dependencies used by its host project.</summary>
+public sealed record HealthDependencyEvidence(string Endpoint, IReadOnlyList<string> DependenciesNotChecked, string File, int Line, string? DeliberateLimit = null);
 
 /// <summary>The adapter every layer comes through. Keep implementations small: read the snapshot, return the layer's facts.</summary>
 public interface IResilienceFactSource

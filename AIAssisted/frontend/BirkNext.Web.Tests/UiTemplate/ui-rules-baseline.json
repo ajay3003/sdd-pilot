@@ -174,10 +174,8 @@
     "Pages/ObservedJourneyPanel.razor": 1,
     "Pages/ParquetViewer.razor": 4,
     "Pages/PerformanceTestReview.razor": 8,
-    "Pages/PipelineReview.razor": 13,
     "Pages/ProjectImport.razor": 5,
     "Pages/QualityReview.razor": 5,
-    "Pages/ResilienceReview.razor": 1,
     "Pages/SampleProjects.razor": 1,
     "Pages/SchemaStudio.razor": 8,
     "Pages/SnapshotBrowser.razor": 3,
@@ -189,7 +187,8 @@
     "Pages/TestDataPage.razor": 3,
     "Pages/TestPlanSuggestions.razor": 20,
     "Pages/UiTestAutomationPlans.razor": 3,
-    "Pages/WorkspaceTransfer.razor": 1
+    "Pages/WorkspaceTransfer.razor": 1,
+    "Pages/PipelineReview.razor": 9
   },
   "g3-paragraphs": {
     "Pages/Admin/SystemSettings.razor": 11,
@@ -215,7 +214,7 @@
     "Pages/ManualTestingRun.razor": 9,
     "Pages/ParquetViewer.razor": 14,
     "Pages/PerformanceTestReview.razor": 41,
-    "Pages/PipelineReview.razor": 35,
+    "Pages/PipelineReview.razor": 27,
     "Pages/ProjectImport.razor": 28,
     "Pages/QualityReview.razor": 14,
     "Pages/SchemaStudio.razor": 54,
@@ -230,7 +229,6 @@
   "g4-file-reference": {
     "Components/Guide/GuideGovernance.razor": 2,
     "Components/Guide/GuideProject.razor": 2,
-    "Pages/ResilienceReview.razor": 1,
     "Pages/SampleProjects.razor": 1
   },
   "g5-disabled-without-reason": {
@@ -339,8 +337,7 @@
   "g6-repeated-readiness": {
     "Pages/ApiQualityReview.razor": 2,
     "Pages/IntegrationQualityReview.razor": 2,
-    "Pages/PerformanceTestReview.razor": 2,
-    "Pages/PipelineReview.razor": 3
+    "Pages/PerformanceTestReview.razor": 2
   },
   "g6-success-summary": {},
   "g6b-own-prerequisites": {
@@ -383,9 +380,7 @@
     "Pages/IntegrationTopologyPage.razor": 1,
     "Pages/ParquetViewer.razor": 1,
     "Pages/PerformanceTestReview.razor": 1,
-    "Pages/PipelineReview.razor": 1,
     "Pages/QualityReview.razor": 1,
-    "Pages/ResilienceReview.razor": 1,
     "Pages/SchemaStudio.razor": 1,
     "Pages/TaskToSpecAlignment.razor": 1,
     "Pages/TestCoverageReview.razor": 1

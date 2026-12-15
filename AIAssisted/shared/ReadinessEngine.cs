@@ -49,8 +49,8 @@ public sealed record ReadinessFact(ReadinessFactKind Kind, string Area, string L
     public static ReadinessFact Ok(string area, string label, string? detail = null) => new(ReadinessFactKind.Ok, area, label, detail);
 }
 
-/// <summary>Optional wording for the summary. The engine still decides the state and always names the limits.</summary>
-public sealed record ReadinessLines(string? Ready = null, string? Limits = null, string? NotReady = null, string? Checking = null);
+/// <summary>Optional wording for the summary. The engine still decides the state; limit facts are named unless IncludeLimitFacts is false.</summary>
+public sealed record ReadinessLines(string? Ready = null, string? Limits = null, string? NotReady = null, string? Checking = null, bool IncludeLimitFacts = true);
 
 /// <summary>The engine's answer: the state, one never-contradictory summary, what is missing (blockers first, then limits), the tooltip, the Run
 /// disabled reason and when it was checked.</summary>
@@ -99,7 +99,7 @@ public static class ReadinessEngine
         if (blockers.Count > 0)
             return new(ReadinessState.NotReady, Sentence(lines?.NotReady) ?? Sentence(blockers[0].Text)!, ordered, checkedAt);
         if (limits.Count > 0)
-            return new(ReadinessState.ReadyWithLimits, LimitsSummary(lines?.Limits ?? lines?.Ready, limits), ordered, checkedAt);
+            return new(ReadinessState.ReadyWithLimits, LimitsSummary(lines?.Limits ?? lines?.Ready, limits, lines?.IncludeLimitFacts ?? true), ordered, checkedAt);
         var ready = Sentence(lines?.Ready) ?? "Ready to run.";
         return new(ReadinessState.Ready, ready, ordered, checkedAt);
     }
@@ -112,7 +112,7 @@ public static class ReadinessEngine
         _ => "Checking…",
     };
 
-    private static string LimitsSummary(string? line, IReadOnlyList<ReadinessFact> limits)
+    private static string LimitsSummary(string? line, IReadOnlyList<ReadinessFact> limits, bool includeLimitFacts)
     {
         var text = Sentence(line) ?? "Ready to run.";
         if (!text.StartsWith(ReadyWithLimitsLabel, StringComparison.Ordinal))
@@ -120,6 +120,7 @@ public static class ReadinessEngine
                 : text == "Ready." ? $"{ReadyWithLimitsLabel}."
                 : text.StartsWith("Ready ", StringComparison.Ordinal) ? $"{ReadyWithLimitsLabel}: r{text[1..]}"
                 : $"{ReadyWithLimitsLabel}: {text}";
+        if (!includeLimitFacts) return text;
         var names = limits.Select(l => l.Text.Trim().TrimEnd('.')).ToList();
         if (names.All(n => text.Contains(n, StringComparison.Ordinal))) return text;
         return $"{text} {(names.Count == 1 ? "Limit" : $"{names.Count} limits")}: {string.Join("; ", names)}.";

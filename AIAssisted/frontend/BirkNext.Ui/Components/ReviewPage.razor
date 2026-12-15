@@ -219,6 +219,7 @@
     [Parameter] public string? ResultIdentity { get; set; }
     /// <summary>Filters for the findings (e.g. decisions), above the groups.</summary>
     [Parameter] public RenderFragment? FindingsToolbar { get; set; }
+    [Parameter] public Func<ReviewFinding, bool>? FindingFilter { get; set; }
     /// <summary>More on a finding's card after its fix (e.g. accept/dismiss decisions).</summary>
     [Parameter] public RenderFragment<ReviewFinding>? FindingActions { get; set; }
     [Parameter] public string? NoFindingsText { get; set; }
@@ -273,19 +274,20 @@
     /// <summary>The summary, from the same findings as the cards.</summary>
     public ReviewSummary Summary => ReviewFindings.Summarize(Findings, Coverage);
 
-    /// <summary>The pill's and card's report: the page's prerequisites (<see cref="Report"/>) plus a blocker for the High/Critical findings, so the
-    /// pill says the same as the summary. The action keeps <see cref="Report"/> (ReadinessPage.ActionReport): findings never disable it.</summary>
+    /// <summary>The pill and card include prerequisites and every review summary fact. The action keeps the separate prerequisite report, so review
+    /// findings never disable Run.</summary>
     public ReadinessReport? PillReport
     {
         get
         {
-            if (Report is not { } report || report.State is ToolReadinessState.Checking or ToolReadinessState.NotReady) return Report;
-            var serious = Summary.Evaluation.Blockers.FirstOrDefault(f => f.Area == "findings");
-            return serious is null ? report : ReadinessReport.Evaluate([serious, .. report.Evaluation.Facts], checkedAt: report.CheckedAt);
+            if (Report is not { } report || Findings is null || report.State == ToolReadinessState.Checking) return Report;
+            var conciseLine = report.Line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length <= 18 ? report.Line : "Ready with limits.";
+            var lines = new BirkNext.Readiness.ReadinessLines(Ready: conciseLine, Limits: conciseLine, IncludeLimitFacts: false);
+            return ReadinessReport.Evaluate(report.Evaluation.Facts.Concat(Summary.Evaluation.Facts), lines, report.CheckedAt ?? Summary.Evaluation.CheckedAt);
         }
     }
 
-    private IReadOnlyList<ReviewFinding> Shown => _node is null ? Merged : Merged.Where(f => f.Nodes.Contains(_node)).ToList();
+    private IReadOnlyList<ReviewFinding> Shown => Merged.Where(f => (_node is null || f.Nodes.Contains(_node)) && (FindingFilter?.Invoke(f) ?? true)).ToList();
 
     private IReadOnlyDictionary<string, int> NodeCounts =>
         Merged.SelectMany(f => f.Nodes.Distinct()).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());

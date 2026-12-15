@@ -17,18 +17,18 @@ public sealed partial class PipelineReviewPageTests
         page.WaitForAssertion(() => ToolReadinessAssert.State(page, "pr-readiness-card").Should().Be("ReadyWithLimits"));
         page.Find("[data-testid=pr-readiness-card-items]").TextContent.Should().Contain("older CI/CD analyser (v2;");
         ToolReadinessAssert.PillAndCardAgree(page, "pr-readiness-pill", "pr-readiness-card");
-        ToolReadinessAssert.CardIsAbove(page, "pr-readiness-card", "data-testid=\"pr-scope\"");
+        ToolReadinessAssert.CardIsAbove(page, "pr-readiness-card", "data-testid=\"pr-run\"");
         page.Find("[data-testid=pr-readiness-card-latest]").TextContent.Should().Contain("shop.zip");
-        page.Find("h1.pr-title").TextContent.Should().Be("Pipeline Review", "the pill sits beside the heading, not in it");
+        page.Find("h1").TextContent.Should().Be("Pipeline Review", "the pill sits beside the heading, not in it");
     }
 
     [Fact]
-    public void Readiness_current_evidence_is_Ready()
+    public void Readiness_current_evidence_with_manual_QA_is_Ready_with_limits()
     {
         _sources = new(true, [new(SnapshotId, "shop.zip", "abc", DateTimeOffset.Parse("2026-10-02T10:00:00Z"), 4, 4, 4, "shop")], SnapshotId);
         var page = Page();
-        page.WaitForAssertion(() => ToolReadinessAssert.State(page, "pr-readiness-card").Should().Be("Ready"));
-        page.Find("[data-testid=pr-readiness-pill]").TextContent.Should().Contain("Readiness: Ready");
+        page.WaitForAssertion(() => ToolReadinessAssert.State(page, "pr-readiness-card").Should().Be("ReadyWithLimits"));
+        page.Find("[data-testid=pr-readiness-pill]").TextContent.Should().Contain("Ready with limits");
     }
 
     [Fact]

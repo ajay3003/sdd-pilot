@@ -86,13 +86,14 @@ public sealed partial class DependencyReviewPageTests
         SelectProject(SourceScopeFixture.App.SnapshotId);
         var cut = Render<DependencyReview>();
         cut.WaitForElement("[data-testid='dr-summary']");
-        cut.WaitForAssertion(() => ToolReadinessAssert.State(cut, "dr-readiness-card").Should().Be("Ready"));
-        cut.Find("[data-testid=dr-readiness-card-line]").TextContent.Should().Contain("last reviewed");
+        cut.WaitForAssertion(() => ToolReadinessAssert.State(cut, "dr-readiness-card").Should().Be("ReadyWithLimits"));
+        ToolReadinessAssert.PillAndCardAgree(cut, "dr-readiness-pill", "dr-readiness-card");
         cut.Find("[data-testid=dr-readiness-card-latest]").TextContent.Should().Contain("3 findings");
 
         cut.Find("[data-testid='dr-landing-remove']").Click(); // the related source the review read is taken out: the sources changed
         cut.WaitForAssertion(() => ToolReadinessAssert.State(cut, "dr-readiness-card").Should().Be("ReadyWithLimits"));
-        cut.Find("[data-testid=dr-readiness-card-line]").TextContent.Should().Contain("changed since");
+        cut.FindAll("[data-testid=dr-readiness-card-items] li").Select(li => li.TextContent).Should().Contain(t => t.Contains("changed since"),
+            "the concise headline stays short while the readiness card retains the detailed source-change reason");
         ToolReadinessAssert.PillAndCardAgree(cut, "dr-readiness-pill", "dr-readiness-card");
     }
 

@@ -96,6 +96,8 @@ public sealed record IqrSourceSnapshot
     /// <summary>2026-12-14 (Resilience overview): HttpClient retries, timeouts and circuit breakers between services, per visible environment.
     /// Production is never stored. Null on snapshots analysed before it existed.</summary>
     public BirkNext.Resilience.HttpResilienceEvidence? HttpResilienceEvidence { get; init; }
+    /// <summary>Readiness endpoint coverage of this source snapshot; source facts only, no source text.</summary>
+    public List<BirkNext.Resilience.HealthDependencyEvidence> HealthDependencyEvidence { get; init; } = [];
 }
 
 /// <summary>

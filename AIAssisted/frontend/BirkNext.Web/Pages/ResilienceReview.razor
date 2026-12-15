@@ -13,125 +13,97 @@
    builds the overview per environment itself (shared ResilienceOverviewBuilder), so switching the environment never reloads or flickers. Kit
    components only; production is never shown; Feature Visibility → Resilience hides the page and the menu rows. *@
 
-<PageTitle>Resilience</PageTitle>
-
-<div class="rs-page" data-testid="rs-page" data-state="@PageState" aria-busy="@(_loaded || _hidden ? "false" : "true")">
-    @if (_hidden)
-    {
-        <PageTitleRow Title="Resilience" />
-        <EmptyState Icon="IconName.EyeSlash" Title="@P.HiddenTitle" Message="@P.HiddenMessage" data-testid="rs-hidden">
-            <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.ArrowRight" Title="System Settings › Feature Visibility: switch Resilience on there" data-testid="rs-open-feature-visibility">Open Feature Visibility</Button></Actions>
-        </EmptyState>
-    }
-    else
-    {
-        <PageTitleRow Title="Resilience"><Status><ReadinessPill Report="@ReadinessNow" Anchor="_readinessAnchor" TestId="rs-readiness-pill" /></Status></PageTitleRow>
-        <p class="rs-lead">@P.Lead</p>
-
-        @if (!_loaded)
+<PageTitle>Resilience Review</PageTitle>
+@{
+    var result = _result;
+    var overview = _overview;
+    var diagram = overview is null || result is null ? default : ResilienceReviewFindings.DiagramFor(result, overview);
+}
+<ReviewPage Title="Resilience Review" Evidence="@(result is null ? null : ResilienceReviewFindings.Evidence(result))"
+            Purpose="Review service resilience and check how failures move through the system."
+            GuideHref="/user-guide#resilience" Report="@(_hidden ? null : ReadinessNow)" OnCheckAgain="LoadAsync" TestIdPrefix="rs"
+            DiagramNodes="@diagram.Nodes" DiagramEdges="@diagram.Edges" DiagramTitle="Service calls"
+            Findings="@(result is null || overview is null ? null : ResilienceReviewFindings.Findings(result, overview))"
+            Coverage="@(result is null ? null : ResilienceReviewFindings.Coverage(result))"
+            ExtraTabs="@(overview is null ? null : Views(overview))" SelectedExtra="@_view" SelectedExtraChanged="v => _view = v" ExtrasLabel="Resilience views"
+            Loading="@(!_hidden && (!_loaded || _switching))" LoadingText="Reading the selected source"
+            Error="@_error" Class="rs-page" data-testid="rs-page" data-state="@PageState">
+    <Scope>
+        @if (_sources is { } sources)
         {
-            <div class="rs-loading" data-testid="rs-loading"><Spinner Label="Reading the source snapshots" /></div>
-        }
-        else
-        {
-            <ReadinessCard Report="@ReadinessNow" Anchor="_readinessAnchor" TestId="rs-readiness" GuideHref="@P.GuideHref" />
-
-            @if (_sources is { SourceAnalysisEnabled: false })
+            <SourcePicker Options="@SourceOptions" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync" TestId="rs-snapshot"
+                          Tooltip="Select the analysed source used by this review." />
+            @if (_overview is { } current)
             {
-                <EmptyState Icon="IconName.EyeSlash" Title="Source Analysis is turned off" Message="Resilience reads the source through Source Analysis, which is switched off in Feature Visibility." data-testid="rs-source-disabled">
-                    <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.ArrowRight">Open Feature Visibility</Button></Actions>
-                </EmptyState>
-            }
-            else if (SnapshotItems.Count == 0)
-            {
-                <EmptyState Icon="IconName.Files" Title="No source snapshot yet" Message="Import the project's source in Source Analysis (or Prosjektkilder); the overview reads its HttpClient registrations and settings." data-testid="rs-no-source">
-                    <Actions><Button Variant="ButtonVariant.Primary" Href="source-analysis" Icon="IconName.ArrowRight" data-testid="rs-open-source-analysis">Open Source Analysis</Button></Actions>
-                </EmptyState>
-            }
-            else
-            {
-                <section class="rs-setup" aria-label="What the overview reads" data-testid="rs-setup">
-                    <Field For="rs-snapshot-select" Label="Source snapshot" Class="rs-field" title="@P.SnapshotTip">
-                        <Select TestId="rs-snapshot" id="rs-snapshot-select" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync" Items="SnapshotItems" Disabled="_switching" />
-                    </Field>
-                    <Field For="rs-environment-select" Label="Environment filter" Class="rs-field" title="@P.EnvironmentTip">
-                        <Select TestId="rs-environment" id="rs-environment-select" Value="@(_overview?.Environment)" ValueChanged="SelectEnvironment" Items="EnvironmentItems"
-                                Disabled="@(EnvironmentItems.Count < 2)" EmptyText="No environment" Help="@(EnvironmentItems.Count < 2 ? "Only one environment is configured in this source." : null)" />
-                    </Field>
-                    <div class="rs-setup-notes">
-                        <Tooltip Text="@InfrastructureProduction.NoticeTooltip" Focusable="true"><Tag Icon="IconName.EyeSlash" data-testid="rs-production-note">@InfrastructureProduction.Notice</Tag></Tooltip>
-                        @if (_overview is { ProductionHidden: > 0 } hiddenOverview)
-                        {
-                            <span class="rs-muted" data-testid="rs-production-hidden">@(hiddenOverview.ProductionHidden == 1 ? "1 production environment file left out." : $"{hiddenOverview.ProductionHidden} production environment files left out.")</span>
-                        }
-                        <Button Href="source-analysis" Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowRight" Title="Import or analyse another source; it then appears under Source snapshot">Open Source Analysis</Button>
-                    </div>
-                </section>
-
-                <CheckList Label="Layers" Class="rs-layers" data-testid="rs-layers">
-                    @foreach (var layer in new[] { ResilienceLayer.Gateway, ResilienceLayer.Http, ResilienceLayer.Messaging, ResilienceLayer.Infrastructure })
+                <EnvironmentPicker Options="@EnvironmentOptions(current)" Value="@current.Environment" ValueChanged="SelectEnvironment" Label="Environment filter"
+                                   Norwegian="false" Tooltip="Filter the reviewed settings by environment; production is never shown." TestId="rs-environment" />
+                <div class="rs-layer-cards" data-testid="rs-layers">
+                    @foreach (var layer in Enum.GetValues<ResilienceLayer>())
                     {
-                        var set = _overview?.Layer(layer) ?? _result?.Layers.FirstOrDefault(l => l.Layer == layer);
-                        <CheckRow Label="@ResilienceText.LayerName(layer)" LabelTooltip="@P.LayerDescription(layer)" Value="@P.LayerValue(set, _overview?.Environment ?? ResilienceText.Default)"
-                                  Status="@P.LayerState(set)" StatusTooltip="@(set?.Read == true ? "This layer was read." : "This layer was not read; its parts say «not reviewed».")"
-                                  data-testid="rs-layer" data-layer="@layer" data-state="@(set?.State.ToString() ?? "NotAvailable")">
-                            <Actions>
-                                @if (P.ToolLink(set?.Tool, FeatureViz) is { } tool)
+                        var set = current.Layer(layer);
+                        <Card Title="@ResilienceText.LayerName(layer)" Compact="true" data-testid="rs-layer" data-layer="@layer" data-state="@set?.State">
+                            <BadgeRow><Tag Text="@LayerStatusText(set)" Color="@LayerStatusColor(set)" /></BadgeRow>
+                            <p>@P.LayerValue(set, current.Environment)</p>
+                            @if (P.ToolLink(set?.Tool, FeatureViz) is { } tool)
+                            {
+                                @if (tool.Available)
                                 {
-                                    @if (tool.Available)
-                                    {
-                                        <Button Href="@tool.Route" Size="UiSize.Sm" Icon="IconName.ArrowRight" data-testid="rs-layer-link">Open @tool.Name</Button>
-                                    }
-                                    else
-                                    {
-                                        <Button Size="UiSize.Sm" Disabled="true" Title="@tool.UnavailableReason" data-testid="rs-layer-link" data-available="false">Open @tool.Name</Button>
-                                        <span class="rs-why" data-testid="rs-layer-why">@tool.UnavailableReason</span>
-                                    }
+                                    <Button Href="@tool.Route" Size="UiSize.Sm" Icon="IconName.ArrowRight" data-testid="rs-layer-link">Open @tool.Name</Button>
                                 }
-                            </Actions>
-                        </CheckRow>
+                                else
+                                {
+                                    <Button Size="UiSize.Sm" Disabled="true" DisabledReason="@tool.UnavailableReason" data-testid="rs-layer-link" data-available="false">Open @tool.Name</Button>
+                                    <p data-testid="rs-layer-why">@tool.UnavailableReason</p>
+                                }
+                            }
+                        </Card>
                     }
-                </CheckList>
-
-                @if (_error is { Length: > 0 } error)
-                {
-                    <Alert Severity="AlertSeverity.Danger" Title="The overview could not be loaded" data-testid="rs-error">@error</Alert>
-                }
-                else if (_switching)
-                {
-                    <div class="rs-loading" data-testid="rs-loading"><Spinner Label="Reading the snapshot" /></div>
-                }
-                else if (_overview is { } overview && overview.Layer(ResilienceLayer.Http) is { State: ResilienceSourceState.NotAnalysed } stale)
-                {
-                    <Alert Severity="AlertSeverity.Warning" Title="Analyse the source again" data-testid="rs-not-analysed">
-                        @stale.Note <Button Href="source-analysis" Size="UiSize.Sm" Icon="IconName.ArrowRight">Open Source Analysis</Button>
-                    </Alert>
-                }
-                else if (_overview is { } o)
-                {
-                    var summary = P.Summary(o);
-                    <StatusSummary Headline="@summary.Headline" Status="@summary.Status" Counts="@summary.Counts" CountsLabel="Overview" HeadlineTestId="rs-headline" data-testid="rs-summary" />
-                    <Tabs Items="Views(o)" Selected="@_view" SelectedChanged="v => _view = v" Label="Resilience views" TestIdPrefix="rs-tab-" data-testid="rs-tabs" />
-
-                    @if (_view == "paths") { @Paths(o) }
-                    else if (_view == "findings") { @Findings(o) }
-                    else { @Services(o) }
-
-                    <Details Summary="Suggested manual check for a slow or down service (not added to any testplan)" Quiet="true" Class="rs-suggested" data-testid="rs-suggested">
-                        <p class="rs-muted">The smoke tests are Gateway Review's «Proxy røyktest» and Messaging Review's «Meldinger røyktest» in Teknisk testing › Testplaner. Resilience adds no testplan; copy a line below into a technical testplan if you want it.</p>
-                        @{ var lines = ResilienceOverviewBuilder.SuggestedCase(o); }
-                        @if (lines.Count == 0) { <p class="rs-muted" data-testid="rs-suggested-empty">No call to another service of this source in @o.Environment.</p> }
-                        else
-                        {
-                            <ol class="rs-suggested-list" lang="nb" data-testid="rs-suggested-list">@foreach (var line in lines.Take(12)) { <li>@line</li> }</ol>
-                        }
-                        <Button Href="@P.TechnicalPlansHref" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Teknisk testing › Testplaner: Proxy røyktest and Meldinger røyktest">Open Teknisk testing › Testplaner</Button>
-                    </Details>
-                }
+                </div>
             }
         }
-    }
-</div>
+    </Scope>
+    <Advanced>
+        <p>Resilience is read-only. Refresh to read the selected source again.</p>
+    </Advanced>
+    <Action Context="action">
+        @if (!_hidden)
+        {
+            <Button Variant="ButtonVariant.Primary" Disabled="@(action.DisabledReason is not null || _switching)"
+                    DisabledReason="@(action.DisabledReason ?? (_switching ? "The source is being read." : null))" Busy="@_switching"
+                    OnClick="LoadAsync" data-testid="rs-run">Refresh review</Button>
+        }
+    </Action>
+    <Extras>
+        @if (_result?.Layers.Any(layer => layer.State == ResilienceSourceState.NotAnalysed) == true)
+        {
+            <EmptyState Icon="IconName.ArrowCirclepath" Title="Source needs analysis" Message="Analyse the source again to review resilience." data-testid="rs-not-analysed" />
+        }
+        else if (overview is { } o)
+        {
+            @if (_view == "paths") { @Paths(o) } else { @Services(o) }
+            <Details Summary="Suggested manual check" Quiet="true" data-testid="rs-suggested">
+                @{ var lines = ResilienceOverviewBuilder.SuggestedCase(o); }
+                @if (lines.Count == 0) { <p>No call to another service was found in this environment.</p> }
+                else { <ul lang="nb">@foreach (var line in lines.Take(12)) { <li>@line</li> }</ul> }
+                <Button Href="@P.TechnicalPlansHref" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Open technical test plans">Open technical test plans</Button>
+            </Details>
+        }
+        else if (_hidden)
+        {
+            <EmptyState Icon="IconName.EyeSlash" Title="Resilience is turned off" Message="An administrator has hidden Resilience in Feature Visibility." data-testid="rs-hidden">
+                <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.Cog" Title="Open Feature Visibility" data-testid="rs-open-feature-visibility">Open Feature Visibility</Button></Actions>
+            </EmptyState>
+        }
+        else if (_sources is { SourceAnalysisEnabled: false })
+        {
+            <EmptyState Icon="IconName.EyeSlash" Title="Source Analysis is turned off" Message="Enable Source Analysis in Feature Visibility to select a source." data-testid="rs-source-disabled" />
+        }
+        else if (_sources?.Snapshots.Count is 0)
+        {
+            <EmptyState Icon="IconName.Files" Title="No source snapshot yet" Message="Import or analyse a source before reviewing resilience." data-testid="rs-no-source" />
+        }
+    </Extras>
+</ReviewPage>
 
 @code {
     [SupplyParameterFromQuery(Name = "snapshot")] public string? SnapshotQuery { get; set; }
@@ -149,28 +121,44 @@
     private string _view = "services", _search = "";
     private int _page, _chainPage;
 
-    private string PageState => _hidden ? "hidden" : !_loaded ? "loading" : SnapshotItems.Count == 0 ? "no-source"
+    private string PageState => _hidden ? "hidden" : !_loaded ? "loading" : (_sources?.Snapshots.Count ?? 0) == 0 ? "no-source"
         : _overview?.Layer(ResilienceLayer.Http) is { State: ResilienceSourceState.NotAnalysed } ? "not-analysed" : _overview is null ? "empty" : "ready";
 
     private ReadinessReport ReadinessNow => P.Readiness(_overview, _loaded && !_switching, _snapshotId is not null, _error);
 
-    private IReadOnlyList<Select.Item> SnapshotItems => [.. (_sources?.Snapshots ?? []).OrderByDescending(s => s.AnalyzedAt)
-        .Select(s => new Select.Item(s.Id.ToString(), $"{s.ArchiveName} · {s.AnalyzedAt.ToLocalTime():dd.MM.yyyy HH:mm}{(s.HttpRead ? "" : " · analyse again")}"))];
+    private IReadOnlyList<SourcePicker.Option> SourceOptions => [.. (_sources?.Snapshots ?? []).OrderByDescending(s => s.AnalyzedAt)
+        .Select(s => new SourcePicker.Option(s.Id.ToString(), s.ArchiveName, s.AnalyzedAt, s.HttpRead ? "Resilience evidence available" : "Analyse again"))];
 
-    private IReadOnlyList<Select.Item> EnvironmentItems => [.. (_overview?.Environments ?? []).Select(e => new Select.Item(e, e == ResilienceText.Default ? "Default (appsettings.json)" : e))];
+    private static IReadOnlyList<EnvironmentPicker.Option> EnvironmentOptions(ResilienceOverview overview) =>
+        [.. overview.Environments.Select(e => new EnvironmentPicker.Option(e, e == ResilienceText.Default ? "Default" : e, e == ResilienceText.Default ? "base" : e == "QA" ? "qa" : e == "Development" ? "development" : "all"))];
+
+    private static UiColor LayerStatusColor(ResilienceFactSet? set) => set?.State switch
+    {
+        ResilienceSourceState.Reviewed => UiColor.Success,
+        ResilienceSourceState.NothingFound => UiColor.Info,
+        ResilienceSourceState.NotAnalysed => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
+
+    private static string LayerStatusText(ResilienceFactSet? set) => set?.State switch
+    {
+        ResilienceSourceState.Reviewed => "Reviewed",
+        ResilienceSourceState.NothingFound => "Nothing found",
+        ResilienceSourceState.NotAnalysed => "Not reviewed",
+        _ => "Not available",
+    };
 
     private static IReadOnlyList<Tabs.TabItem> Views(ResilienceOverview o) =>
     [
         new("services", "Services", IconName.Table, o.Services.Count, Tip: "A table per service: each call it makes, with timeout, retries, circuit breaker and fallback."),
         new("paths", "Paths", IconName.Branching, o.Chains.Count, Tip: "Frontend → Proxy → service → service: the worst-case wait a user can see."),
-        new("findings", "Findings", IconName.ExclamationmarkTriangle, o.Findings.Count, Tip: "Stacked retries, timeout order, no timeout, retried POST and missing circuit breakers."),
     ];
 
     protected override async Task OnInitializedAsync()
     {
         if (!FeatureViz.IsLoaded && ServiceProvider.GetService<AdminApiService>() is { } admin) await FeatureViz.LoadAsync(admin);
         if (!FeatureViz.ResilienceReview) { _hidden = true; return; }
-        _view = ViewQuery is "paths" or "findings" ? ViewQuery : "services";
+        _view = ViewQuery == "paths" ? "paths" : "services";
         _environment = EnvironmentQuery;
         (_sources, _error) = await Api.SourcesAsync();
         _snapshotId = Guid.TryParse(SnapshotQuery, out var asked) && _sources?.Snapshots.Any(s => s.Id == asked) == true ? asked : _sources?.DefaultSnapshotId;
@@ -223,71 +211,61 @@
     private RenderFragment Services(ResilienceOverview o) => __builder =>
     {
         var rows = Filtered(o);
-        var page = Math.Clamp(_page, 0, Math.Max(0, (rows.Count - 1) / ServicesPerPage));
+        var withCalls = rows.Where(s => s.Dependencies.Count > 0).ToList();
+        var noCalls = rows.Count - withCalls.Count;
+        var page = Math.Clamp(_page, 0, Math.Max(0, (withCalls.Count - 1) / ServicesPerPage));
         <div class="rs-toolbar">
             <SearchInput Value="@_search" ValueChanged="SetSearch" Label="Find a service or a call" Placeholder="Service or dependency" data-testid="rs-search" />
         </div>
+        @if (noCalls > 0)
+        {
+            <p class="rs-muted" data-testid="rs-no-call-summary">@noCalls service@(noCalls == 1 ? " makes" : "s make") no calls in the reviewed layers.</p>
+        }
         @if (rows.Count == 0)
         {
             <EmptyState Compact="true" Icon="IconName.MagnifyingGlass" Title="Nothing matches" Message="@($"No service or call matches «{_search}».")" data-testid="rs-search-empty" />
         }
-        else
+        else if (withCalls.Count > 0)
         {
-            <Table Caption="@($"Calls per service in {o.Environment}")" Stacked="true" Compact="true" Class="rs-table" data-testid="rs-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Dependency</th>
-                        @foreach (var column in P.Columns) { <th scope="col"><Tooltip Text="@P.Term(column)" Focusable="true">@column</Tooltip></th> }
-                    </tr>
-                </thead>
-                @foreach (var service in rows.Skip(page * ServicesPerPage).Take(ServicesPerPage))
+            <div class="rs-services" data-testid="rs-services">
+                @foreach (var service in withCalls.Skip(page * ServicesPerPage).Take(ServicesPerPage))
                 {
-                    <tbody data-testid="rs-service" data-service="@service.Service">
-                        <tr class="rs-service-row">
-                            <th scope="rowgroup" colspan="7">@service.Service <span class="rs-muted">· @(service.Dependencies.Count == 1 ? "1 call" : $"{service.Dependencies.Count} calls")</span></th>
-                        </tr>
-                        @if (service.Dependencies.Count == 0)
-                        {
-                            <tr><td colspan="7" data-label="Calls" class="rs-muted">No calls to other services found in the reviewed layers.</td></tr>
-                        }
+                    <section class="rs-service-group" data-testid="rs-service" data-service="@service.Service">
+                        <BadgeRow>
+                            <Tag Text="@service.Service" Variant="TagVariant.Outline" Title="Service found in the reviewed source" />
+                            <Tag Text="@($"{service.Dependencies.Count} call{(service.Dependencies.Count == 1 ? "" : "s")}")" Color="UiColor.Info" />
+                        </BadgeRow>
                         @foreach (var d in service.Dependencies)
                         {
-                            <tr data-testid="rs-dependency" data-dependency="@d.Fact.Dependency" data-layer="@d.Fact.Layer">
-                                <td data-label="Dependency" class="rs-dependency">
-                                    <strong>@d.Fact.Dependency</strong>
-                                    <span class="rs-mechanism">@d.Fact.Mechanism@(d.Fact.Address is { } address ? $" · {address}" : "")</span>
-                                    <span class="rs-sentence" data-testid="rs-sentence">@d.Summary</span>
-                                </td>
-                                <td data-label="Timeout" data-testid="rs-timeout">@d.Timeout</td>
-                                <td data-label="Retries" data-testid="rs-retries">
-                                    @if (d.Fact.Hedging is not null) { <Tooltip Text="@P.HedgingTip" Focusable="true">@d.Retries</Tooltip> }
-                                    else if (d.Fact.Backoff is not null) { <Tooltip Text="@P.BackoffTip" Focusable="true">@d.Retries</Tooltip> }
-                                    else { @d.Retries }
-                                </td>
-                                <td data-label="Circuit breaker" data-testid="rs-breaker">@d.CircuitBreaker</td>
-                                <td data-label="Fallback / dead-letter">@d.Fallback</td>
-                                <td data-label="Layer"><Tag Color="@P.LayerColor(d.Fact.Layer)" Title="@P.LayerTip">@ResilienceText.LayerName(d.Fact.Layer)</Tag></td>
-                                <td data-label="Evidence" class="rs-evidence">
-                                    @if (d.Fact.Evidence.FirstOrDefault() is { } first) { <code title="@first.Fact">@first.Text</code> }
-                                    @if (d.Fact.Evidence.Count > 1 || d.Fact.Notes.Count > 0)
+                            <Card Element="article" Title="Service call" HeadingLevel="3" Compact="true" Class="rs-dependency-card"
+                                  data-testid="rs-dependency" data-dependency="@d.Fact.Dependency" data-layer="@d.Fact.Layer">
+                                <BadgeRow>
+                                    <Tag Text="@d.Fact.Dependency" Variant="TagVariant.Outline" Title="The service or queue this service calls" />
+                                    <Tag Text="@($"Timeout: {d.Timeout}")" Title="@P.TimeoutTip" data-testid="rs-timeout" />
+                                    <Tag Text="@($"Retries: {d.Retries}")" Title="@P.RetriesTip" data-testid="rs-retries" />
+                                    <Tag Text="@($"Circuit breaker: {d.CircuitBreaker}")" Title="@P.CircuitBreakerTip" data-testid="rs-breaker" />
+                                    <Tag Text="@($"Fallback: {d.Fallback}")" Title="@P.FallbackTip" />
+                                    <Tag Text="@ResilienceText.LayerName(d.Fact.Layer)" Color="@P.LayerColor(d.Fact.Layer)" Title="@P.LayerTip" />
+                                </BadgeRow>
+                                <Details Summary="Call details and evidence" Quiet="true">
+                                    <p data-testid="rs-sentence">@d.Summary</p>
+                                    @if (d.Fact.Address is { Length: > 0 } address) { <p><strong>Address:</strong> @address</p> }
+                                    @if (d.Fact.Evidence.Count > 0)
                                     {
-                                        <Details Summary="@($"{d.Fact.Evidence.Count - 1} more{(d.Fact.Notes.Count > 0 ? $" · {d.Fact.Notes.Count} note{(d.Fact.Notes.Count == 1 ? "" : "s")}" : "")}")" Quiet="true">
-                                            <ul class="rs-evidence-list">
-                                                @foreach (var e in d.Fact.Evidence.Skip(1)) { <li><code>@e.Text</code> @e.Fact</li> }
-                                                @foreach (var note in d.Fact.Notes) { <li>@note</li> }
-                                            </ul>
-                                        </Details>
+                                        <ul class="rs-evidence-list">
+                                            @foreach (var e in d.Fact.Evidence) { <li><SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" /></li> }
+                                            @foreach (var note in d.Fact.Notes) { <li>@note</li> }
+                                        </ul>
                                     }
-                                </td>
-                            </tr>
+                                </Details>
+                            </Card>
                         }
-                    </tbody>
+                    </section>
                 }
-            </Table>
-            <Pagination Total="rows.Count" Page="page" PageChanged="p => _page = p" PageSize="ServicesPerPage" Noun="services" Label="Pages of services" TestIdPrefix="rs-services" />
+            </div>
+            <Pagination Total="withCalls.Count" Page="page" PageChanged="p => _page = p" PageSize="ServicesPerPage" Noun="services" Label="Pages of services" TestIdPrefix="rs-services" />
         }
     };
-
     private RenderFragment Paths(ResilienceOverview o) => __builder =>
     {
         var page = Math.Clamp(_chainPage, 0, Math.Max(0, (o.Chains.Count - 1) / ChainsPerPage));
@@ -324,22 +302,4 @@
         <Pagination Total="o.Chains.Count" Page="page" PageChanged="p => _chainPage = p" PageSize="ChainsPerPage" Noun="paths" Label="Pages of paths" TestIdPrefix="rs-paths" />
     };
 
-    private RenderFragment Findings(ResilienceOverview o) => __builder =>
-    {
-        @if (o.Findings.Count == 0)
-        {
-            <EmptyState Compact="true" Icon="IconName.Shield" Title="No findings" Message="@($"No stacked retries, timeout-order problems, missing timeouts, retried POSTs or missing circuit breakers were found in {o.Environment}.")" data-testid="rs-findings-empty" />
-        }
-        else
-        {
-            <CheckList Label="Findings" data-testid="rs-findings">
-                @foreach (var f in o.Findings)
-                {
-                    <CheckRow Label="@f.Title" Detail="@f.Detail" Status="@P.FindingState(f)" StatusTooltip="@P.FindingKindTip(f.Kind)" TechnicalId="@P.FindingKind(f.Kind)"
-                              TechnicalIdTooltip="@P.FindingKindTip(f.Kind)" Tags="@(f.Evidence.Select(e => e.Text).Distinct().Take(4).ToList())" TagsLabel="Evidence"
-                              data-testid="rs-finding" data-kind="@f.Kind" data-warning="@(f.Warning ? "true" : "false")" />
-                }
-            </CheckList>
-        }
-    };
 }

@@ -50,6 +50,9 @@ public sealed class ResilienceReviewService(IReviewSourceEvidenceProvider source
             Facts = [.. set.Facts.Where(ResilienceProduction.Shown).Select(ResilienceProduction.WithoutProductionAddress)],
             Environments = set.Environments is null ? null : ResilienceProduction.Visible(set.Environments),
         }).ToList();
-        return new(snapshot?.Id, snapshot?.Archive.FileName, snapshot?.AnalyzedAt, snapshot?.HttpResilienceEvidence?.Services ?? [], sets);
+        return new(snapshot?.Id, snapshot?.Archive.FileName, snapshot?.AnalyzedAt, snapshot?.HttpResilienceEvidence?.Services ?? [], sets)
+        {
+            HealthDependencyEvidence = snapshot?.HealthDependencyEvidence ?? []
+        };
     }
 }

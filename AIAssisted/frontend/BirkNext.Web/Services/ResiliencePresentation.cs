@@ -155,12 +155,12 @@ public static class ResiliencePresentation
         var headline = o.DependencyCount == 0
             ? $"No calls between services found in {o.Environment}."
             : warnings > 0
-                ? $"{warnings} finding{(warnings == 1 ? "" : "s")} to look at in {o.DependencyCount} calls of {services} service{(services == 1 ? "" : "s")} ({o.Environment})."
-                : $"No warnings in {o.DependencyCount} calls of {services} service{(services == 1 ? "" : "s")} ({o.Environment}).";
+                ? $"{warnings} finding{(warnings == 1 ? "" : "s")} to look at in {o.DependencyCount} call{(o.DependencyCount == 1 ? "" : "s")} of {services} service{(services == 1 ? "" : "s")} ({o.Environment})."
+                : $"No warnings in {o.DependencyCount} call{(o.DependencyCount == 1 ? "" : "s")} of {services} service{(services == 1 ? "" : "s")} ({o.Environment}).";
         var status = warnings > 0 ? CheckState.Warning : o.DependencyCount == 0 ? CheckState.Info : CheckState.Passed;
         var counts = new List<StatusCount>
         {
-            new($"{o.DependencyCount} calls", CheckState.Info, "Calls from one service to another (HTTP, gateway or messaging) in this environment.", "rs-count-calls"),
+            new($"{o.DependencyCount} call{(o.DependencyCount == 1 ? "" : "s")}", CheckState.Info, "Calls from one service to another (HTTP, gateway or messaging) in this environment.", "rs-count-calls"),
             new($"{o.Computed} of {o.Chains.Count} paths computed", o.Computed == o.Chains.Count ? CheckState.Passed : CheckState.Warning,
                 "Paths whose worst-case wait is known: every layer's timeout and retries are known.", "rs-count-paths"),
         };

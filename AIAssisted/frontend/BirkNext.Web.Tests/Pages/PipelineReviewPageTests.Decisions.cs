@@ -4,6 +4,7 @@ using BirkNext.Web.Services;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace BirkNext.Web.Tests.Pages;
 
@@ -23,6 +24,8 @@ public sealed partial class PipelineReviewPageTests
         var decisions = new FakeFindingDecisionApi();
         seed?.Invoke(decisions);
         Services.AddSingleton<IFindingDecisionApiService>(decisions);
+        var decisionResult = ShopForDecisions();
+        _api.Setup(a => a.ReviewAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync((decisionResult, (string?)null));
         var page = Page();
         page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
         return (page, decisions);
@@ -102,8 +105,8 @@ public sealed partial class PipelineReviewPageTests
     [Fact]
     public void A_dismissal_carries_over_when_the_finding_is_unchanged_and_a_changed_finding_is_open_again_with_why()
     {
-        var finding = Shop().Findings.Single(f => f.Id == High);
-        var medium = Shop().Findings.Single(f => f.Id == "TestGatingGap-823130eaae");
+        var finding = ShopForDecisions().Findings.Single(f => f.Id == High);
+        var medium = ShopForDecisions().Findings.Single(f => f.Id == "TestGatingGap-823130eaae");
         var (page, _) = WithDecisions(d =>
         {
             d.Stored.Add(new(FindingDecisionTools.PipelineReview, "shop", High, FindingDecisionPresentation.PipelineFingerprint(finding), FindingDecisionKind.Dismissed,
@@ -136,6 +139,7 @@ public sealed partial class PipelineReviewPageTests
     [Fact]
     public void Without_the_decision_service_the_findings_show_no_decision_controls()
     {
+        _api.Setup(a => a.ReviewAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync((ShopForDecisions(), (string?)null));
         var page = Page();
         page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
         page.FindAll("[data-testid=pr-decision]").Should().BeEmpty();

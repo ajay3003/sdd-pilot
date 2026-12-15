@@ -1,5 +1,6 @@
 @page "/pipeline-review"
 @using BirkNext.PipelineReview
+@using BirkNext.Reviews
 @using BirkNext.SourceArchitecture
 @using BirkNext.Web.Models
 @using P = BirkNext.Web.Services.PipelineReviewPresentation
@@ -19,32 +20,78 @@
 
 <PageTitle>Pipeline Review</PageTitle>
 
-<div class="sd-workspace pr-page prv" data-testid="pr-page" aria-busy="@(_loaded ? "false" : "true")">
-    <header class="prv-header">
-        <div class="prv-header-text">
-            <PageTitleRow Title="Pipeline Review" HeadingClass="pr-title"><Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="pr-readiness-pill" /></Status></PageTitleRow>
-            <p class="prv-lead">Understand how changes move through build, test, validation and deployment — read from the pipeline definitions in Source Analysis.</p>
-        </div>
-        @if (_loaded)
+@{
+    var pipelineDiagram = PipelineReviewFindings.DiagramFor(_result);
+    var source = Selected;
+    var status = D.PageStatus(_result, source);
+}
+<ReviewPage Title="Pipeline Review" Evidence="@PipelineReviewFindings.Evidence(_result)"
+            Purpose="Review pipeline definitions and check how changes reach test environments."
+            GuideHref="/user-guide#pipeline" Report="@(_loaded ? ToolReadinessNow() : null)" OnCheckAgain="RecheckReadinessAsync"
+            Latest="@ToolReadinessPresentation.PipelineReviewLatest(Selected)" TestIdPrefix="pr"
+            DiagramNodes="@pipelineDiagram.Nodes" DiagramEdges="@pipelineDiagram.Edges" DiagramTitle="Delivery flow"
+            Findings="@(_result is { State: D.Reviewed } ? PipelineReviewFindings.Findings(_result) : null)"
+            FindingFilter="ReviewFindingVisible"
+            Coverage="@(_result is { State: D.Reviewed } ? PipelineReviewFindings.Coverage(_result) : null)"
+            ExtraTabs="@PageViews" SelectedExtra="@PageView" SelectedExtraChanged="SelectPageView" ExtrasLabel="Pipeline Review views"
+            Loading="@(!_loaded)" LoadingText="Reading the selected source" Class="sd-workspace pr-page prv" data-testid="pr-page" aria-busy="@(_loaded ? "false" : "true")">
+    <Scope>
+        @if (_sources.SourceAnalysisEnabled)
         {
-            var headerStatus = D.PageStatus(_result, Selected);
-            <div class="prv-header-status">
-                <span data-testid="pr-status">@Pill(headerStatus, "Pipeline Review")</span>
-                @if (FocusLabel is { } focusEnv)
-                {
-                    <Tag Color="UiColor.Info" Icon="IconName.Globe" Title="Your selected Target Environment. Pipeline Review shows its stage of the pipelines first." data-testid="pr-environment">@focusEnv</Tag>
-                }
-                @if (_result is { State: D.Reviewed } reviewed)
-                {
-                    @foreach (var provider in D.Providers(reviewed)) { <span class="prv-provider" data-testid="pr-provider"><span class="visually-hidden">Pipeline provider: </span>@provider</span> }
-                }
-            </div>
+            <SourcePicker Options="@SourceOptions" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync" TestId="pr-snapshot"
+                          Tooltip="Select the source snapshot used by this review." />
+            <Button Href="source-analysis" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Import or analyze another repository">Open Source Analysis</Button>
         }
-    </header>
-
-    @* 2026-12-11 (user: «similar functionality as we did in AQR and PTR in Pipeline review .. new tab»): Review | Testplans, as in API Quality
-       Review and Performance Test Review. Testplans lists the cases that name Pipeline Review's security checks and records their results. *@
-    <Tabs Items="PageViews" Selected="@PageView" Label="Pipeline Review views" Class="aqr-page-views" data-testid="pr-page-views" />
+        <Switch Checked="@_metadata" CheckedChanged="SetMetadata" Label="Add runtime metadata (optional, read-only)"
+                title="Reads configured approvals and checks. The source review works without this." data-testid="pr-metadata" />
+    </Scope>
+    <Advanced>
+        <p>Pipeline definitions describe intended behavior; they do not prove that a run or deployment succeeded.</p>
+        @if (_metadata && _result?.Metadata is { State: "NotConfigured" } notConfigured)
+        {
+            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="pr-metadata-not-configured">@notConfigured.Detail
+                <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Size="UiSize.Sm" Icon="IconName.Link"
+                        Title="Open the shared connection settings">Open connection settings</Button></Alert>
+        }
+    </Advanced>
+    <Action Context="action">
+        <Button Variant="ButtonVariant.Primary" Disabled="@(action.DisabledReason is not null)" DisabledReason="@action.DisabledReason"
+                OnClick="RecheckReadinessAsync" data-testid="pr-run">Run review</Button>
+    </Action>
+    <FindingsToolbar>
+        @if (_result is { State: D.Reviewed } result)
+        {
+            var open = FD.WithoutDismissed(result, Decisions.Book).Findings;
+            var dismissed = result.Findings.Count - open.Count;
+            var states = result.Findings.Select(f => FD.View(Decisions.Book, f).State).ToList();
+            <Select Label="Finding category (filter)" TestId="pr-gap-category" Value="@(_category?.ToString() ?? string.Empty)" ValueChanged="SetFindingCategory"
+                    Help="Show findings in one pipeline category"><option value="">All categories</option>@foreach (var category in Enum.GetValues<PipelineFindingCategory>()) { <option value="@category">@PipelineReviewText.Label(category)</option> }</Select>
+            <span class="visually-hidden" data-testid="pr-findings-open-count">@open.Count</span>
+            @if (dismissed > 0) { <span class="visually-hidden" data-testid="pr-decision-dismissed-count">@dismissed dismissed</span> }
+            <ul class="visually-hidden" data-testid="pr-gap-severity-summary">@foreach (var severity in new[] { PipelineFindingSeverity.High, PipelineFindingSeverity.Medium, PipelineFindingSeverity.Low }) { var count = open.Count(f => f.Severity == severity); if (count > 0) { <li>@severity (@count)</li> } }</ul>
+            @if (Decisions.Available)
+            {
+                <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(states)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
+                             title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="pr-decision-filter" />
+                @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="pr-decision-error">@decisionError</Alert> }
+            }
+        }
+    </FindingsToolbar>
+    <FindingActions Context="finding">
+        @{
+            var sourceFinding = _result?.Findings.FirstOrDefault(f => f.Id.Equals(finding.Id, StringComparison.Ordinal));
+        }
+        @if (sourceFinding is not null && Decisions.Available)
+        {
+            var decision = FD.View(Decisions.Book, sourceFinding);
+            <BirkNext.Web.Components.FindingDecisionControl Prefix="pr-decision" FindingKey="@sourceFinding.Id" FindingTitle="@sourceFinding.Title" View="decision"
+                Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == sourceFinding.Id)"
+                OnAccept="() => Decisions.AcceptAsync(sourceFinding.Id, FD.PipelineFingerprint(sourceFinding), sourceFinding.Title)"
+                OnDismiss="d => Decisions.DismissAsync(sourceFinding.Id, FD.PipelineFingerprint(sourceFinding), sourceFinding.Title, d)"
+                OnUndo="() => Decisions.UndoAsync(sourceFinding.Id)" />
+        }
+    </FindingActions>
+    <Extras>
     @if (PageView == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId)
     {
         @if (!_loaded) { <div class="prv-skeleton" role="status" aria-label="Loading Pipeline Review"><span></span><span></span><span></span></div> }
@@ -58,7 +105,6 @@
     }
     else if (!_sources.SourceAnalysisEnabled)
     {
-        @ReadinessSummaryCard()
         <div class="prv-empty" data-testid="pr-source-disabled">
             <span class="prv-empty-icon" aria-hidden="true">⌁</span>
             <div><h2>Source Analysis is turned off</h2><p>Source Analysis is disabled in Feature Visibility, so pipeline source cannot be selected. Pipeline Review reads pipeline definitions from Source Analysis snapshots.</p></div>
@@ -66,7 +112,6 @@
     }
     else if (_sources.Snapshots.Count == 0)
     {
-        @ReadinessSummaryCard()
         <div class="prv-empty" data-testid="pr-source-required">
             <span class="prv-empty-icon" aria-hidden="true">⌁</span>
             <div>
@@ -78,58 +123,9 @@
     }
     else
     {
-        var source = Selected;
-        var status = D.PageStatus(_result, source);
         @* 2026-12-13: the kit readiness card (snapshot, pipeline definitions, current CI/CD evidence) at the top of the setup, above the
            snapshot choice that drives the review (same on every Verktøy page). The review itself is read from the stored analysis. *@
-        @ReadinessSummaryCard()
-        <section class="prv-evidence" aria-labelledby="pr-evidence-h" data-testid="pr-summary-bar">
-            <h2 id="pr-evidence-h" class="prv-evidence-title">Pipeline Review@(source is not null ? $" — {D.SourceName(source)}" : "")</h2>
-            <dl class="prv-evidence-facts">
-                <div><dt>Provider</dt><dd data-testid="pr-provider-fact">@(_result is { State: D.Reviewed } rv && D.Providers(rv).Count > 0 ? string.Join(", ", D.Providers(rv)) : "—")</dd></div>
-                <div><dt>Source snapshot</dt><dd>@if (source is null) { <span>—</span> } else { <span data-testid="pr-source-name">@D.SourceName(source)</span> <span class="prv-muted">· @P.Utc(source.AnalyzedAt)</span> }</dd></div>
-                <div><dt>Review readiness</dt><dd data-testid="pr-review-readiness">@Pill(status, "Review readiness")</dd></div>
-                <div><dt>Source coverage</dt><dd data-testid="pr-source-coverage">@Pill(D.SourceStatus(source?.Status), "Source Analysis coverage")</dd></div>
-                <div><dt>Runtime metadata</dt><dd data-testid="pr-runtime-metadata">@Pill(D.MetadataStatus(_metadata, _result?.Metadata), "Azure DevOps runtime metadata")</dd></div>
-            </dl>
-            @* 2026-12-11 (user: «Pipeline Review … full overhaul -- use AQR as example»): one compact header card — the facts, the snapshot
-               and the metadata switch on one line; every explanation sits behind «About this review» instead of three paragraphs. *@
-            <div class="prv-evidence-actions" data-testid="pr-scope">
-                <Field For="pr-snapshot-select" Label="Reviewed snapshot" Class="prv-snapshot-field"
-                       title="Pipeline Review reads the pipeline YAML of one Source Analysis snapshot (one imported ZIP or repository). The newest snapshot of the application is chosen for you; pick an older one to review it, or use Changes to compare two.">
-                    <Select TestId="pr-snapshot" Class="prv-snapshot-select" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync"
-                            Items="SnapshotItems" id="pr-snapshot-select" aria-describedby="pr-snapshot-help"
-                            Help="The imported source this review reads: name · when it was analyzed · how complete Source Analysis found it." />
-                </Field>
-                <Button Href="source-analysis" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Import or analyze another repository; it then appears in Reviewed snapshot">Open Source Analysis</Button>
-                <Switch Checked="@_metadata" CheckedChanged="SetMetadata" Label="Add Azure DevOps metadata (optional, read-only)" Class="prv-metadata-switch"
-                        title="Reads approvals, checks and run history from Azure DevOps (read-only). Pipeline Review works without it."
-                        data-testid="pr-metadata" aria-describedby="pr-metadata-help" />
-            </div>
-            @* 2026-12-15: the metadata reads the shared Azure DevOps connection; without one it says where to add it (never a pass). *@
-            @if (_metadata && _result?.Metadata is { State: "NotConfigured" } notConfigured)
-            {
-                <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="pr-metadata-not-configured">@notConfigured.Detail
-                    <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Size="UiSize.Sm" Icon="IconName.Link"
-                            Title="System Settings › Azure DevOps › Connection: the organization, token and project every feature uses">Open Azure DevOps settings</Button></Alert>
-            }
-            <Details Summary="About this review" Quiet="true" Class="prv-about" data-testid="pr-about">
-                <p class="prv-muted" data-testid="pr-ready-meaning">Source analysis complete means the source contains enough pipeline evidence to analyze the definitions. It does not mean the pipelines passed, deployments succeeded, or all gaps are resolved. Source coverage can be Partial at the same time.</p>
-                <p class="prv-muted prv-small" id="pr-snapshot-help">The snapshot is the imported source Pipeline Review reads (name · when it was analyzed · how complete Source Analysis found it). It changes nothing in the source.</p>
-                <p class="prv-muted" id="pr-metadata-help">Azure DevOps approvals, checks and run history are not part of this source-only review. Pipeline Review works without them; runtime metadata is enrichment, not a prerequisite.</p>
-            </Details>
-            <Details Summary="Source &amp; evidence details" Quiet="true" data-testid="pr-evidence-details">
-                <ul class="prv-checklist" data-testid="pr-readiness">
-                    @foreach (var item in D.Readiness(_result, source, _metadata))
-                    {
-                        <li data-testid="pr-readiness-item"><span class="prv-check-label">@item.Label</span>@Pill(item.Status, item.Label)@if (item.Detail is { } detail) { <span class="prv-check-detail">@detail</span> }</li>
-                    }
-                </ul>
-                @if (source is not null) { <p class="prv-muted">CI/CD evidence: @Pill(D.EvidenceStatus(source), "CI/CD evidence") · @D.EvidenceLabel(source)</p> }
-            </Details>
-        </section>
-
-        @if (_result is { State: D.NeedsRefresh } stale && source is not null)
+                @if (_result is { State: D.NeedsRefresh } stale && source is not null)
         {
             <section class="prv-callout prv-callout-caution" data-testid="pr-state" data-state="@stale.State" aria-labelledby="pr-state-h">
                 <span class="prv-callout-icon" aria-hidden="true">⚠</span>
@@ -268,8 +264,7 @@
             }
         </ReviewDisclosure>
     }
-</div>
-
+</Extras></ReviewPage>
 @code {
     private static readonly (string Key, string Label)[] Tabs =
         [("overview", "Overview"), ("flow", "Flow"), ("gaps", "Findings"), ("tests", "Tests"), ("security", "Security"), ("environments", "Environments"), ("dependencies", "Dependencies"), ("changes", "Changes")];
@@ -279,12 +274,6 @@
 
     private PipelineReviewSourceOption? Selected => _sources.Snapshots.FirstOrDefault(s => s.Id == _snapshotId);
     private Guid? NewestId => _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
-
-    /// <summary>Status pill: decorative glyph + text; <paramref name="subject"/> prefixes the spoken text ("Pipeline Review status: Needs refresh").</summary>
-    private static RenderFragment Pill(CapabilityStatus status, string? subject) => __builder =>
-    {
-        <Tag Color="@PillColor(status.PillClass)" Class="@($"sd-pill {status.PillClass} prv-pill")" data-status="@status.Label" Title="@PillTip(subject, status.Label)">@if (subject is not null) {<span class="visually-hidden">@subject status: </span>}<span class="prv-glyph" aria-hidden="true">@status.Glyph</span> @status.Label</Tag>
-    };
 
     /// <summary>What each view shows once evidence exists — never invented content.</summary>
     private static string Placeholder(string tab, string? state)
@@ -307,7 +296,8 @@
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
     /// <summary>2026-12-11: «review» (default) or «testplans»; «?view=security» opens the review on its Security tab.</summary>
-    private string PageView => ViewParam == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId ? ViewParam : "review";
+    private string PageView => _pageView;
+    private string _pageView = "review";
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
         [new("review", "Review", IconName.Branching, Href: "/pipeline-review"),
          new(BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId, "Testplans", IconName.ClipboardCheckmark, Href: $"/pipeline-review?view={BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId}")];
@@ -322,9 +312,12 @@
     private string? _error;
     private string _tab = "overview";
     /// <summary>2026-12-11: the selected Target Environment as the pipelines name it (QA, DEV, …); null for Local / none.</summary>
-    private string? FocusLabel => F.Label(_profile);
+    private string? FocusLabel => F.Label(_profile) is { } label && !BirkNext.SourceDomains.InfrastructureProduction.Marked(label) ? label : null;
     private F.Focus? _focus;
     private bool _allEnvironments;
+
+    private IReadOnlyList<SourcePicker.Option> SourceOptions => [.. _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt)
+        .Select(s => new SourcePicker.Option(s.Id.ToString(), s.ArchiveName, s.AnalyzedAt, s.CiCdStatus == "Reviewed" ? "Pipeline evidence available" : "Refresh source analysis"))];
 
     private IReadOnlyList<Select.Item> SnapshotItems =>
         [.. _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => new Select.Item(s.Id.ToString(), D.OptionText(s, s.Id == NewestId)))];
@@ -332,9 +325,6 @@
     private async Task SelectSnapshotAsync(string value) { if (Guid.TryParse(value, out var id)) { _snapshotId = id; await Load(); } }
 
     /// <summary>The environment value the findings use for the focused stage (their own spelling), or "" when none mentions it.</summary>
-    private string GapFocusValue(PipelineReviewResult r) =>
-        _focus is { Present: true } f ? r.Findings.Select(x => x.Environment).OfType<string>().FirstOrDefault(e => F.Same(e, f.Environment)) ?? "" : "";
-
     /// <summary>2026-12-11: the kit colour for an old sd-pill class (kept as Class so tests and styles still find it).</summary>
     private static UiColor PillColor(string? css) => css switch
     {
@@ -352,15 +342,6 @@
         _ => "Information only: nothing to fix.",
     };
 
-    private static string? PillTip(string? subject, string label) => (subject, label) switch
-    {
-        ("Source Analysis coverage", "Partial") => "Source Analysis read the pipelines, but some files or templates could not be resolved. The review still runs on what was read.",
-        ("Source Analysis coverage", _) => "How completely Source Analysis read the imported source.",
-        ("Azure DevOps runtime metadata", "Not included") => "Azure DevOps approvals, checks and run history are not read. Switch on «Add Azure DevOps metadata» to include them.",
-        ("Azure DevOps runtime metadata", _) => "Whether approvals, checks and run history from Azure DevOps are included.",
-        ("Review readiness", _) => "Whether the source has enough pipeline evidence to review. It does not mean the pipelines passed.",
-        _ => null,
-    };
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
     private PipelineFindingCategory? _category;
     private string _probePath = "";
@@ -373,8 +354,16 @@
     /// <summary>2026-12-15: GitHub is shown (Feature Visibility) and the project's code is on GitHub: the Actions runs panel appears.</summary>
     private bool _gitHubCode;
 
+    private Task SelectPageView(string key)
+    {
+        _pageView = key;
+        Nav.NavigateTo(key == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId ? $"/pipeline-review?view={key}" : "/pipeline-review");
+        return Task.CompletedTask;
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        _pageView = ViewParam == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId ? ViewParam : "review";
         _gitHubCode = await GitHubCodeProvider.ActiveAsync(Services);
         // Pipelines are source evidence: they are reviewed from the current source snapshot with or without a Target Environment.
         _profile = (await ContextFactory.GetActiveContextAsync()).ActiveProfileOrNull;
@@ -409,12 +398,6 @@
     private PipelineReviewSourceOption? NewerSnapshotOfSelected => Selected is { Repository: { Length: > 0 } repository } selected
         ? _sources.Snapshots.Where(s => s.Repository == repository && s.AnalyzedAt > selected.AnalyzedAt).MaxBy(s => s.AnalyzedAt) : null;
 
-    private RenderFragment ReadinessSummaryCard() => __builder =>
-    {
-        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="pr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
-                       Latest="@ToolReadinessPresentation.PipelineReviewLatest(Selected)" />
-    };
-
     /// <summary>«Check again»: the snapshot list and the review of the chosen snapshot, read again from the stored Source Analysis.</summary>
     private async Task RecheckReadinessAsync()
     {
@@ -432,13 +415,14 @@
     private async Task Load()
     {
         if (_snapshotId is null) return;
-        (_result, _error) = await Api.ReviewAsync(EnvironmentId, _snapshotId, _metadata);
+        var (result, error) = await Api.ReviewAsync(EnvironmentId, _snapshotId, _metadata);
+        _result = result is null ? null : PipelineReviewFindings.WithoutProduction(result);
+        _error = error;
         if (_result is { State: D.Reviewed }) await Decisions.EnsureAsync(FD.PipelineScope(Selected));
         _probe = null; _comparison = null; _open.Clear();
         // 2026-12-11: lead with the selected environment; its findings are the default filter (cleared with «Show all environments»).
         _focus = _result is { State: D.Reviewed } focusResult ? F.For(focusResult, FocusLabel) : null;
         _allEnvironments = false;
-        _gapEnvironment = _result is { State: D.Reviewed } gapResult ? GapFocusValue(gapResult) : "";
         _previousId = _sources.Snapshots.Where(s => s.Id != _snapshotId && s.AnalyzedAt <= (_sources.Snapshots.FirstOrDefault(x => x.Id == _snapshotId)?.AnalyzedAt ?? DateTimeOffset.MaxValue))
             .OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
     }
@@ -457,7 +441,7 @@
     {
         if (_snapshotId is null || string.IsNullOrWhiteSpace(_probePath)) return;
         _probing = true;
-        try { _probe = await Api.ProbeAsync(EnvironmentId, _snapshotId.Value, _probePath.Trim()); }
+        try { _probe = PipelineReviewFindings.WithoutProduction(await Api.ProbeAsync(EnvironmentId, _snapshotId.Value, _probePath.Trim())); }
         finally { _probing = false; }
     }
 
@@ -465,7 +449,7 @@
     {
         if (_snapshotId is null || _previousId is null) return;
         _comparing = true;
-        try { _comparison = await Api.CompareAsync(EnvironmentId, _previousId.Value, _snapshotId.Value); }
+        try { _comparison = PipelineReviewFindings.WithoutProduction(await Api.CompareAsync(EnvironmentId, _previousId.Value, _snapshotId.Value)); }
         finally { _comparing = false; }
     }
 
@@ -496,7 +480,7 @@
 
     private RenderFragment EvidenceTable(IEnumerable<PipelineEvidenceRef> evidence, string? detail = null) => __builder =>
     {
-        <div class="sd-scroll pr-evidence" tabindex="0" role="region" aria-label="Evidence" data-testid="pr-evidence">
+        <div class="sd-scroll pr-evidence" tabindex="0" role="region" aria-label="Evidence" data-testid="pr-source-evidence">
             @if (detail is not null) { <p class="sd-muted">@Code(detail)</p> }
             <Table Compact="true">
                 <thead><tr><th scope="col">File</th><th scope="col">Stage / job / step</th><th scope="col">Condition</th><th scope="col">Template origin</th><th scope="col">Note</th></tr></thead>
@@ -511,133 +495,32 @@
         </div>
     };
 
-    private RenderFragment RenderFinding(PipelineReviewFinding f) => __builder =>
-    {
-        <article class="pr-finding" data-testid="pr-finding" data-category="@f.Category" data-severity="@f.Severity">
-            <h5>@Code(f.Title)</h5>
-            <p class="pr-pills"><Tag Color="@PillColor(P.SeverityCss(f.Severity))" Class="@P.SeverityCss(f.Severity)" Title="@SeverityTip(f.Severity)">Severity: @f.Severity</Tag> <Tag Color="@PillColor(P.StateCss(f.EvidenceState))" Class="@P.StateCss(f.EvidenceState)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">Evidence: @PipelineReviewText.Label(f.EvidenceState)</Tag>@if (f.Environment is { } env) { <Tag Class="sd-pill sd-pill-muted" Title="The stage this is about.">@env</Tag> }@foreach (var p in f.Pipelines) { <Tag Class="sd-pill sd-pill-muted" Title="The pipeline this finding is in.">@PipelineName(p)</Tag> }</p>
-            <p class="sd-reason">@Code(f.Explanation)</p>
-            @if (f.Evidence.Count > 0)
-            {
-                @EvidenceButton($"f:{f.Id}", f.Title)
-                @if (Open($"f:{f.Id}")) { @EvidenceTable(f.Evidence) }
-            }
-            @if (Decisions.Available)
-            {
-                var decision = FD.View(Decisions.Book, f);
-                <BirkNext.Web.Components.FindingDecisionControl Prefix="pr-decision" FindingKey="@f.Id" FindingTitle="@f.Title" View="decision"
-                    Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == f.Id)"
-                    OnAccept="() => Decisions.AcceptAsync(f.Id, FD.PipelineFingerprint(f), f.Title)"
-                    OnDismiss="d => Decisions.DismissAsync(f.Id, FD.PipelineFingerprint(f), f.Title, d)"
-                    OnUndo="() => Decisions.UndoAsync(f.Id)" />
-            }
-        </article>
-    };
-
-    // ── 2026-12-12: accept / dismiss ──
     private FindingDecisionSession? _decisionSession;
     private FindingDecisionSession Decisions => _decisionSession ??= new(Services.GetService<IFindingDecisionApiService>(), FindingDecisionTools.PipelineReview);
     private FindingDecisionFilter _decisionFilter = FindingDecisionFilter.OpenAndAccepted;
     private bool MatchesDecision(PipelineReviewFinding f) => !Decisions.Available || FindingDecisionRules.Matches(_decisionFilter, FD.View(Decisions.Book, f).State);
 
+    private bool ReviewFindingVisible(ReviewFinding finding)
+    {
+        var source = _result?.Findings.FirstOrDefault(f => f.Id.Equals(finding.Id, StringComparison.Ordinal));
+        return source is null || MatchesDecision(source) && (_category is null || source.Category == _category.Value);
+    }
+
+    private Task SetFindingCategory(string value)
+    {
+        _category = Enum.TryParse<PipelineFindingCategory>(value, true, out var category) ? category : null;
+        return Task.CompletedTask;
+    }
+
     private RenderFragment RenderGaps(PipelineReviewResult r) => __builder =>
     {
-        var states = r.Findings.Select(f => FD.View(Decisions.Book, f).State).ToList();
-        var openFindings = FD.WithoutDismissed(r, Decisions.Book).Findings;
-        var dismissedCount = r.Findings.Count - openFindings.Count;
-        var decisionMatched = r.Findings.Where(MatchesDecision).ToList();
-        var filtered = decisionMatched.Where(MatchesGap).ToList();
-        var allGroups = G.Group(openFindings);
+        var open = FD.WithoutDismissed(r, Decisions.Book).Findings;
         <section class="sd-panel" aria-labelledby="pr-gaps-h" data-testid="pr-gaps">
-            <h2 id="pr-gaps-h">Findings <span class="sd-count" data-testid="pr-findings-open-count" title="Findings that count as open (open and accepted; dismissed ones are not counted)">@openFindings.Count</span>@if (dismissedCount > 0) { <span class="sd-muted" data-testid="pr-decision-dismissed-count"> · @dismissedCount dismissed</span> }</h2>
-            <p class="sd-muted" data-testid="pr-gaps-meaning">Findings are source-based review observations, not proof that a pipeline execution failed.</p>
-            <ul class="prv-counts" data-testid="pr-gap-severity-summary">
-                @foreach (var sev in new[] { PipelineFindingSeverity.High, PipelineFindingSeverity.Medium, PipelineFindingSeverity.Low })
-                {
-                    var count = openFindings.Count(f => f.Severity == sev);
-                    if (count > 0) { <li><span>@sev (@count)</span> <strong>@G.Group(openFindings.Where(f => f.Severity == sev)).Count group@(G.Group(openFindings.Where(f => f.Severity == sev)).Count == 1 ? "" : "s")</strong></li> }
-                }
-            </ul>
-            @if (Decisions.Available)
-            {
-                <div class="prv-decision-bar" data-testid="pr-decision-bar">
-                    <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(states)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
-                                 title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="pr-decision-filter" />
-                </div>
-                @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="pr-decision-error">@decisionError</Alert> }
-            }
-            <p class="sd-muted" data-testid="pr-gaps-grouping">@openFindings.Count findings in @allGroups.Count groups. Findings from the same rule are grouped; why it matters and the suggested review are shown once per group. Severity says how much a gap matters; evidence says how sure the reading is. These are review suggestions, not automatic fixes.</p>
-            @if (_focus is { Present: true } gf)
-            {
-                <p class="prv-env-filter" data-testid="pr-gap-env-chip">
-                    @if (F.Same(_gapEnvironment, gf.Environment))
-                    {
-                        <Tag Color="UiColor.Info" Title="Findings are filtered to your selected environment">@gf.Environment</Tag>
-                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => _gapEnvironment = "")" data-testid="pr-gap-show-all" Title="Show the findings of every stage">Show all environments</Button>
-                    }
-                    else
-                    {
-                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => _gapEnvironment = GapFocusValue(r))" data-testid="pr-gap-show-focus" Title="Show only the findings about your selected environment">Only @gf.Environment</Button>
-                    }
-                </p>
-            }
-            <div class="sd-filterbar" data-testid="pr-gap-filters">
-                <Select Label="Severity" TestId="pr-gap-severity" Value="@_gapSeverity" ValueChanged="v => _gapSeverity = v" EmptyText="All severities"
-                        Items="@([.. r.Findings.Select(f => f.Severity).Distinct().Order().Select(x => new Select.Item(x.ToString(), x.ToString()))])"
-                        Help="How much a finding matters for review — not proof that anything failed at runtime." />
-                <Select Label="Category" TestId="pr-gap-category" Value="@(_category?.ToString() ?? "")" EmptyText="All categories"
-                        ValueChanged="v => _category = Enum.TryParse<PipelineFindingCategory>(v, out var c) ? c : null"
-                        Items="@([.. r.Findings.Select(f => f.Category).Distinct().Order().Select(x => new Select.Item(x.ToString(), PipelineReviewText.Label(x)))])"
-                        Help="The kind of review rule that produced the finding." />
-                <Select Label="Environment filter" TestId="pr-gap-environment" Value="@_gapEnvironment" ValueChanged="v => _gapEnvironment = v" EmptyText="All environments"
-                        Items="@([.. r.Findings.Select(f => f.Environment).OfType<string>().Distinct().Order().Select(x => new Select.Item(x, x))])"
-                        Help="The stage the finding is about. Findings without a stage apply to every stage." />
-                <Select Label="Pipeline" TestId="pr-gap-pipeline" Value="@_gapPipeline" ValueChanged="v => _gapPipeline = v" EmptyText="All pipelines"
-                        Items="@([.. r.Findings.SelectMany(f => f.Pipelines).Distinct().OrderBy(PipelineName).Select(x => new Select.Item(x, PipelineName(x)))])"
-                        Help="The pipeline definition the finding is in." />
-                <SearchInput Label="Search findings" ShowLabel="true" Value="@_gapSearch" ValueChanged="v => _gapSearch = v" data-testid="pr-gap-search" />
-            </div>
-            @if (filtered.Count != decisionMatched.Count) { <p class="sd-muted" role="status" data-testid="pr-gaps-filtered">Showing @filtered.Count of @decisionMatched.Count findings.</p> }
-            @if (Decisions.Available && decisionMatched.Count == 0 && r.Findings.Count > 0) { <p class="sd-muted" role="status" data-testid="pr-decision-none">No finding matches this decision filter.</p> }
-            @foreach (var (severity, findings) in P.BySeverity(filtered, null))
-            {
-                <h3 data-testid="@($"pr-gaps-{severity}")">@severity <span class="sd-count">@findings.Count</span></h3>
-                @foreach (var g in G.Group(findings))
-                {
-                    <Details Class="prv-gap-group" data-testid="pr-gap-group" data-category="@g.Category" data-severity="@g.Severity" data-count="@g.Findings.Count"><SummaryContent>
-                            <span class="prv-gap-title">@Code(g.Title)</span>
-                            <span class="prv-gap-meta"><Tag Color="@PillColor(P.SeverityCss(g.Severity))" Class="@P.SeverityCss(g.Severity)" Title="@SeverityTip(g.Severity)">@g.Severity</Tag> <Tag Class="sd-pill sd-pill-muted" Title="The kind of review rule that produced these findings.">@PipelineReviewText.Label(g.Category)</Tag>@if (g.Environment is { } env) { <Tag Class="sd-pill sd-pill-muted" Title="The stage this is about.">@env</Tag> }
-                                <span class="prv-group-count">Affected: @g.Findings.Count</span></span>
-                        </SummaryContent><ChildContent>
-                        <div class="prv-gap-body">
-                            <p><strong>Why it matters:</strong> @g.WhyItMatters</p>
-                            @if (g.SuggestedAction is { } action) { <p><strong>Suggested review:</strong> @Code(action)</p> }
-                            <h4>@(g.Findings.Count == 1 ? "Affected item" : $"{g.Findings.Count} affected items")</h4>
-                            @foreach (var f in g.Findings)
-                            {
-                                @RenderFinding(f)
-                                @if (g.SuggestedAction is null) { <p class="pr-finding-action"><strong>Suggested review:</strong> @Code(f.SuggestedAction)</p> }
-                            }
-                        </div>
-                    </ChildContent></Details>
-                }
-            }
-            @if (r.Findings.Count(f => f.EvidenceState == ArchitectureEvidenceState.Unresolved) is var unresolved && unresolved > 0)
-            {
-                <p class="sd-muted" data-testid="pr-gaps-unresolved">@unresolved finding(s) rest on unresolved relationships: they say what could not be established, not that a gap is confirmed.</p>
-            }
+            <h2 id="pr-gaps-h">Findings <span class="sd-count">@open.Count</span></h2>
+            <p class="sd-muted">Findings use the shared review cards above. Record a decision on each card.</p>
+            <Button Variant="ButtonVariant.Link" Href="#pr-findings" data-testid="pr-gaps-open-cards">Review findings</Button>
         </section>
     };
-
-    private string _gapSeverity = "", _gapEnvironment = "", _gapPipeline = "", _gapSearch = "";
-    private bool MatchesGap(PipelineReviewFinding f) =>
-        (_category is null || f.Category == _category)
-        && (_gapSeverity.Length == 0 || f.Severity.ToString() == _gapSeverity)
-        && (_gapEnvironment.Length == 0 || f.Environment == _gapEnvironment)
-        && (_gapPipeline.Length == 0 || f.Pipelines.Contains(_gapPipeline))
-        && (_gapSearch.Trim() is not { Length: > 0 } term || f.Title.Contains(term, StringComparison.OrdinalIgnoreCase) || f.Explanation.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || f.Pipelines.Any(p => PipelineName(p).Contains(term, StringComparison.OrdinalIgnoreCase)));
-
     private string PipelineName(string id) => _result?.Pipelines.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
     /// <summary>2026-12-11: the release-path steps (shown, earlier or later stages) in one list.</summary>

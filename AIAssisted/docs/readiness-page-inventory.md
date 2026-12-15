@@ -52,8 +52,8 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Gateway Review | `Pages/GatewayReview.razor` | Run checks | engine | yes (ReviewPage) | done (Gateway redesign job; review-inventory.md) |
 | Infrastructure Review | `Pages/InfrastructureReview.razor` | Check again | engine | yes (ReviewPage) | done (Infrastructure redesign job; review-inventory.md) |
 | Messaging Review | `Pages/MessagingReview.razor` | Run stand-in checks | engine | yes (ReviewPage) | done (Messaging redesign job; review-inventory.md) |
-| Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | needed (ReviewPage) | Tool-pages job |
-| Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | needed (ReviewPage) | Tool-pages job |
+| Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | yes (ReviewPage) | done (Tool-pages job; review-inventory.md) |
+| Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | yes (ReviewPage) | done (Tool-pages job; review-inventory.md) |
 | Dependency Review | `Pages/DependencyReview.razor` | Run review | engine | yes (ReviewPage) | done (ReviewPage job, the model page; review-inventory.md) |
 | API Quality Review › Review real calls | `Pages/ApiQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |
 | API Quality Review › Contract Testing tab | `Pages/ApiQualityReview.razor` | Run contract tests | own list (sign-ins, base path) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |

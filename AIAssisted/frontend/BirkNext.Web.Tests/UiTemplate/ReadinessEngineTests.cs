@@ -52,6 +52,13 @@ public sealed class ReadinessEngineTests
             .Should().Be("Cannot run yet: 2 things are missing.");
     }
 
+    [Fact]
+    public void A_compact_limits_line_can_leave_the_facts_in_the_card_without_repeating_them_in_the_headline()
+    {
+        ReadinessEngine.Evaluate([ReadinessFact.Limit("scope", "Many findings to review"), ReadinessFact.Limit("source", "Source changed")],
+            new ReadinessLines(Limits: "Ready with limits.", IncludeLimitFacts: false)).Summary.Should().Be("Ready with limits.");
+    }
+
     // ── Shared builders ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

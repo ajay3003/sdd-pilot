@@ -45,7 +45,7 @@ A detected product is an evidence badge (ReadinessPage `Evidence`), and a type t
 **Why:** a green summary over red details destroys trust. Every summary, hero and readiness comes from the same data as its details, through the shared readiness engine:
 Ready / Ready with limits / Not ready. Every action with prerequisites shows them as engine facts (pill + card), and its disabled reason is `RunDisabledReason`.
 ✅ ReadinessPage with one report ❌ a hand-coded green «All checks passed» Alert. Guards: G6, G6b.
-**Findings and the action (user decision 2026-12-15):** on every ReviewPage a High/Critical finding makes the pill «Not ready», the same as the findings summary, but the action (Run / Check again) stays ENABLED with no disabled reason. Findings feed the pill's state, never `RunDisabledReason`; only real prerequisites (missing input, sign-in, sources) disable the action, because running again is how a tester checks that a fix worked. «Needs review»/«warning» findings are Medium/Low: «Ready with limits».
+**Findings and the action (user decision 2026-12-15):** on every ReviewPage the shared pill and card match the findings summary: High/Critical means «Not ready», and Medium/Low means «Ready with limits». The action (Run / Check again) stays enabled with no disabled reason when findings are the only issue. Findings feed the pill's state, never `RunDisabledReason`; only real prerequisites (missing input, sign-in, sources) disable the action, because running again is how a tester checks that a fix worked.
 ✅ G-WAF High → pill «Not ready», «Run checks» enabled ❌ pill «Ready with limits» over a «Not ready» summary, or Run disabled because of a finding.
 
 ### 7. Readiness once per page

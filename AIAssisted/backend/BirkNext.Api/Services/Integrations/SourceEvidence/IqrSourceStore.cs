@@ -300,6 +300,8 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         // 2026-12-14 (Resilience overview): HttpClient retries, timeouts and circuit breakers between services, read while the archive is in memory.
         await ReportProgressAsync("Analyzing HTTP resilience", "Reading retries, timeouts and circuit breakers of the HttpClient registrations.");
         snapshot = snapshot with { HttpResilienceEvidence = Resilience.HttpResilienceSourceAnalyzer.Analyze(workspace) };
+        // R-HDEP (2026-12-15): compare ready endpoints with dependencies registered by the host project; store locations and facts only.
+        snapshot = snapshot with { HealthDependencyEvidence = Resilience.HealthDependencySourceAnalyzer.Analyze(workspace).ToList() };
         // UI-surface facts for suggested E2E tests: read once here from the in-memory UI source; the markup is never stored.
         await ReportProgressAsync("Analyzing UI source", "Extracting routes, forms and controls from Razor/HTML files.");
         try { snapshot = snapshot with { UiSurface = BirkNext.Api.Services.CriticalE2E.Suggestions.SourceUiExtractor.Extract(workspace.UiFiles, workspace.Files, workspace.UiFilesSkipped) }; }

@@ -1,6 +1,7 @@
 using BirkNext.Resilience;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
+using BirkNext.Ui;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +10,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// 2026-12-14 (Resilience overview, Verktøy → Resilience): the page over three layers' facts — the table per service, the paths with their
+/// 2026-12-14 (Resilience overview, Verktøy → Resilience): the page over three layers' facts — dependency cards per service, paths with their
 /// worst-case wait, findings, readiness never greener than the details, kit components only, and the Feature Visibility switch (a hidden page
 /// shows nothing but why; the sidebar row goes away).
 /// </summary>
@@ -80,20 +81,20 @@ public sealed class ResilienceReviewPageTests : BunitContext
     private IRenderedComponent<ResilienceReview> Page() => Render<ResilienceReview>();
 
     [Fact]
-    public void The_table_has_a_row_per_call_with_the_columns_and_a_plain_sentence()
+    public void The_service_cards_show_each_call_and_collapse_zero_call_services()
     {
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
 
-        page.FindAll("thead th").Select(th => (th.QuerySelector(".ui-tooltip-trigger")?.TextContent ?? th.TextContent).Trim()).Should().Equal("Dependency", "Timeout", "Retries", "Circuit breaker", "Fallback / dead-letter", "Layer", "Evidence");
         page.FindAll("[data-testid=rs-service]").Select(s => s.GetAttribute("data-service")).Should().Contain(["OrderService", "PaymentService"]);
         var row = page.Find("[data-testid=rs-service][data-service=OrderService] [data-testid=rs-dependency]");
         row.GetAttribute("data-dependency").Should().Be("PaymentService");
         row.QuerySelector("[data-testid=rs-retries]")!.TextContent.Should().Contain("2");
         row.QuerySelector("[data-testid=rs-breaker]")!.TextContent.Should().Contain(ResilienceText.NotConfigured);
         row.QuerySelector("[data-testid=rs-sentence]")!.TextContent.Should().Contain("PaymentService");
-        page.FindAll("td[data-label]").Should().NotBeEmpty("the stacked table shows each column's name above its value on a narrow screen");
-        page.Find("table.ui-table").ClassList.Should().Contain("ui-table-stacked");
+        row.TextContent.Should().Contain("Timeout:").And.Contain("Fallback:").And.Contain("Circuit breaker:");
+        page.FindAll("[data-testid=rs-service][data-service=BankService]").Should().BeEmpty("services with no calls are counted once, not shown as empty groups");
+        page.Find("[data-testid=rs-no-call-summary]").TextContent.Should().Contain("1 service makes no calls");
         page.FindAll("[data-testid=rs-dependency]").Should().HaveCount(2, "only the QA values are shown; QA is first");
     }
 
@@ -102,7 +103,8 @@ public sealed class ResilienceReviewPageTests : BunitContext
     {
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.Find("select[data-testid=rs-environment]").Change("Development");
+        page.Find("[data-testid=rs-environment-trigger]").Click();
+        page.Find("[data-testid=rs-environment-option][data-key=Development]").Click();
         page.FindAll("[data-testid=rs-dependency]").Should().ContainSingle().Which.QuerySelector("[data-testid=rs-retries]")!.TextContent.Should().Contain("1");
         _api.Verify(a => a.ReviewAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -113,7 +115,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
         _result = Result(Http("BankService", "LedgerService", null, null) with { Gaps = [new(ResilienceAspect.AttemptTimeout, ResilienceText.StandardDefaults)] });
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.Find("[data-testid=rs-tab-paths]").Click();
+        page.Find("[data-testid=rs-extra-paths]").Click();
 
         var chains = page.FindAll("[data-testid=rs-chain]");
         chains.Should().NotBeEmpty();
@@ -127,9 +129,9 @@ public sealed class ResilienceReviewPageTests : BunitContext
     {
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.Find("[data-testid=rs-tab-findings]").Click();
-        var kinds = page.FindAll("[data-testid=rs-finding]").Select(f => f.GetAttribute("data-kind")).ToList();
-        kinds.Should().Contain([nameof(ResilienceFindingKind.RetryAmplification), nameof(ResilienceFindingKind.RetryOnPost), nameof(ResilienceFindingKind.TimeoutOrder)]);
+        var findings = page.FindAll("[data-testid=rs-finding]");
+        findings.Should().NotBeEmpty("findings are in the shared ReviewPage result, not a separate findings tab");
+        page.Find("[data-testid=rs-summary]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "medium and low findings never block another review");
     }
 
     [Fact]
@@ -137,8 +139,8 @@ public sealed class ResilienceReviewPageTests : BunitContext
     {
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.Contain("Gateway layer not reviewed");
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().NotContain("Ready: every layer").And.NotContain("Messaging layer not reviewed");
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().Contain("Ready with limits").And.Contain("Gateway layer not reviewed");
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().NotContain("Ready: every layer").And.NotContain("Messaging layer not reviewed");
         var links = page.FindAll("[data-testid=rs-layer-link][data-available=false]");
         links.Should().ContainSingle();
         links.Should().OnlyContain(l => l.HasAttribute("disabled") || l.GetAttribute("aria-disabled") == "true");
@@ -148,6 +150,28 @@ public sealed class ResilienceReviewPageTests : BunitContext
         messaging.TextContent.Should().NotContainEquivalentOf("not reviewed").And.Contain("No messaging framework was found");
         messaging.QuerySelector("[data-testid=rs-layer-link]")!.GetAttribute("href").Should().EndWith("messaging-review");
         messaging.QuerySelector("[data-testid=rs-layer-link]")!.HasAttribute("data-available").Should().BeFalse("Messaging Review is visible, so its link works");
+    }
+
+    [Fact]
+    public void R_HDEP_is_a_medium_finding_and_a_documented_exclusion_is_a_limit()
+    {
+        _result = Result() with
+        {
+            HealthDependencyEvidence =
+            [
+                new("GET /health/ready", ["SQL database", "message bus"], "Program.cs", 42),
+                new("GET /health/live", [], "Program.cs", 58, "The readiness check intentionally excludes the listener while pause monitoring alerts operators."),
+            ],
+        };
+        var page = Page();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
+
+        var finding = page.FindAll("[data-testid=rs-finding][data-severity=Medium]").First(f => f.TextContent.Contains("Ready endpoint skips dependency checks"));
+        finding.TextContent.Should().Contain("Ready endpoint skips dependency checks");
+        finding.TextContent.Should().Contain("Check the dependencies used by the service");
+        page.Find("[data-testid=rs-summary]").GetAttribute("data-state").Should().Be("ReadyWithLimits");
+        page.Find("[data-testid=rs-run]").HasAttribute("disabled").Should().BeFalse();
+        page.Find("[data-testid=rs-not-checked]").TextContent.Should().Contain("pause monitoring alerts operators");
     }
 
     [Fact]
@@ -162,7 +186,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
         row.QuerySelector("[data-testid=rs-retries]")!.TextContent.Should().Contain("2×");
         row.QuerySelector("[data-testid=rs-sentence]")!.TextContent.Should().Contain("dead-letter queue").And.Contain("Nobody waits for a message");
         page.Find("[data-testid=rs-layer][data-layer=Messaging]").GetAttribute("data-state").Should().Be("Reviewed");
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.NotContain("Messaging layer");
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().Contain("Ready with limits").And.NotContain("Messaging layer");
     }
 
     [Fact]
@@ -228,8 +252,8 @@ public sealed class ResilienceReviewPageTests : BunitContext
         if (visible) link.GetAttribute("href").Should().Be("infrastructure-review");
         else layer.QuerySelector("[data-testid=rs-layer-why]")!.TextContent.Should().Be(ResiliencePresentation.InfrastructureReviewHidden);
 
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.Contain("Not stated in Terraform");
-        page.Find("[data-testid=rs-tab-paths]").Click();
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().Contain("Ready with limits").And.Contain("Not stated in Terraform");
+        page.Find("[data-testid=rs-extra-paths]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-paths-platform]").TextContent.Should().Contain("Application Gateway agw-shop-qa: 45 s"));
     }
 
@@ -239,7 +263,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
         _sources = new(true, [], null);
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-no-source]").TextContent.Should().Contain("No source snapshot yet"));
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Not ready");
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().Contain("Not ready");
         _api.Verify(a => a.ReviewAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -250,7 +274,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
             new(ResilienceLayer.Messaging, ResilienceSourceState.NotAnalysed, "This snapshot was analysed before Messaging Review existed.", [], MessagingTool)] };
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-not-analysed]").TextContent.Should().Contain("Analyse the source again"));
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Not ready");
+        page.Find("[data-testid=rs-readiness-card]").TextContent.Should().Contain("Not ready");
     }
 
     [Fact]
@@ -260,7 +284,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
         var page = Page();
         page.Find("[data-testid=rs-hidden]").TextContent.Should().Contain("Resilience is turned off").And.Contain("Feature Visibility");
         page.Find("[data-testid=rs-open-feature-visibility]").GetAttribute("href").Should().Contain("feature-visibility");
-        page.FindAll("[data-testid=rs-table], [data-testid=rs-readiness]").Should().BeEmpty();
+        page.FindAll("[data-testid=rs-table], [data-testid=rs-readiness-card]").Should().BeEmpty();
         _api.Verify(a => a.SourcesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -280,13 +304,14 @@ public sealed class ResilienceReviewPageTests : BunitContext
     {
         var text = File.ReadAllText(Path.Combine(BirkNext.Web.Tests.UiTemplate.UiTemplatePaths.Web, "Pages", "ResilienceReview.razor"));
         text.Should().NotContainAny("<button", "<table", "<select", "<input", "style=\"");
-        text.Should().Contain("<Table ").And.Contain("<Pagination ").And.Contain("<StageChain ").And.Contain("<CheckRow ").And.Contain("<StatusSummary ").And.Contain("<SearchInput ");
+        text.Should().Contain("<ReviewPage ").And.Contain("<BadgeRow>").And.Contain("<SourcePicker ").And.Contain("<Card ").And.Contain("<Pagination ").And.Contain("<StageChain ").And.Contain("<SearchInput ");
+        ReadinessPage.Words(Page().Find("[data-testid=rs-lead]").TextContent).Should().BeLessThanOrEqualTo(15);
         ResiliencePresentation.CircuitBreakerTip.Should().Contain("stops calling");
         ResiliencePresentation.BackoffTip.Should().Contain("wait between");
         ResiliencePresentation.HedgingTip.Should().Contain("parallel");
         ResiliencePresentation.FallbackTip.Should().Contain("Dead-letter");
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.FindAll("thead .ui-tooltip").Should().HaveCount(6, "every column but the first explains its term");
+        page.FindAll("[data-testid=rs-dependency] [title]").Should().NotBeEmpty("each resilience card explains its badges in a tooltip");
     }
 }

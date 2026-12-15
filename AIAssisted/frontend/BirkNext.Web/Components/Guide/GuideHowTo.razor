@@ -54,7 +54,7 @@
                 En knapp som ikke kan brukes, sier hvorfor med det første som mangler. Merket og kortet sier alltid det samme.
             </Step>
             <Step Title="Filtre på sidene er noe annet">
-                Noen sider ser på andre miljøer med vilje, for eksempel «Environment filter» i Gateway, Infrastructure, Pipeline og Resilience Review, og «Analysed source (filter)» i Messaging Review.
+                Noen sider ser på andre miljøer med vilje, for eksempel «Environment filter» i Gateway, Infrastructure, Pipeline og Resilience Review, og «Analysed source (filter)» i Messaging Review. I Resilience Review kan du bytte miljø fra lagkortene, åpne Services eller Paths, og kjøre gjennomgangen på nytt etter at et funn er rettet.
                 De endrer bare hva siden viser, ikke valget i toppen. I System Settings og i brukerveiledningen er linjen i toppen dempet.
             </Step>
         </StepList>
@@ -624,6 +624,7 @@
             </Step>
             <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.
                 «Add Azure DevOps metadata» leser godkjenninger og sjekker gjennom den felles tilkoblingen i System Settings › Azure DevOps › Connection; uten den står det «Not configured» med en lenke dit.</Step>
+            <Step Title="Se manuelle QA-pipelines" Where="Pipeline Review → «Findings»">En lav begrensning sier fra når en QA-pipeline bare startes manuelt. Rett triggeren og kjør gjennomgangen på nytt for å kontrollere funnet.</Step>
             <Step Title="Se hvilke tester hver pipeline kjører" Where="«Tests» → «Which tests each pipeline runs»" Result="Per pipeline: «Runs», «Built but not run», «Not built or run», «Opt-in: set …», om resultatene publiseres, og risikoer som «Likely failure (exit code 5)».">
                 Åpne pipelinen for å se teststegene: mål (prosjekt, løsning eller mønster), filter og hvem som publiserer resultatene. Pipelines med noe å sjekke er åpne fra start.
             </Step>

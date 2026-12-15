@@ -20,7 +20,7 @@ namespace BirkNext.Web.Tests.UiTemplate;
 public sealed class ReviewPageTests : BunitContext
 {
     /// <summary>G-RV1: the review pages not on ReviewPage yet (the `next` rows of review-inventory.md). Only ever lowered.</summary>
-    internal const int NotMigratedCeiling = 20;
+    internal const int NotMigratedCeiling = 18;
 
     public ReviewPageTests()
     {
@@ -105,7 +105,7 @@ public sealed class ReviewPageTests : BunitContext
         blocked.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
 
         Page(data: Default with { Findings = [.. Findings.Where(f => f.Severity == ReviewSeverity.Medium)] })
-            .Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("Ready", "Medium and Low never make the pill Not ready");
+            .Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "Medium and Low findings are limits and the pill must match the summary");
     }
 
     [Fact]
@@ -144,6 +144,42 @@ public sealed class ReviewPageTests : BunitContext
         cut.Find("[data-testid=rv-coverage-value]").TextContent.Should().Be("3 / 3");
     }
 
+    [Theory]
+    [InlineData(ReviewSeverity.High)]
+    [InlineData(ReviewSeverity.Critical)]
+    public void High_or_critical_findings_make_the_shared_pill_not_ready_without_disabling_a_rerun(ReviewSeverity severity)
+    {
+        var finding = new ReviewFinding("blocker", "A blocking issue", severity, "Review") { Fix = "Fix the issue" };
+        var cut = Render<ReviewPage>(p => p.Add(x => x.Title, "Example review")
+            .Add(x => x.TestIdPrefix, "rv")
+            .Add(x => x.Purpose, "Checks routes and timeouts before a release.")
+            .Add(x => x.Report, ReadinessReport.From([], "Ready to run.", null))
+            .Add(x => x.Findings, [finding])
+            .Add(x => x.Coverage, new ReviewCoverage(3, 3) { Unit = "routes" })
+            .Add(x => x.Action, (RenderFragment<ReadinessActionContext>)(ctx => b =>
+            {
+                b.OpenComponent<Button>(0);
+                b.AddAttribute(1, "data-testid", "rerun");
+                b.AddAttribute(2, "Disabled", ctx.DisabledReason is not null);
+                b.AddAttribute(3, "DisabledReason", ctx.DisabledReason);
+                b.AddAttribute(4, "ChildContent", (RenderFragment)(child => child.AddContent(0, "Run review")));
+                b.CloseComponent();
+            })));
+
+        cut.Find("[data-testid=rv-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=rerun]").HasAttribute("disabled").Should().BeFalse("findings do not prevent checking a fix");
+        cut.Find("[data-testid=rerun]").HasAttribute("data-disabled-reason").Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_decision_filter_changes_visible_cards_but_keeps_the_summary_on_all_findings()
+    {
+        var cut = Page(more: p => p.Add(x => x.FindingFilter, finding => finding.Id == "t-qa"));
+
+        cut.FindAll("[data-testid=rv-finding]").Should().ContainSingle();
+        cut.Find("[data-testid=rv-summary]").GetAttribute("data-state").Should().Be("NotReady");
+        cut.Find("[data-testid=rv-metric][data-severity=Medium]").TextContent.Should().Contain("1");
+    }
     [Fact]
     public void G_RV2_no_findings_with_partial_coverage_is_ready_with_limits_never_green()
     {
