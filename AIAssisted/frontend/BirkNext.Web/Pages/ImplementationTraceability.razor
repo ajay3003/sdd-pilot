@@ -10,296 +10,185 @@
 
 <PageTitle>Change Traceability</PageTitle>
 
+@* 2026-12-15 (explorer-inventory.md, «remaining explorers»): renders through the kit ExplorerPage. Loading work items from Azure DevOps is
+   this explorer's import: the work item IDs, repository and branch are its Scope, «Load from Azure DevOps» fills it, and the one import state
+   says the rest — Azure DevOps not configured (NothingImported «NotConfigured», with the way to the shared connection; nothing is loaded or
+   counted), nothing loaded yet (NothingImported «NotLoaded»), loading (Importing), the load failed (Failed), loaded (Imported, «Import again»
+   in ⋯ clears the report and opens the form again). When the project's code is on GitHub (Feature Visibility «GitHub» on and System Settings ›
+   Source control & work items › GitHub) the GitHub panel is the content: commits ↔ pull requests ↔ issues and AB# work items. *@
 <div class="it-page">
-
-    <PageHeader Title="Change Traceability"
-                Description="@(_gitHubCode ? "Trace issues and work items through pull requests, commits and changed files." : "Trace Azure DevOps work items through pull requests, commits and changed files.")">
-    </PageHeader>
-    @* 2026-12-14: the second view, Story closure check (a link tab; shown only when both views are switched on in Feature Visibility). *@
-    <ChangeTraceabilityTabs Selected="provenance" />
-    @* 2026-12-13 layout rule: no actions in the header above the setup. the header «reanalyse» button repeated «Refresh» beside «Load from Azure DevOps»;
-       «Export HTML» exports the report, so it sits at the top of the report (it-report-actions). *@
-
-    @* ── ADO status banner ─────────────────────────────────────────────────── *@
-    <p class="it-boundary" data-testid="ct-boundary">Change provenance shows which code changed for tracked work. It does not prove that a requirement is correctly implemented. Azure DevOps is optional: source-backed evidence is reviewed in <a href="implementation-review">Implementation Evidence Review</a>.</p>
-    @if (_status is not null && !_gitHubCode)
-    {
-        @* Not configured is a neutral state; developer demo evidence (explicit backend flag) is labelled as such, never as project evidence. *@
-        @* 2026-12-15: kit Alert; the connection is the shared one (System Settings › Azure DevOps › Connection). *@
-        <Alert Severity="@(_status.Configured ? AlertSeverity.Success : _status.UsingMock ? AlertSeverity.Warning : AlertSeverity.Info)" Compact="true"
-               data-testid="ct-status" data-state="@(_status.Configured ? "Configured" : _status.UsingMock ? "DemoEvidence" : "NotConfigured")">
-            @if (!_status.Configured && !_status.UsingMock) { <strong>Not configured · </strong> }
-            @_status.Message
-        </Alert>
-    }
-
-    @* ── Input card ────────────────────────────────────────────────────────── *@
-    @* 2026-12-15: the project's code is on GitHub (System Settings › Source control & work items › GitHub, Feature Visibility «GitHub» on):
-       commits ↔ pull requests ↔ issues and AB# work items, read from GitHub. *@
-    @if (_gitHubCode)
-    {
-        <BirkNext.Web.Components.GitHub.GitHubTraceabilityPanel />
-    }
-    else if (NotConfigured)
-    {
-        <EmptyState Icon="IconName.Link" Title="Azure DevOps is not configured for this project" data-testid="ct-not-configured"
-                    Message="Add the organization in System Settings › Azure DevOps › Connection, with the project under «Work items and code», to trace Work Item → Pull Request → Commit → Changed Files. No change provenance is shown until then, and nothing on this page counts toward workflow, coverage or readiness.">
-            <Actions>
+    <ExplorerPage Title="Change Traceability" Evidence="@Evidence"
+                  Purpose="@(_gitHubCode ? "Trace issues and work items through pull requests, commits and changed files." : "Trace work items through pull requests, commits and changed files.")"
+                  GuideHref="@UserGuideContent.Href("traceability")" TestIdPrefix="ct" Language="en"
+                  SourceName="@_report?.Source" SourceTip="Where the loaded change evidence comes from"
+                  Loading="@(!_initialized)" LoadingText="Reading the Azure DevOps connection …"
+                  ImportState="@ImportState" EmptyIcon="IconName.Link" EmptyReason="@EmptyReason" ShowImportAction="false"
+                  EmptyTitle="@(NotConfigured ? "Azure DevOps is not configured for this project" : "No work items loaded yet")"
+                  EmptyMessage="@(NotConfigured ? "Add the organization and project in System Settings › Azure DevOps › Connection. Until then nothing is shown or counted." : "Enter work item IDs above and load them from Azure DevOps.")"
+                  ImportingText="Loading from Azure DevOps …" StateTitle="The work items could not be loaded" StateReason="@_errorMessage" StateTestId="ct-error"
+                  ShowReimport="@(!_gitHubCode)" OnReimport="Refresh">
+        <Scope>
+            @* 2026-12-14: the second view, Story closure check (a link tab; shown only when both views are switched on in Feature Visibility). *@
+            <ChangeTraceabilityTabs Selected="provenance" />
+            @if (!_gitHubCode && !NotConfigured)
+            {
+                <Details Summary="Work items to load" Open="@_inputExpanded" OpenChanged="(bool open) => _inputExpanded = open" Icon="IconName.Branching"
+                         SummaryTestId="it-input-toggle" SummaryTitle="The work item IDs, repository and branch read from Azure DevOps" Class="it-input-card">
+                    <FormStack>
+                        <Field For="it-workitem-ids" Label="Work item IDs (comma-separated)"
+                               Error="@(_fetchAttempted && string.IsNullOrWhiteSpace(_workItemInput) ? "Enter at least one work item ID." : null)">
+                            <TextInput id="it-workitem-ids" Placeholder="e.g. 1234, 5678, 9012" Value="@_workItemInput" ValueChanged="(string v) => _workItemInput = v"
+                                       TestId="it-workitem-ids" />
+                        </Field>
+                        <FormStack Row="true">
+                            <Field For="it-repo-id" Label="Repository ID" Optional="true" Description="Empty uses the default repository of the connection.">
+                                <TextInput id="it-repo-id" list="@(_repositories.Count > 0 ? "it-repo-options" : null)" TestId="it-repo-id"
+                                           Placeholder="@(_repositories.Count > 0 ? "Choose or type a repository" : "e.g. my-repo or GUID")"
+                                           Value="@_repositoryId" ValueChanged="(string v) => _repositoryId = v" />
+                                @* The repositories connected in System Settings → Git Sources, as suggestions; any other name or GUID can still be typed. *@
+                                @if (_repositories.Count > 0)
+                                {
+                                    <datalist id="it-repo-options" data-testid="it-repo-options">
+                                        @foreach (var repo in _repositories) { <option value="@repo.Repository">@BirkNext.Web.Services.GitSourcesPresentation.PickerLabel(repo)</option> }
+                                    </datalist>
+                                }
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="admin/system-settings?section=git-sources" Title="System Settings › Git Sources"
+                                        data-testid="it-repo-manage">Add or manage repositories</Button>
+                            </Field>
+                            <Field For="it-branch" Label="Branch" Optional="true">
+                                <TextInput id="it-branch" Placeholder="e.g. main" Value="@_branch" ValueChanged="(string v) => _branch = v" TestId="it-branch" />
+                            </Field>
+                        </FormStack>
+                    </FormStack>
+                    <div class="it-form-actions">
+                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Download" OnClick="FetchEvidence" Busy="@_loading" Disabled="@_loading"
+                                DisabledReason="Loading from Azure DevOps …" Title="Reads the work items, their pull requests, commits and changed files" data-testid="it-load">
+                            @(_loading ? "Loading from Azure DevOps …" : "Load from Azure DevOps")
+                        </Button>
+                        @if (_report is not null)
+                        {
+                            <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" OnClick="Refresh" Title="Clears the loaded report and starts over" data-testid="it-refresh">Refresh</Button>
+                        }
+                    </div>
+                </Details>
+            }
+        </Scope>
+        <EmptyActions>
+            @if (NotConfigured)
+            {
+                @* 2026-12-15: the connection is the shared one (System Settings › Azure DevOps › Connection). *@
                 <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Link"
                         Title="The organization, token and project every Azure DevOps feature uses" data-testid="ct-open-settings">Open Azure DevOps settings</Button>
-            </Actions>
-        </EmptyState>
-    }
-    else
-    {
-    <div class="it-input-card">
-        <div class="it-input-header">
-            <h2 class="it-input-title">Load Evidence from Azure DevOps</h2>
-            @if (_report is not null)
-            {
-                <button class="it-collapse-btn"
-                        @onclick="ToggleInputPanel"
-                        aria-expanded="@_inputExpanded">
-                    @(_inputExpanded ? "Collapse" : "Expand")
-                </button>
             }
-        </div>
+        </EmptyActions>
+        <SourceLine>
+            @if (_report is { } loaded)
+            {
+                <span data-testid="it-source">@loaded.Tasks.Count work item@(loaded.Tasks.Count == 1 ? "" : "s") loaded from @loaded.Source@(string.IsNullOrEmpty(loaded.StatusMessage) ? "" : $" · {loaded.StatusMessage}")</span>
+            }
+        </SourceLine>
+        <Notices>
+            <p class="it-boundary" data-testid="ct-boundary">Change provenance shows which code changed; it does not prove that a requirement is correctly implemented.
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="implementation-review" Title="Source-backed evidence, without Azure DevOps">Implementation Evidence Review</Button></p>
+            @* Not configured is the empty state; a configured connection or developer demo evidence (explicit backend flag, never project evidence) is said here. *@
+            @if (_status is not null && !_gitHubCode && !NotConfigured)
+            {
+                <Alert Severity="@(_status.Configured ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true"
+                       data-testid="ct-status" data-state="@(_status.Configured ? "Configured" : "DemoEvidence")">@_status.Message</Alert>
+            }
+            @if (_report is not null && _errorMessage is not null)
+            {
+                <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="it-error">@_errorMessage</Alert>
+            }
+        </Notices>
+        <Toolbar>
+            @if (_report is not null && !_gitHubCode)
+            {
+                @* 2026-12-13 layout rule: «Export HTML» exports the report, so it sits at the top of the report. *@
+                <div class="it-report-actions" data-testid="it-report-actions">
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtml" Title="Download this report as an HTML file" data-testid="it-export-html">Export HTML</Button>
+                </div>
+            }
+        </Toolbar>
+        <ChildContent>
+            @if (_gitHubCode)
+            {
+                @* 2026-12-15: the project's code is on GitHub: commits ↔ pull requests ↔ issues and AB# work items, read from GitHub. *@
+                <BirkNext.Web.Components.GitHub.GitHubTraceabilityPanel />
+            }
+            else if (_report is { } report)
+            {
+                <MetricGroup Label="Evidence summary" Class="it-kpis">
+                    <Metric Label="Work items" Value="@report.Tasks.Count.ToString()" Help="Work items loaded from Azure DevOps" />
+                    <Metric Label="Spec linked" Value="@report.Tasks.Count(t => t.PullRequests.Count > 0).ToString()" Help="Work items with at least one pull request" />
+                    <Metric Label="Technical only" Value="@report.Tasks.Count(t => t.PullRequests.Count == 0).ToString()" Help="Work items without a pull request" />
+                    <Metric Label="Needs review" Value="@report.UnmappedChanges.Count.ToString()" Help="Changed files not linked to a loaded pull request" />
+                    <Metric Label="Possible deviations" Value="@GapCount(report).ToString()" Help="Gaps found between work items, pull requests and tests" />
+                    <Metric Label="High risk" Value="@report.TestEvidence.Count(e => !e.HasTest).ToString()" Help="Changed source files without a matching test" />
+                </MetricGroup>
 
-        @if (_inputExpanded)
-        {
-            <div class="it-form-body">
+                <Tabs Items="@ReportTabs(report)" Selected="@_tab" SelectedChanged="(string key) => _tab = key" Label="Change evidence views" TestIdPrefix="it-tab-" />
 
-                <div class="form-field">
-                    <label class="it-form-label" for="it-workitem-ids">
-                        Work Item IDs
-                        <span class="form-optional">(comma-separated)</span>
-                    </label>
-                    <input id="it-workitem-ids"
-                           class="form-control"
-                           type="text"
-                           placeholder="e.g. 1234, 5678, 9012"
-                           @bind="_workItemInput"
-                           @bind:event="oninput" />
-                    @if (_fetchAttempted && string.IsNullOrWhiteSpace(_workItemInput))
+                <div class="it-tab-content">
+                    @if (_tab == "overview")
                     {
-                        <p class="form-support-ref it-validation-msg" role="alert">
-                            Enter at least one work item ID.
-                        </p>
-                    }
-                </div>
-
-                <div class="it-form-row">
-                    <div class="form-field">
-                        <label class="it-form-label" for="it-repo-id">
-                            Repository ID
-                            <span class="form-optional">(optional — uses default from config)</span>
-                        </label>
-                        <input id="it-repo-id"
-                               class="form-control"
-                               type="text"
-                               placeholder="@(_repositories.Count > 0 ? "Choose or type a repository" : "e.g. my-repo or GUID")"
-                               list="@(_repositories.Count > 0 ? "it-repo-options" : null)"
-                               data-testid="it-repo-id"
-                               @bind="_repositoryId" />
-                        @* The repositories connected in System Settings → Git Sources, as suggestions; any other name or GUID can still be typed. *@
-                        @if (_repositories.Count > 0)
-                        {
-                            <datalist id="it-repo-options" data-testid="it-repo-options">
-                                @foreach (var repo in _repositories) { <option value="@repo.Repository">@BirkNext.Web.Services.GitSourcesPresentation.PickerLabel(repo)</option> }
-                            </datalist>
-                        }
-                        <span class="form-support-ref"><a href="admin/system-settings?section=git-sources" data-testid="it-repo-manage">Add or manage repositories</a></span>
-                    </div>
-
-                    <div class="form-field">
-                        <label class="it-form-label" for="it-branch">
-                            Branch
-                            <span class="form-optional">(optional)</span>
-                        </label>
-                        <input id="it-branch"
-                               class="form-control"
-                               type="text"
-                               placeholder="e.g. main"
-                               @bind="_branch" />
-                    </div>
-                </div>
-
-            </div>
-
-            <div class="it-form-actions">
-                <PrimaryButton OnClick="FetchEvidence" Disabled="@_loading">
-                    @if (_loading) { <span class="loading-spinner" aria-hidden="true"></span><span>Loading from Azure DevOps…</span> } else { <span>Load from Azure DevOps</span> }
-                </PrimaryButton>
-                @if (_report is not null)
-                {
-                    <SecondaryButton OnClick="Refresh">Refresh</SecondaryButton>
-                }
-            </div>
-
-            @if (_errorMessage is not null)
-            {
-                <div class="notification notification-error" role="alert">
-                    @_errorMessage
-                </div>
-            }
-        }
-    </div>
-    }
-
-    @* ── Report ────────────────────────────────────────────────────────────── *@
-    @if (_report is not null && !NotConfigured && !_gitHubCode)
-    {
-        var report = _report;
-
-        <div class="it-report">
-
-            <div class="it-report-actions" data-testid="it-report-actions">
-                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtml" Title="Download this report as an HTML file" data-testid="it-export-html">Export HTML</Button>
-            </div>
-
-            @* ── KPI cards ── *@
-            <div class="it-kpi-section" role="region" aria-label="Evidence summary">
-                <div class="it-kpi-grid">
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@report.Tasks.Count</span>
-                        <span class="it-kpi-label">Total Tasks</span>
-                    </div>
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@report.Tasks.Count(t => t.PullRequests.Count > 0)</span>
-                        <span class="it-kpi-label">Spec Linked</span>
-                    </div>
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@report.Tasks.Count(t => t.PullRequests.Count == 0)</span>
-                        <span class="it-kpi-label">Technical Only</span>
-                    </div>
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@report.UnmappedChanges.Count</span>
-                        <span class="it-kpi-label">Needs Review</span>
-                    </div>
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@GapCount(report)</span>
-                        <span class="it-kpi-label">Possible Deviations</span>
-                    </div>
-                    <div class="it-kpi-card">
-                        <span class="it-kpi-value">@report.TestEvidence.Count(e => !e.HasTest)</span>
-                        <span class="it-kpi-label">High Risk</span>
-                    </div>
-                </div>
-            </div>
-
-            @* ── Tab bar ── *@
-            <div class="it-tab-bar" role="tablist">
-                <button class="it-tab-btn @(_tab == "overview"  ? "is-active" : "")"
-                        @onclick='() => _tab = "overview"'
-                        role="tab" aria-selected="@(_tab == "overview")">
-                    Spec Alignment
-                </button>
-                <button class="it-tab-btn @(_tab == "tasks" ? "is-active" : "")"
-                        @onclick='() => _tab = "tasks"'
-                        role="tab" aria-selected="@(_tab == "tasks")">
-                    Task → PRs <span class="it-tab-badge">@report.Tasks.Count</span>
-                </button>
-                <button class="it-tab-btn @(_tab == "files" ? "is-active" : "")"
-                        @onclick='() => _tab = "files"'
-                        role="tab" aria-selected="@(_tab == "files")">
-                    PR → Files <span class="it-tab-badge">@AllChangedFiles(report).Count()</span>
-                </button>
-                <button class="it-tab-btn @(_tab == "unmapped" ? "is-active" : "")"
-                        @onclick='() => _tab = "unmapped"'
-                        role="tab" aria-selected="@(_tab == "unmapped")">
-                    Unmapped <span class="it-tab-badge">@report.UnmappedChanges.Count</span>
-                </button>
-                <button class="it-tab-btn @(_tab == "tests" ? "is-active" : "")"
-                        @onclick='() => _tab = "tests"'
-                        role="tab" aria-selected="@(_tab == "tests")">
-                    Risk & Testing <span class="it-tab-badge">@report.TestEvidence.Count</span>
-                </button>
-                <button class="it-tab-btn @(_tab == "gaps" ? "is-active" : "")"
-                        @onclick='() => _tab = "gaps"'
-                        role="tab" aria-selected="@(_tab == "gaps")">
-                    Task Explorer @(GapCount(report) > 0 ? $" ({GapCount(report)})" : "")
-                </button>
-            </div>
-
-            @* ── Tab panels ── *@
-            <div class="it-tab-content">
-
-                @* ── Overview ── *@
-                @if (_tab == "overview")
-                {
-                    <div class="it-overview">
-                        <p class="it-section-note">
-                            Evidence loaded from <strong>@report.Source</strong>.
-                            @if (!string.IsNullOrEmpty(report.StatusMessage))
-                            { <span>@report.StatusMessage</span> }
-                        </p>
-
-                        @foreach (var task in report.Tasks)
-                        {
-                            <div class="it-overview-task">
-                                <div class="it-overview-task-header">
-                                    <span class="it-task-id">@task.ExternalId</span>
-                                    <span class="it-task-title">@task.DisplayTitle</span>
-                                    <span class="it-confidence-chip">@ConfidenceLabel(task.Confidence)</span>
-                                    @if (task.SourceUrl is not null)
-                                    {
-                                        <a href="@task.SourceUrl" target="_blank" rel="noopener noreferrer" class="it-ext-link">↗ ADO</a>
-                                    }
-                                </div>
-
-                                <div class="it-overview-task-meta">
-                                    @if (!string.IsNullOrEmpty(task.WorkItemType)) { <span class="it-meta-chip">@task.WorkItemType</span> }
-                                    @if (!string.IsNullOrEmpty(task.State)) { <span class="it-meta-chip">@task.State</span> }
-                                    @if (!string.IsNullOrEmpty(task.AssignedTo)) { <span class="it-meta-chip">@task.AssignedTo</span> }
-                                </div>
-
-                                @if (task.PullRequests.Count > 0)
-                                {
-                                    <div class="it-overview-prs">
-                                        @foreach (var pr in task.PullRequests)
+                        <div class="it-overview">
+                            @foreach (var task in report.Tasks)
+                            {
+                                <div class="it-overview-task" data-testid="it-task">
+                                    <div class="it-overview-task-header">
+                                        <strong>@task.ExternalId</strong>
+                                        <span class="it-task-title">@task.DisplayTitle</span>
+                                        <Tag Text="@ConfidenceLabel(task.Confidence)" Color="@ConfidenceColor(task.Confidence)" Title="How sure the link between the work item and its pull requests is" />
+                                        @if (task.SourceUrl is not null)
                                         {
-                                            <div class="it-overview-pr">
-                                                <span class="it-pr-id">@pr.ExternalId</span>
-                                                <span class="it-pr-title">@pr.DisplayTitle</span>
-                                                <span class="it-meta-chip">@pr.Status</span>
-                                                <span class="it-pr-branch">@pr.SourceBranch → @pr.TargetBranch</span>
-                                                <span class="it-meta-chip">@LinkReasonLabel(pr.LinkReason)</span>
-                                                @if (pr.SourceUrl is not null)
-                                                {
-                                                    <a href="@pr.SourceUrl" target="_blank" rel="noopener noreferrer" class="it-ext-link">↗</a>
-                                                }
-                                            </div>
+                                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@task.SourceUrl" Target="_blank" IconAfter="IconName.ExternalLink" Title="Open the work item in Azure DevOps">ADO</Button>
                                         }
                                     </div>
-                                }
-                                else
-                                {
-                                    <p class="it-no-prs">No pull requests found for this work item.</p>
-                                }
-                            </div>
-                        }
-                    </div>
-                }
-
-                @* ── Task → PRs ── *@
-                @if (_tab == "tasks")
-                {
-                    @if (report.Tasks.Count == 0)
-                    {
-                        <EmptyState Title="No work items loaded" />
+                                    <div class="it-overview-task-meta">
+                                        @if (!string.IsNullOrEmpty(task.WorkItemType)) { <Tag Text="@task.WorkItemType" Variant="TagVariant.Outline" /> }
+                                        @if (!string.IsNullOrEmpty(task.State)) { <Tag Text="@task.State" Variant="TagVariant.Outline" /> }
+                                        @if (!string.IsNullOrEmpty(task.AssignedTo)) { <Tag Text="@task.AssignedTo" Variant="TagVariant.Outline" /> }
+                                    </div>
+                                    @if (task.PullRequests.Count > 0)
+                                    {
+                                        <div class="it-overview-prs">
+                                            @foreach (var pr in task.PullRequests)
+                                            {
+                                                <div class="it-overview-pr">
+                                                    <strong>@pr.ExternalId</strong>
+                                                    <span>@pr.DisplayTitle</span>
+                                                    <Tag Text="@pr.Status" Variant="TagVariant.Outline" />
+                                                    <span class="it-muted">@pr.SourceBranch → @pr.TargetBranch</span>
+                                                    <Tag Text="@LinkReasonLabel(pr.LinkReason)" Variant="TagVariant.Outline" Title="Why this pull request is linked to the work item" />
+                                                    @if (pr.SourceUrl is not null)
+                                                    {
+                                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@pr.SourceUrl" Target="_blank" Icon="IconName.ExternalLink" AriaLabel="@($"Open pull request {pr.ExternalId}")" Title="Open the pull request in Azure DevOps" />
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="it-muted">No pull requests found for this work item.</span>
+                                    }
+                                </div>
+                            }
+                        </div>
                     }
-                    else
+
+                    @if (_tab == "tasks")
                     {
-                        <div class="it-table-wrap">
-                            <table class="it-table" aria-label="Work items to pull requests">
+                        @if (report.Tasks.Count == 0)
+                        {
+                            <EmptyState Title="No work items loaded" Compact="true" />
+                        }
+                        else
+                        {
+                            <Table Caption="Work items to pull requests" Compact="true">
                                 <thead>
-                                    <tr>
-                                        <th>Work Item</th>
-                                        <th>Title</th>
-                                        <th>Type / State</th>
-                                        <th>Pull Requests</th>
-                                        <th>Confidence</th>
-                                    </tr>
+                                    <tr><th>Work item</th><th>Title</th><th>Type / state</th><th>Pull requests</th><th>Confidence</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var task in report.Tasks)
@@ -307,16 +196,15 @@
                                         <tr>
                                             <td>
                                                 @if (task.SourceUrl is not null)
-                                                { <a href="@task.SourceUrl" target="_blank" rel="noopener noreferrer">@task.ExternalId ↗</a> }
-                                                else
-                                                { <span>@task.ExternalId</span> }
+                                                {
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@task.SourceUrl" Target="_blank" IconAfter="IconName.ExternalLink" Title="Open the work item in Azure DevOps">@task.ExternalId</Button>
+                                                }
+                                                else { <span>@task.ExternalId</span> }
                                             </td>
                                             <td>@task.DisplayTitle</td>
                                             <td>
-                                                @if (!string.IsNullOrEmpty(task.WorkItemType))
-                                                { <span class="it-meta-chip">@task.WorkItemType</span> }
-                                                @if (!string.IsNullOrEmpty(task.State))
-                                                { <span class="it-meta-chip">@task.State</span> }
+                                                @if (!string.IsNullOrEmpty(task.WorkItemType)) { <Tag Text="@task.WorkItemType" Variant="TagVariant.Outline" /> }
+                                                @if (!string.IsNullOrEmpty(task.State)) { <Tag Text="@task.State" Variant="TagVariant.Outline" /> }
                                             </td>
                                             <td>
                                                 @if (task.PullRequests.Count > 0)
@@ -325,204 +213,160 @@
                                                         @foreach (var pr in task.PullRequests.Take(5))
                                                         {
                                                             @if (pr.SourceUrl is not null)
-                                                            { <a href="@pr.SourceUrl" target="_blank" rel="noopener noreferrer">@pr.ExternalId</a> }
-                                                            else
-                                                            { <span>@pr.ExternalId</span> }
+                                                            {
+                                                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@pr.SourceUrl" Target="_blank" Title="Open the pull request in Azure DevOps">@pr.ExternalId</Button>
+                                                            }
+                                                            else { <span>@pr.ExternalId</span> }
                                                         }
-                                                        @if (task.PullRequests.Count > 5)
-                                                        { <span class="it-more-badge">+@(task.PullRequests.Count - 5) more</span> }
+                                                        @if (task.PullRequests.Count > 5) { <Tag Text="@($"+{task.PullRequests.Count - 5} more")" Variant="TagVariant.Outline" /> }
                                                     </div>
                                                 }
-                                                else
-                                                { <span class="it-none">—</span> }
+                                                else { <span class="it-muted">None</span> }
                                             </td>
-                                            <td>
-                                                <span class="it-confidence-badge @ConfidenceClass(task.Confidence)">@ConfidenceLabel(task.Confidence)</span>
-                                            </td>
+                                            <td><Tag Text="@ConfidenceLabel(task.Confidence)" Color="@ConfidenceColor(task.Confidence)" /></td>
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                            </Table>
+                        }
                     }
-                }
 
-                @* ── PR → Files ── *@
-                @if (_tab == "files")
-                {
-                    var allPrs = report.Tasks.SelectMany(t => t.PullRequests).ToList();
-                    @if (allPrs.Count == 0)
+                    @if (_tab == "files")
                     {
-                        <EmptyState Title="No pull requests found" />
-                    }
-                    else
-                    {
-                        @foreach (var pr in allPrs)
+                        var allPrs = report.Tasks.SelectMany(t => t.PullRequests).ToList();
+                        @if (allPrs.Count == 0)
                         {
-                            var isExpanded = _expandedPrs.Contains(pr.ExternalId);
-                            <div class="it-pr-accordion">
-                                <button class="it-pr-accordion-btn"
-                                        @onclick="() => TogglePr(pr.ExternalId)"
-                                        aria-expanded="@isExpanded">
-                                    <span class="it-pr-id">@pr.ExternalId</span>
-                                    <span class="it-pr-title">@pr.DisplayTitle</span>
-                                    <span class="it-meta-chip">@pr.Status</span>
-                                    <span class="it-pr-file-count">@pr.ChangedFiles.Count files</span>
-                                    <span class="it-accordion-chevron" aria-hidden="true">@(isExpanded ? "▲" : "▼")</span>
-                                </button>
-
-                                @if (isExpanded)
-                                {
-                                    <div class="it-table-wrap it-table-nested">
-                                        <table class="it-table" aria-label="Files changed in @pr.ExternalId">
+                            <EmptyState Title="No pull requests found" Compact="true" />
+                        }
+                        else
+                        {
+                            @foreach (var pr in allPrs)
+                            {
+                                var prId = pr.ExternalId;
+                                <Details Open="@_expandedPrs.Contains(prId)" OpenChanged="(bool open) => SetPrOpen(prId, open)" Class="it-pr-accordion" SummaryTestId="it-pr-toggle">
+                                    <SummaryContent>
+                                        <strong>@pr.ExternalId</strong>
+                                        <span>@pr.DisplayTitle</span>
+                                        <Tag Text="@pr.Status" Variant="TagVariant.Outline" />
+                                        <span class="it-muted">@pr.ChangedFiles.Count files</span>
+                                    </SummaryContent>
+                                    <ChildContent>
+                                        <Table Caption="@($"Files changed in {pr.ExternalId}")" Compact="true">
                                             <thead>
-                                                <tr>
-                                                    <th>Path</th>
-                                                    <th>Change</th>
-                                                    <th>Category</th>
-                                                    <th>Test Evidence</th>
-                                                </tr>
+                                                <tr><th>Path</th><th>Change</th><th>Category</th><th>Test evidence</th></tr>
                                             </thead>
                                             <tbody>
                                                 @foreach (var file in pr.ChangedFiles.OrderBy(f => f.Path))
                                                 {
                                                     <tr>
-                                                        <td class="it-file-path">@file.Path</td>
-                                                        <td><span class="it-meta-chip">@file.ChangeType</span></td>
-                                                        <td><span class="it-meta-chip">@file.Category</span></td>
+                                                        <td><CodeChip Text="@file.Path" Title="Changed file" /></td>
+                                                        <td><Tag Text="@file.ChangeType.ToString()" Variant="TagVariant.Outline" /></td>
+                                                        <td><Tag Text="@file.Category.ToString()" Variant="TagVariant.Outline" /></td>
                                                         <td>
                                                             @if (file.Category == FileCategory.Source)
                                                             {
-                                                                @if (file.HasTestEvidence)
-                                                                { <span class="it-evidence-ok">✓ tested</span> }
-                                                                else
-                                                                { <span class="it-evidence-missing">✗ no test</span> }
+                                                                @if (file.HasTestEvidence) { <Tag Text="Tested" Color="UiColor.Success" Icon="IconName.CheckmarkCircle" /> }
+                                                                else { <Tag Text="No test" Color="UiColor.Danger" Icon="IconName.XMarkOctagon" /> }
                                                             }
-                                                            else
-                                                            { <span class="it-none">—</span> }
+                                                            else { <span class="it-muted">Not applicable</span> }
                                                         </td>
                                                     </tr>
                                                 }
                                             </tbody>
-                                        </table>
-                                    </div>
-                                }
-                            </div>
+                                        </Table>
+                                    </ChildContent>
+                                </Details>
+                            }
                         }
                     }
-                }
 
-                @* ── Unmapped Changes ── *@
-                @if (_tab == "unmapped")
-                {
-                    @if (report.UnmappedChanges.Count == 0)
+                    @if (_tab == "unmapped")
                     {
-                        <EmptyState Icon="IconName.CheckmarkCircle" Title="All clear"
-                                    Message="All changed files are mapped to a pull request." />
-                    }
-                    else
-                    {
-                        <p class="it-section-note">These files were changed but are not associated with any of the loaded pull requests.</p>
-                        <div class="it-table-wrap">
-                            <table class="it-table" aria-label="Unmapped changed files">
+                        @if (report.UnmappedChanges.Count == 0)
+                        {
+                            <EmptyState Icon="IconName.CheckmarkCircle" Title="All clear" Message="All changed files are mapped to a pull request." Compact="true" />
+                        }
+                        else
+                        {
+                            <Table Caption="Changed files not linked to a loaded pull request" CaptionVisible="true" Compact="true">
                                 <thead>
-                                    <tr>
-                                        <th>Path</th>
-                                        <th>Change</th>
-                                        <th>Category</th>
-                                    </tr>
+                                    <tr><th>Path</th><th>Change</th><th>Category</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var file in report.UnmappedChanges.OrderBy(f => f.Path))
                                     {
                                         <tr>
-                                            <td class="it-file-path">@file.Path</td>
-                                            <td><span class="it-meta-chip">@file.ChangeType</span></td>
-                                            <td><span class="it-meta-chip">@file.Category</span></td>
+                                            <td><CodeChip Text="@file.Path" Title="Changed file" /></td>
+                                            <td><Tag Text="@file.ChangeType.ToString()" Variant="TagVariant.Outline" /></td>
+                                            <td><Tag Text="@file.Category.ToString()" Variant="TagVariant.Outline" /></td>
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                            </Table>
+                        }
                     }
-                }
 
-                @* ── Test Evidence ── *@
-                @if (_tab == "tests")
-                {
-                    @if (report.TestEvidence.Count == 0)
+                    @if (_tab == "tests")
                     {
-                        <EmptyState Title="No source files"
-                                    Message="No source files found to check for test evidence." />
-                    }
-                    else
-                    {
-                        var tested   = report.TestEvidence.Count(e => e.HasTest);
-                        var untested = report.TestEvidence.Count(e => !e.HasTest);
-                        <div class="it-test-summary">
-                            <span class="it-evidence-ok">@tested tested</span>
-                            <span class="it-evidence-missing">@untested without tests</span>
-                        </div>
-                        <div class="it-table-wrap">
-                            <table class="it-table" aria-label="Test evidence per source file">
+                        @if (report.TestEvidence.Count == 0)
+                        {
+                            <EmptyState Title="No source files" Message="No source files found to check for test evidence." Compact="true" />
+                        }
+                        else
+                        {
+                            var tested = report.TestEvidence.Count(e => e.HasTest);
+                            var untested = report.TestEvidence.Count(e => !e.HasTest);
+                            <div class="it-test-summary">
+                                <Tag Text="@($"{tested} tested")" Color="UiColor.Success" />
+                                <Tag Text="@($"{untested} without tests")" Color="UiColor.Danger" />
+                            </div>
+                            <Table Caption="Test evidence per source file" Compact="true">
                                 <thead>
-                                    <tr>
-                                        <th>Source File</th>
-                                        <th>Expected Test</th>
-                                        <th>Test Coverage</th>
-                                        <th>PR</th>
-                                    </tr>
+                                    <tr><th>Source file</th><th>Expected test</th><th>Test coverage</th><th>Pull request</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var ev in report.TestEvidence.OrderBy(e => e.HasTest).ThenBy(e => e.SourceFile))
                                     {
                                         <tr>
-                                            <td class="it-file-path">@ev.SourceFile</td>
-                                            <td class="it-file-path">@(ev.ExpectedTestFile ?? "—")</td>
+                                            <td><CodeChip Text="@ev.SourceFile" Title="Source file" /></td>
+                                            <td>@if (ev.ExpectedTestFile is { Length: > 0 } expected) { <CodeChip Text="@expected" Title="The test file BirkNext looked for" /> } else { <span class="it-muted">None</span> }</td>
                                             <td>
-                                                @if (ev.HasTest)
-                                                { <span class="it-evidence-ok">✓ Found</span> }
-                                                else
-                                                { <span class="it-evidence-missing">✗ Missing</span> }
+                                                @if (ev.HasTest) { <Tag Text="Found" Color="UiColor.Success" Icon="IconName.CheckmarkCircle" /> }
+                                                else { <Tag Text="Missing" Color="UiColor.Danger" Icon="IconName.XMarkOctagon" /> }
                                             </td>
-                                            <td>@(ev.PullRequestId ?? "—")</td>
+                                            <td>@(ev.PullRequestId ?? "None")</td>
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                            </Table>
+                        }
                     }
-                }
 
-                @* ── Gaps ── *@
-                @if (_tab == "gaps")
-                {
-                    @if (report.Gaps.Count == 0)
+                    @if (_tab == "gaps")
                     {
-                        <EmptyState Icon="IconName.CheckmarkCircle" Title="No gaps detected"
-                                    Message="All traceability checks passed." />
-                    }
-                    else
-                    {
-                        <p class="it-section-note">@report.Gaps.Count gap@(report.Gaps.Count == 1 ? "" : "s") detected.</p>
-                        @foreach (var gap in report.Gaps)
+                        @if (report.Gaps.Count == 0)
                         {
-                            <div class="it-gap-card">
-                                <div class="it-gap-kind">@GapKindLabel(gap.GapKind)</div>
-                                <p class="it-gap-desc">@gap.Description</p>
-                                @if (!string.IsNullOrEmpty(gap.RelatedExternalId))
+                            <EmptyState Icon="IconName.CheckmarkCircle" Title="No gaps detected" Message="All traceability checks passed." Compact="true" />
+                        }
+                        else
+                        {
+                            <div class="it-gaps">
+                                @foreach (var gap in report.Gaps)
                                 {
-                                    <span class="it-gap-ref">Ref: @gap.RelatedExternalId</span>
+                                    <Callout Title="@GapKindLabel(gap.GapKind)" Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" data-testid="it-gap">
+                                        <ChildContent>
+                                            @gap.Description
+                                            @if (!string.IsNullOrEmpty(gap.RelatedExternalId)) { <Tag Text="@($"Ref: {gap.RelatedExternalId}")" Variant="TagVariant.Outline" /> }
+                                        </ChildContent>
+                                    </Callout>
                                 }
                             </div>
                         }
                     }
-                }
-
-            </div>
-        </div>
-    }
-
+                </div>
+            }
+        </ChildContent>
+    </ExplorerPage>
 </div>
 
 @code {
@@ -532,6 +376,7 @@
     private IReadOnlyList<BirkNext.GitSources.GitSourceLink> _repositories = [];
     private string? _branch;
 
+    private bool _initialized;
     private bool _loading;
     private bool _fetchAttempted;
     private bool _inputExpanded = true;
@@ -539,12 +384,25 @@
 
     private ProviderStatus? _status;
     /// <summary>Azure DevOps is not configured and no explicit developer demo flag is set: nothing to load, nothing shown as evidence.</summary>
-    private bool NotConfigured => _status is { Configured: false, UsingMock: false };
+    private bool NotConfigured => !_gitHubCode && _status is { Configured: false, UsingMock: false };
     /// <summary>2026-12-15: GitHub is shown (Feature Visibility) and the project's code is on GitHub.</summary>
     private bool _gitHubCode;
     private ImplementationTraceabilityReport? _report;
     private string _tab = "overview";
     private readonly HashSet<string> _expandedPrs = [];
+
+    /// <summary>The products the evidence comes from (evidence badges, never title words).</summary>
+    private IReadOnlyList<string>? Evidence => _gitHubCode ? ["GitHub"] : _status?.Configured == true ? ["Azure DevOps"] : null;
+
+    /// <summary>The one import state (see the comment at the top).</summary>
+    private ExplorerImportState ImportState =>
+        _gitHubCode || _report is not null ? ExplorerImportState.Imported
+        : NotConfigured ? ExplorerImportState.NothingImported
+        : _loading ? ExplorerImportState.Importing
+        : _errorMessage is not null ? ExplorerImportState.Failed
+        : ExplorerImportState.NothingImported;
+
+    private string? EmptyReason => ImportState != ExplorerImportState.NothingImported ? null : NotConfigured ? "NotConfigured" : "NotLoaded";
 
     protected override async Task OnInitializedAsync()
     {
@@ -554,6 +412,7 @@
         _report = EvidenceApi.GetCached();
         if (_report is not null)
             _inputExpanded = false;
+        _initialized = true;
     }
 
     private async Task LoadRepositoriesAsync()
@@ -604,13 +463,21 @@
         _status        = await EvidenceApi.GetStatusAsync();
     }
 
-    private void ToggleInputPanel() => _inputExpanded = !_inputExpanded;
-
-    private void TogglePr(string prId)
+    private void SetPrOpen(string prId, bool open)
     {
-        if (!_expandedPrs.Remove(prId))
-            _expandedPrs.Add(prId);
+        if (open) _expandedPrs.Add(prId);
+        else _expandedPrs.Remove(prId);
     }
+
+    private IReadOnlyList<Tabs.TabItem> ReportTabs(ImplementationTraceabilityReport report) =>
+    [
+        new("overview", "Spec alignment", Tip: "Each work item with its pull requests"),
+        new("tasks", "Work items to pull requests", Count: report.Tasks.Count),
+        new("files", "Pull requests to files", Count: AllChangedFiles(report).Count()),
+        new("unmapped", "Unmapped", Count: report.UnmappedChanges.Count, Tip: "Changed files not linked to a loaded pull request"),
+        new("tests", "Risk and testing", Count: report.TestEvidence.Count, Tip: "Changed source files and whether a matching test exists"),
+        new("gaps", "Gaps", Count: GapCount(report) > 0 ? GapCount(report) : null, Tip: "Work items without pull requests and changes without tests"),
+    ];
 
     private static IReadOnlyList<int> ParseWorkItemIds(string input) =>
         input.Split([',', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
@@ -630,15 +497,15 @@
         EvidenceConfidence.Confirmed => "95%",
         EvidenceConfidence.Likely    => "70%",
         EvidenceConfidence.Missing   => "20%",
-        _                            => "—",
+        _                            => "Unknown",
     };
 
-    private static string ConfidenceClass(EvidenceConfidence c) => c switch
+    private static UiColor ConfidenceColor(EvidenceConfidence c) => c switch
     {
-        EvidenceConfidence.Confirmed => "it-confidence-high",
-        EvidenceConfidence.Likely    => "it-confidence-medium",
-        EvidenceConfidence.Missing   => "it-confidence-low",
-        _                            => "it-confidence-unknown",
+        EvidenceConfidence.Confirmed => UiColor.Success,
+        EvidenceConfidence.Likely    => UiColor.Warning,
+        EvidenceConfidence.Missing   => UiColor.Danger,
+        _                            => UiColor.Neutral,
     };
 
     private async Task ExportHtml()

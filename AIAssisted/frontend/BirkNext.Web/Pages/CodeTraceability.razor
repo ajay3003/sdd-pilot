@@ -10,77 +10,67 @@
 
 <PageTitle>Code Traceability</PageTitle>
 
-<div class="code-trace-page">
-    <PageHeader Title="Code Traceability"
-                Description='Source-code files linked to requirements and tests. Answer "if this file changes, what must I retest?" and "which files implement this requirement?"' />
-
-    <!-- ── Readiness Panel ────────────────────────────────────────── -->
-    @if (PageModel is not null)
-    {
-        <AnalysisReadinessPanel Model="PageModel" />
-    }
-    else if (IsLoading)
-    {
-        <InlineLoading Text="Loading page configuration…" Class="loading-state" />
-    }
-    else if (LoadError is not null)
-    {
-        <div class="notification notification-error" role="alert">@LoadError</div>
-    }
-
-    <!-- ── Code links (read-only): the persisted CodeLinks of this project ── -->
-    @if (PageModel?.Summary.CanRun == true)
-    {
-        <section class="code-trace-content" data-testid="ct-links" aria-labelledby="ct-title">
-            <h2 id="ct-title" class="ct-title">Saved code links</h2>
-            @if (Project is null)
+@* 2026-12-15 (explorer-inventory.md, «remaining explorers»): renders through the kit ExplorerPage. The page only browses the project's saved
+   code links (read-only), so it is an explorer, not a ReadinessPage: the analysis readiness of the project is the one import state (not ready
+   = NothingImported with the readiness message, an unreadable model or link list = Failed), and «no link saved yet» is the empty state that
+   says where links come from. Grouped by requirement or by file, filtered; the boundary (a link is not proof) is in Details. *@
+<div class="code-trace-page" data-testid="ct-links">
+    <ExplorerPage Title="Code Traceability" Purpose="Source files linked to requirements: what to retest when a file changes."
+                  GuideHref="@UserGuideContent.Href("traceability")" TestIdPrefix="ct" Language="en"
+                  SourceProject="@Project" SourceName="@(_links.Count > 0 ? "Saved code links" : null)"
+                  Loading="@(IsLoading || _linksLoading)" LoadingText="Reading code links …"
+                  ImportState="@ImportState" EmptyIcon="IconName.Link" EmptyReason="@EmptyReason"
+                  EmptyTitle="@EmptyTitle" EmptyMessage="@EmptyMessage" ShowImportAction="@(EmptyReason != "NoLinks")"
+                  StateTitle="Could not read the code links" StateReason="@(LoadError ?? _linksError)" StateTestId="ct-error"
+                  FixText="Try again" OnFix="RefreshPageModel" ShowReimport="false">
+        <EmptyActions>
+            @if (EmptyReason == "NoLinks")
             {
-                <p class="ct-muted" data-testid="ct-no-project">Select or import a project first: code links are stored per project.</p>
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Href="implementation-review" Icon="IconName.Link"
+                        Title="Code links are recorded when implementation evidence is bound to requirements" data-testid="ct-open-review">Open Implementation Review</Button>
             }
-            else if (_linksLoading)
-            {
-                <InlineLoading Text="Reading code links…" Class="loading-state" />
-            }
-            else if (_linksError is not null)
-            {
-                <div class="notification notification-error" role="alert" data-testid="ct-error">Could not read the code links: @_linksError</div>
-            }
-            else if (_links.Count == 0)
-            {
-                <p class="ct-muted" data-testid="ct-empty">No code link is saved for @Project yet. Links are recorded when implementation evidence is bound to requirements (Implementation Review → Bind explicit CodeLinks); BirkNext never infers them from file names.</p>
-            }
-            else
-            {
-                <div class="ct-bar">
-                    <div class="ct-seg" role="group" aria-label="Group code links by">
-                        <button type="button" class="@(_byFile ? "" : "is-on")" aria-pressed="@(!_byFile)" @onclick="() => _byFile = false" data-testid="ct-by-requirement">By requirement</button>
-                        <button type="button" class="@(_byFile ? "is-on" : "")" aria-pressed="@_byFile" @onclick="() => _byFile = true" data-testid="ct-by-file">By file</button>
-                    </div>
-                    <input class="ct-filter" type="search" placeholder="Filter by requirement or file…" aria-label="Filter code links" @bind="_filter" @bind:event="oninput" data-testid="ct-filter" />
-                    <span class="ct-muted" data-testid="ct-count">@Shown.Count() of @_links.Count link@(_links.Count == 1 ? "" : "s") · @_links.Select(l => l.RequirementReference).Distinct(StringComparer.OrdinalIgnoreCase).Count() requirements · @_links.Select(l => l.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count() files</span>
+        </EmptyActions>
+        <SourceLine>
+            <span data-testid="ct-source">@_links.Count saved link@(_links.Count == 1 ? "" : "s") · @RequirementCount requirement@(RequirementCount == 1 ? "" : "s") · @FileCount file@(FileCount == 1 ? "" : "s")</span>
+        </SourceLine>
+        <Toolbar>
+            <div class="ct-bar">
+                <div class="ct-seg" role="group" aria-label="Group code links by">
+                    <Chip Text="By requirement" Selected="@(!_byFile)" OnClick="() => _byFile = false" Title="One group per requirement" data-testid="ct-by-requirement" />
+                    <Chip Text="By file" Selected="@_byFile" OnClick="() => _byFile = true" Title="One group per source file" data-testid="ct-by-file" />
                 </div>
-                <ul class="ct-groups">
-                    @foreach (var g in Shown.GroupBy(l => _byFile ? l.FilePath : l.RequirementReference, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                    {
-                        <li class="ct-group" data-testid="ct-group" data-key="@g.Key">
-                            <div class="ct-group-head"><code>@g.Key</code> <span class="ct-muted">@g.Count() link@(g.Count() == 1 ? "" : "s")</span></div>
-                            <ul class="ct-items">
-                                @foreach (var l in g.OrderBy(l => _byFile ? l.RequirementReference : l.FilePath, StringComparer.OrdinalIgnoreCase))
-                                {
-                                    <li data-testid="ct-link" data-link="@l.LinkId">
-                                        <code>@(_byFile ? l.RequirementReference : l.FilePath)</code>
-                                        <span class="ct-chip">@l.ScenarioKind</span>
-                                        <span class="ct-muted">@l.Origin · @l.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
-                                    </li>
-                                }
-                            </ul>
-                        </li>
-                    }
-                </ul>
-                <p class="ct-muted" data-testid="ct-boundary">A code link says a file was registered as implementing (or testing) a requirement. It is not proof that the implementation is correct, and it is not a test result.</p>
-            }
-        </section>
-    }
+                <SearchInput Label="Filter code links" Placeholder="Filter by requirement or file …" Value="@_filter" ValueChanged="(string v) => _filter = v"
+                             Class="ct-filter" data-testid="ct-filter" />
+                <span class="ct-muted" data-testid="ct-count">@Shown.Count() of @_links.Count link@(_links.Count == 1 ? "" : "s") · @RequirementCount requirements · @FileCount files</span>
+            </div>
+        </Toolbar>
+        <ChildContent>
+            <ul class="ct-groups" aria-label="Code links">
+                @foreach (var g in Shown.GroupBy(l => _byFile ? l.FilePath : l.RequirementReference, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    <li class="ct-group" data-testid="ct-group" data-key="@g.Key">
+                        <div class="ct-group-head">
+                            @if (_byFile) { <CodeChip Text="@g.Key" Title="Source file" /> } else { <strong>@g.Key</strong> }
+                            <Tag Text="@($"{g.Count()} link{(g.Count() == 1 ? "" : "s")}")" Variant="TagVariant.Outline" />
+                        </div>
+                        <ul class="ct-items">
+                            @foreach (var l in g.OrderBy(l => _byFile ? l.RequirementReference : l.FilePath, StringComparer.OrdinalIgnoreCase))
+                            {
+                                <li data-testid="ct-link" data-link="@l.LinkId">
+                                    @if (_byFile) { <strong>@l.RequirementReference</strong> } else { <CodeChip Text="@l.FilePath" Title="Source file" /> }
+                                    <Tag Text="@l.ScenarioKind" Color="UiColor.Info" Title="What the link records (implementation or test)" />
+                                    <span class="ct-muted">@l.Origin · @l.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                                </li>
+                            }
+                        </ul>
+                    </li>
+                }
+            </ul>
+        </ChildContent>
+        <Details>
+            <p class="ct-muted" data-testid="ct-boundary">A code link records that a file implements or tests a requirement. It is not proof that the implementation is correct, nor a test result.</p>
+        </Details>
+    </ExplorerPage>
 </div>
 
 @code {
@@ -99,6 +89,35 @@
 
     private IEnumerable<SddCodeLinkSourceReference> Shown => string.IsNullOrWhiteSpace(_filter) ? _links
         : _links.Where(l => l.RequirementReference.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase) || l.FilePath.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private int RequirementCount => _links.Select(l => l.RequirementReference).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+    private int FileCount => _links.Select(l => l.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+
+    /// <summary>The one import state: not ready or no project = nothing imported; an unreadable model or list = failed; no link saved = empty.</summary>
+    private ExplorerImportState ImportState =>
+        LoadError is not null || _linksError is not null ? ExplorerImportState.Failed
+        : EmptyReason is not null ? ExplorerImportState.NothingImported
+        : ExplorerImportState.Imported;
+
+    private string? EmptyReason =>
+        PageModel?.Summary.CanRun != true ? "NotReady"
+        : Project is null ? "NoProject"
+        : _links.Count == 0 ? "NoLinks"
+        : null;
+
+    private string EmptyTitle => EmptyReason switch
+    {
+        "NoProject" => "No project imported",
+        "NoLinks" => "No code link saved yet",
+        _ => "Nothing to trace yet",
+    };
+
+    private string EmptyMessage => EmptyReason switch
+    {
+        "NoProject" => "Select or import a project first: code links are stored per project.",
+        "NoLinks" => $"No code link is saved for {Project} yet. Links come from Implementation Review; BirkNext never infers them from file names.",
+        _ => PageModel?.Summary.ReadinessMessage is { Length: > 0 } message ? message : "Import the project's sources first.",
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -141,20 +160,3 @@
 
     public void Dispose() => Workspace.ReviewContextRebuildNeeded -= OnWorkspaceChanged;
 }
-
-<style>
-.code-trace-page { padding: 0 20px; }
-.loading-state { text-align: center; color: #6b7280; padding: 40px 20px; }
-.ct-title { font-size: 1.05rem; margin: 1rem 0 0.5rem; }
-.ct-muted { color: var(--clr-text-muted, #6b7280); font-size: 0.85rem; }
-.ct-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
-.ct-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--clr-surface, #f6f8fa); border: 1px solid var(--clr-border, #d0d7de); }
-.ct-seg button { border: 0; background: transparent; font: inherit; font-size: 0.84rem; font-weight: 600; padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer; color: var(--clr-text-muted, #57606a); }
-.ct-seg button.is-on { background: var(--clr-surface-white, #fff); color: var(--clr-primary, #0969da); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
-.ct-filter { flex: 1 1 14rem; min-width: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 8px; font: inherit; }
-.ct-groups, .ct-items { list-style: none; margin: 0; padding: 0; }
-.ct-group { border: 1px solid var(--clr-border, #d0d7de); border-radius: 10px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; background: var(--clr-surface-white, #fff); }
-.ct-group-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; font-weight: 600; overflow-wrap: anywhere; }
-.ct-items li { display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: baseline; padding: 0.25rem 0 0 0.75rem; overflow-wrap: anywhere; }
-.ct-chip { font-size: 0.75rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--clr-surface, #f6f8fa); border: 1px solid var(--clr-border, #d0d7de); }
-</style>

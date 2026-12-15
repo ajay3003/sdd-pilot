@@ -51,7 +51,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
         { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },
         { "Pages/TestPlanSuggestions.razor", ["SpecificationScopePicker Changed=", "data-testid=\"tps-discover-run\"", "            @DiscoverySummary()\n            @if (_candidates.Count == 0)"] },
-        { "Pages/ImplementationTraceability.razor", ["</PageHeader>", "OnClick=\"FetchEvidence\"", "data-testid=\"it-report-actions\"", "data-testid=\"it-export-html\""] },
+        { "Pages/ImplementationTraceability.razor", ["<Scope>", "OnClick=\"FetchEvidence\"", "data-testid=\"it-report-actions\"", "data-testid=\"it-export-html\""] },
         { "Components/Admin/SpecificationFormatSettingsCard.razor", ["data-testid=\"sfx-formats\"", "data-testid=\"sfx-impact\"", "data-testid=\"sfx-consumers\"", "data-testid=\"sfx-save-bar\"", "data-testid=\"sfx-message\"", "data-testid=\"sfx-quality\""] },
         { "Components/Admin/TranslationSettingsCard.razor", ["data-testid=\"trx-settings\"", "data-testid=\"trx-advanced\"", "data-testid=\"trx-footer\"", "TestId=\"trx-test-running\"", "data-testid=\"trx-test-result\""] },
         { "Pages/UiTestAutomationPlans.razor", ["data-testid=\"uta-only-suited\"", "data-testid=\"uta-tree\"", "data-testid=\"uta-link-bar\"", "data-testid=\"uta-link\"", "</ActionBar>\n                @if (_status is not null)"] },

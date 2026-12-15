@@ -239,9 +239,12 @@ public sealed class RecommendedWorkflowEvidenceTests : BunitContext
 
         var cut = Render<ImplementationTraceability>();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=ct-status]").GetAttribute("data-state").Should().Be("NotConfigured"));
-        cut.Find("h1").TextContent.Should().Be("Change Traceability");
-        cut.Find("[data-testid=ct-not-configured]").TextContent.Should().Contain("Azure DevOps is not configured for this project");
+        // 2026-12-15: the kit ExplorerPage's one import state: «not configured» is its empty state (data-state NotConfigured), no status banner.
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ct-empty]").GetAttribute("data-state").Should().Be("NotConfigured"));
+        cut.Find("h1").TextContent.Should().Contain("Change Traceability");
+        cut.Find("[data-testid=ct-empty]").TextContent.Should().Contain("Azure DevOps is not configured for this project");
+        cut.Find("[data-testid=ct-open-settings]").Should().NotBeNull("the empty state leads to the shared connection");
+        cut.FindAll("[data-testid=ct-status]").Should().BeEmpty("not configured is said once, by the import state");
         cut.FindAll("#it-workitem-ids").Should().BeEmpty("nothing to load without Azure DevOps");
         cut.Find("[data-testid=ct-boundary]").TextContent.Should().Contain("does not prove that a requirement is correctly implemented");
         cut.Markup.Should().NotContain("local/demo evidence");
