@@ -148,7 +148,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         local.QuerySelector("h3")!.TextContent.Should().Be("Approved local test data", "the provider names its approved local data in tester words");
         page.Find("[data-testid=td-source-details-altinn-local-toggle]").GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=td-source-details-altinn-local-body]").TextContent.Should().Contain("TestID");
-        page.FindAll("[data-testid=td-lead]").Should().BeEmpty("the header description and one safety line are the whole intro");
+        page.FindAll("[data-testid=td-lead]").Should().ContainSingle("the page template's one purpose line and one safety line are the whole intro");
         page.Find("[data-testid=td-safety]").TextContent.Should().NotContainAny("Altinn", "TestID", "Skolenærvær", "reporter");
     }
 

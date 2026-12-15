@@ -244,18 +244,23 @@ public sealed class TestDataTesterViewTests : BunitContext
 
     // ── NEXT54: the Overview names one next step from the shared readiness ──────────────────────────────────────────────────
 
+    // 2026-12-15 (ReadinessPage migration): the «Next step» box became the page's one readiness card; a missing fixture is its fix, a ready
+    // one is an OK row with nothing to fix.
     [Theory]
     [InlineData(false, "Generate missing XML fixture", "section=messages&create=xml")]
-    [InlineData(true, "Open XML fixture", "section=messages#td-xml-fixtures")]
-    public void The_overview_next_step_follows_the_shared_readiness(bool fixtureReady, string label, string href)
+    [InlineData(true, null, null)]
+    public void The_overview_next_step_follows_the_shared_readiness(bool fixtureReady, string? label, string? href)
     {
         _catalog = new([.. Identities(), .. fixtureReady ? new[] { Fixture() } : []], [], []);
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=messages");
         var page = Render<TestDataPage>();
 
-        page.WaitForAssertion(() => page.Find("[data-testid=td-next-action]").TextContent.Should().Be(label));
-        page.Find("[data-testid=td-next-action]").GetAttribute("href").Should().EndWith(href);
-        page.FindAll("[data-testid=td-next-action]").Should().ContainSingle("one primary step, never several equal buttons");
+        page.WaitForAssertion(() => page.Find("[data-testid=td-readiness-card]"));
+        var fixes = page.FindAll("[data-testid=td-readiness-card-fix]");
+        if (label is null) { fixes.Should().BeEmpty("a ready fixture needs no fix"); return; }
+        fixes.Should().ContainSingle("one fix, never several equal buttons");
+        fixes[0].TextContent.Trim().Should().Be(label);
+        fixes[0].GetAttribute("href").Should().EndWith(href);
     }
 
     [Fact]
@@ -264,7 +269,7 @@ public sealed class TestDataTesterViewTests : BunitContext
         _catalog = new([Identity("skolenaervaer-reporter-default", "reporter")], [], []);
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=fixtures");
         var page = Render<TestDataPage>();
-        page.WaitForAssertion(() => page.Find("[data-testid=td-next-action]").TextContent.Should().Be("Choose an approved child"));
+        page.WaitForAssertion(() => page.FindAll("[data-testid=td-readiness-card-fix]")[0].TextContent.Trim().Should().Be("Choose an approved child"));
     }
 
     [Fact]

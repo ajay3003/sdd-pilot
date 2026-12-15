@@ -12,33 +12,13 @@
    Altinn readiness, session identities and XML fixtures (one workflow). Requests appears only when a consumer needs something. Maintenance holds
    Restore per built-in set, sources, the Test Data-only reset and technical documentation. Safe summaries only: a sensitive value never reaches
    the browser. Code: TestDataPage.razor.cs. *@
-<div class="td-page" data-testid="td-page" aria-busy="@(_loading ? "true" : "false")">
-    <PageHeader Title="Test Data" Description="Reusable test data for your tests: find it, check it is approved, change it or add your own." />
-    <ProjectContextStrip />
-    <p class="td-safety td-safety-compact" role="note" data-testid="td-safety">BirkNext never uses real people. Built-in data is synthetic; sensitive values stay in the backend and are never displayed.</p>
-
-    @if (_builtIns is { Removed: true } builtInState)
-    {
-        @* Shown while any built-in item is missing, whatever the cause (deleted, Reset Test Data only, Reset everything); re-read on every reload.
-           Removed built-ins stay removed (also after restarts) until the tester brings them back. *@
-        <Alert Severity="AlertSeverity.Warning" Compact="true" Class="td-notice" data-testid="td-builtins-removed">
-            <span>Some built-in Test Data is missing (deleted or reset)@MissingSummary(builtInState). Tests that use it have no data until you restore it or add your own.</span>
-            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => RestoreBuiltInsAsync(null)" data-testid="td-builtins-restore">Restore built-in defaults</Button>
-        </Alert>
-    }
-    @if (_builtInsMessage is { } builtInsMessage) { <p class="td-muted" role="status" data-testid="td-builtins-message">@builtInsMessage</p> }
-
-    @* Tabs (WAI-ARIA tabs pattern, automatic activation): the tab lives in the URL (?section=), so old links keep working (MapSection). *@
-    <div class="td-sections ui-tabs" role="tablist" aria-label="Test Data sections" data-testid="td-sections" @onkeydown="OnTabKeyAsync">
-        @foreach (var (key, label) in VisibleTabs)
-        {
-            var selected = Section == key;
-            <button type="button" role="tab" id="@($"td-tab-{key}")" class="td-section-link ui-tab @(selected ? "is-selected" : "") @(key == "maintenance" ? "is-advanced" : "")"
-                    aria-selected="@(selected ? "true" : "false")" aria-controls="@($"td-panel-{key}")" tabindex="@(selected ? "0" : "-1")"
-                    data-testid="@($"td-section-{key}")" @onclick="() => SelectTab(key)">@label@TabCount(key)</button>
-        }
-    </div>
-
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title, one purpose line with «How it
+   works», the safety note and the built-in notice, the section tabs as Setup, then the ONE pill and card (catalog read, approval, built-ins,
+   review flags; on Messages & XML the session identities and the XML fixture) from the shared engine. The card's fix replaces «Next step». *@
+<ReadinessPage Title="Test Data" TestIdPrefix="td" Class="td-page" data-testid="td-page" aria-busy="@(_loading ? "true" : "false")"
+               Purpose="Reusable test data: find it, approve it, change it or add your own."
+               GuideHref="@BirkNext.Web.Services.UserGuideContent.Href("test-data")" Notices="PageNotices" Setup="SectionTabs"
+               Report="@(_loading ? null : Readiness)" ShowCard="@(Section is "data" or MessageTab)">
     <div class="td-panel" role="tabpanel" id="@($"td-panel-{Section}")" aria-labelledby="@($"td-tab-{Section}")" tabindex="0" data-testid="@($"td-panel-{Section}")">
     @if (_loading)
     {
@@ -434,14 +414,6 @@
             <section class="td-card td-overview" aria-labelledby="td-readiness-heading" data-testid="td-overview">
                 <h2 id="td-readiness-heading">@MessageReadinessHeading</h2>
                 <TestDataTesterReadiness Assets="catalog.Assets" ShowHeading="false" TestId="td-tester-readiness" OnStatus="OnReadiness" ShowDimensions="true" />
-                @if (NextAction() is { } next)
-                {
-                    <div class="td-next" data-testid="td-next">
-                        <span class="td-next-label">Next step</span>
-                        <Button Variant="ButtonVariant.Primary" Href="@next.Href" Class="td-action" data-testid="td-next-action">@next.Label</Button>
-                        <span class="td-note" data-testid="td-next-why">@next.Why</span>
-                    </div>
-                }
             </section>
 
             @* Session test identities: the approved synthetic reporter and child for Altinn runs, entered here instead of a terminal. *@
@@ -721,10 +693,42 @@
         }
     }
     </div>
-</div>
+</ReadinessPage>
 
 
 @code {
+    private RenderFragment PageNotices => __builder =>
+    {
+    <p class="td-safety td-safety-compact" role="note" data-testid="td-safety">BirkNext never uses real people. Built-in data is synthetic; sensitive values stay in the backend and are never displayed.</p>
+
+    @if (_builtIns is { Removed: true } builtInState)
+    {
+        @* Shown while any built-in item is missing, whatever the cause (deleted, Reset Test Data only, Reset everything); re-read on every reload.
+           Removed built-ins stay removed (also after restarts) until the tester brings them back. *@
+        <Alert Severity="AlertSeverity.Warning" Compact="true" Class="td-notice" data-testid="td-builtins-removed">
+            <span>Some built-in Test Data is missing (deleted or reset)@MissingSummary(builtInState). Tests that use it have no data until you restore it or add your own.</span>
+            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => RestoreBuiltInsAsync(null)" data-testid="td-builtins-restore">Restore built-in defaults</Button>
+        </Alert>
+    }
+    @if (_builtInsMessage is { } builtInsMessage) { <p class="td-muted" role="status" data-testid="td-builtins-message">@builtInsMessage</p> }
+
+    };
+
+    private RenderFragment SectionTabs => __builder =>
+    {
+    @* Tabs (WAI-ARIA tabs pattern, automatic activation): the tab lives in the URL (?section=), so old links keep working (MapSection). *@
+    <div class="td-sections ui-tabs" role="tablist" aria-label="Test Data sections" data-testid="td-sections" @onkeydown="OnTabKeyAsync">
+        @foreach (var (key, label) in VisibleTabs)
+        {
+            var selected = Section == key;
+            <button type="button" role="tab" id="@($"td-tab-{key}")" class="td-section-link ui-tab @(selected ? "is-selected" : "") @(key == "maintenance" ? "is-advanced" : "")"
+                    aria-selected="@(selected ? "true" : "false")" aria-controls="@($"td-panel-{key}")" tabindex="@(selected ? "0" : "-1")"
+                    data-testid="@($"td-section-{key}")" @onclick="() => SelectTab(key)">@label@TabCount(key)</button>
+        }
+    </div>
+
+    };
+
     /// <summary>One labelled select filter (requested Test Data); options are only the values that occur.</summary>
     private RenderFragment Filter(string label, string testId, string value, Action<string> set, IEnumerable<(string Value, string Label)> options) => __builder =>
     {

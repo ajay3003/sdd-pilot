@@ -1,3 +1,4 @@
+using BirkNext.Readiness;
 using BirkNext.TestData;
 using BirkNext.Web.Components;
 using BirkNext.Web.Services;
@@ -108,15 +109,41 @@ public partial class TestDataPage
     private Task OnReadiness(TestDataTesterStatus? status) { _readiness = status; return Task.CompletedTask; }
 
     /// <summary>The Messages & XML tab's next step: one primary step, never several equal buttons. Altinn-only, so it is not on the Data tab.</summary>
-    private (string Label, string Href, string Why)? NextAction()
+    /// <summary>2026-12-15 (ReadinessPage migration): the page's prerequisites as engine facts — the catalog read (Blocker), items not approved,
+    /// missing built-ins and review flags (Limits; tests use the data with less), and on Messages &amp; XML the session identities and the XML
+    /// fixture from the shared tester readiness (Limits with the fix that was «Next step»). One pill + one card; never greener than the rows.</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
     {
-        if (_readiness is { } r && r.Roles.FirstOrDefault(x => !x.Ready) is { } role)
-            return ($"Choose an approved {role.Role.ToLowerInvariant()}", "test-data?section=messages#td-session-heading", $"{role.Role}: {role.Status}. An XML fixture needs approved test identities first.");
-        if (_readiness is { } x && x.Xml != TestDataXmlReadinessState.Ready)
-            return (x.Fixture is null ? "Generate missing XML fixture" : "Review the XML fixture", "test-data?section=messages&create=xml", $"XML fixture: {x.XmlText}.");
-        if (_readiness is { Xml: TestDataXmlReadinessState.Ready } ready)
-            return ("Open XML fixture", "test-data?section=messages#td-xml-fixtures", $"{ready.Fixture?.Label ?? ready.Fixture?.Alias} is saved, approved and valid against the XSD.");
-        return null;
+        get
+        {
+            const string area = "Test Data";
+            var facts = new List<ReadinessFact>();
+            if (_error is not null || _catalog is not { } catalog)
+            {
+                facts.Add(ReadinessFact.Blocker(area, "Catalog read", "could not be loaded") with { Tip = _error });
+                return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+            }
+            facts.Add(ReadinessFact.Ok(area, "Catalog read", $"{catalog.Assets.Count} items"));
+            var waiting = catalog.Assets.Count(a => P.Status(a) is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview);
+            facts.Add(waiting > 0
+                ? ReadinessFact.Limit(area, "Items approved", $"{waiting} waiting for approval") with { Tip = "Approve an item in its row. Tests only use approved Test Data." }
+                : ReadinessFact.Ok(area, "Items approved"));
+            if (_builtIns is { Removed: true })
+                facts.Add(ReadinessFact.Limit(area, "Built-in data present", "some missing") with { Tip = "Restore the built-in defaults with the button above, or add your own." });
+            if (_reviewFlags.Count > 0)
+                facts.Add(ReadinessFact.Limit(area, "Checked after source change", $"{_reviewFlags.Count} to review") with { Tip = "Source Change Impact found a changed schema or data-model entity behind these items." });
+            if (Section == MessageTab && _readiness is { } r)
+            {
+                foreach (var role in r.Roles)
+                    facts.Add(role.Ready ? ReadinessFact.Ok("Message tests", $"Approved {role.Role.ToLowerInvariant()}")
+                        : ReadinessFact.Limit("Message tests", $"Approved {role.Role.ToLowerInvariant()}", role.Status, new($"Choose an approved {role.Role.ToLowerInvariant()}", "test-data?section=messages#td-session-heading"))
+                            with { Tip = "An XML fixture needs approved test identities first." });
+                facts.Add(r.Xml == TestDataXmlReadinessState.Ready
+                    ? ReadinessFact.Ok("Message tests", "XML fixture", r.Fixture?.Label ?? r.Fixture?.Alias)
+                    : ReadinessFact.Limit("Message tests", "XML fixture", r.XmlText, new(r.Fixture is null ? "Generate missing XML fixture" : "Review the XML fixture", "test-data?section=messages&create=xml")));
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
     }
 
     // ── State and loading ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

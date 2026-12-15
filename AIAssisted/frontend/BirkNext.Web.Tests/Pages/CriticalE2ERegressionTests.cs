@@ -203,7 +203,7 @@ public sealed class CriticalE2ERegressionTests : BunitContext
         page.FindAll("tr[data-testid^=e2e-flow-]").Select(r => r.GetAttribute("data-kind")).Should().Equal("Critical", "Diagnostic");
         page.Find("[data-testid=e2e-flow-smoke]").ClassList.Should().Contain("e2e-row-diagnostic");
 
-        page.Find("[data-testid=e2e-readiness-refresh]").Click();
+        page.Find("[data-testid=e2e-readiness-card-check-again]").Click();
         page.FindAll("tr[data-testid^=e2e-flow-]").Should().HaveCount(2, "a refresh keeps the reader's choice");
         page.Find("[data-testid=e2e-show-diagnostic]").HasAttribute("checked").Should().BeTrue();
 
@@ -283,13 +283,14 @@ public sealed class CriticalE2ERegressionTests : BunitContext
         Text(page, "e2e-readiness-state").Should().Be("Ready");
         Text(page, "e2e-attended-state").Should().Be("Ready");
         Text(page, "e2e-attended-detail").Should().Be("Companion connected");
-        page.Find("#e2e-readiness-heading").TextContent.Should().Contain("Ready for attended automation");
-        page.Find("[data-testid=e2e-readiness-refresh]").ClassList.Should().Contain("btn-secondary");
+        // 2026-12-15 (ReadinessPage migration): the page template's one pill and card from the shared engine.
+        Text(page, "e2e-readiness-card-state").Should().Be("Ready");
+        page.Find("[data-testid=e2e-readiness-pill]").GetAttribute("data-state").Should().Be("Ready");
         Text(page, "e2e-readiness-companion").Should().Be("Connected");
         Text(page, "e2e-readiness-page").Should().Be("m2lbdev.bufetat.no/admin/general-roles");
         Text(page, "e2e-readiness-picking").Should().Be("Available");
-        page.FindAll("[data-testid=e2e-companion-setup]").Should().BeEmpty("a ready browser needs no setup action");
-        page.Find("[data-testid=e2e-readiness-refresh]").TextContent.Should().Be("Check again");
+        page.FindAll("[data-testid=e2e-readiness-card-fix]").Should().BeEmpty("a ready browser needs no setup action");
+        Text(page, "e2e-readiness-card-check-again").Should().Be("Check again");
     }
 
     [Fact]
@@ -300,14 +301,14 @@ public sealed class CriticalE2ERegressionTests : BunitContext
             Status = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.NotConfigured, Message = "Browser Companion is not connected." },
         }), out _);
         Text(page, "e2e-readiness-state").Should().Be("Not ready");
-        page.Find("#e2e-readiness-heading").TextContent.Should().Contain("Attended automation not ready");
+        Text(page, "e2e-readiness-card-state").Should().Be("Not ready");
         Text(page, "e2e-attended-detail").Should().Be("Companion not connected");
-        Text(page, "e2e-readiness-reason").Should().Be("Browser Companion is not connected.");
-        var setup = page.Find("[data-testid=e2e-companion-setup]");
-        setup.ClassList.Should().Contain("e2e-cta");
-        setup.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=browser&profile=dev");
-        var order = page.FindAll("[data-testid=e2e-summary], [data-testid=e2e-readiness], [data-testid=e2e-flows]").Select(e => e.GetAttribute("data-testid"));
-        order.Should().Equal("e2e-summary", "e2e-readiness", "e2e-flows");
+        page.Find("[data-testid=e2e-readiness-card-items]").TextContent.Should().Contain("Browser Companion is not connected.");
+        page.FindAll("[data-testid=e2e-readiness-card-fix]").Select(a => a.GetAttribute("href"))
+            .Should().Contain("/admin/system-settings?section=target-environments&tab=browser&profile=dev", "the card's fix opens the Browser Companion setup");
+        // The template puts the one card above the page's content (setup above the action, results after).
+        var order = page.FindAll("[data-testid=e2e-summary], [data-testid=e2e-readiness-card], [data-testid=e2e-flows]").Select(e => e.GetAttribute("data-testid"));
+        order.Should().Equal("e2e-readiness-card", "e2e-summary", "e2e-flows");
     }
 
     [Fact]
@@ -319,7 +320,7 @@ public sealed class CriticalE2ERegressionTests : BunitContext
         }), out _);
 
         Text(page, "e2e-readiness-state").Should().Be("Not ready");
-        Text(page, "e2e-readiness-reason").Should().Be("The Browser Companion is not connected.");
+        page.Find("[data-testid=e2e-readiness-card-items]").TextContent.Should().Contain("The Browser Companion is not connected.");
         var run = page.Find("[data-testid=e2e-run-browser]");
         run.HasAttribute("disabled").Should().BeTrue();
         Text(page, run.GetAttribute("aria-describedby")!).Should().Be("The Browser Companion is not connected.");
@@ -337,9 +338,9 @@ public sealed class CriticalE2ERegressionTests : BunitContext
         }), out _);
 
         Text(page, "e2e-readiness-state").Should().Be("Blocked");
-        Text(page, "e2e-readiness-reason").Should().Be("2 approved application pages are open. Keep exactly one approved target page open.");
+        page.Find("[data-testid=e2e-readiness-card-items]").TextContent.Should().Contain("2 approved application pages are open. Keep exactly one approved target page open.");
         Text(page, "e2e-readiness-page").Should().Be("2 approved pages open");
-        page.Find("[data-testid=e2e-readiness]").TextContent.Should().NotContain("Browser unavailable");
+        page.Find("[data-testid=e2e-readiness-card]").TextContent.Should().NotContain("Browser unavailable");
     }
 
     [Fact]
@@ -407,7 +408,7 @@ public sealed class CriticalE2ERegressionTests : BunitContext
             page.Find($"[data-testid={id}-toggle]").GetAttribute("aria-expanded").Should().Be("false", id);
 
         page.Find("[data-testid=e2e-history-toggle]").Click();
-        page.Find("[data-testid=e2e-readiness-refresh]").Click();   // a readiness refresh re-renders the page
+        page.Find("[data-testid=e2e-readiness-card-check-again]").Click();   // a readiness refresh re-renders the page
 
         api.Overviews.Should().BeGreaterThan(1);
         page.Find("[data-testid=e2e-history-toggle]").GetAttribute("aria-expanded").Should().Be("true", "a refresh does not close what the tester opened");
@@ -418,7 +419,7 @@ public sealed class CriticalE2ERegressionTests : BunitContext
     public void ModulesAreNotEchoedBackIntoTheStore()
     {
         var page = Render(Overview(), out var api);
-        page.Find("[data-testid=e2e-readiness-refresh]").Click();
+        page.Find("[data-testid=e2e-readiness-card-check-again]").Click();
         api.LastOverview!.Modules.Should().BeEmpty("echoing derived modules made every label ever seen, a smoke module included, permanent");
     }
 

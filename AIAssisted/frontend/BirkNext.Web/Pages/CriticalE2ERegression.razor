@@ -12,9 +12,13 @@
 
 <PageTitle>UI Test Automation</PageTitle>
 
-<div class="e2e-page">
-    <PageHeader Title="UI Test Automation"
-                Description="Automate scenarios and test cases from Manual Testing's test plans as attended browser flows, and run them against the build being shipped."><BirkNext.Web.Components.HelpLink Topic="suggested-e2e" Text="Guide: suggested tests and DOM verification" /></PageHeader>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — title, one purpose line with «How it
+   works», and the ONE pill and card (target, flows, attended browser) from the shared engine; the card replaces the page's own readiness strip,
+   and its fold-out keeps the browser and sign-in details. *@
+<ReadinessPage Title="UI Test Automation" TestIdPrefix="e2e" Class="e2e-page" data-testid="e2e-page"
+               Purpose="Automate test cases as attended browser flows and run them against the build."
+               GuideHref="@UserGuideContent.Href("suggested-e2e")"
+               Report="@(_overview is { } ov ? CriticalE2EPresentation.ReadinessReport(ov, _profileId) : null)" OnCheckAgain="RefreshAsync" CardContent="@BrowserDetails">
 
     @* An action that failed (run, save, history) is reported here; it never replaces the page. *@
     <BackendRequestNotice Error="_actionError" TestId="e2e-action-error" />
@@ -69,43 +73,6 @@
                 {
                     <span class="e2e-card-help" data-testid="e2e-attended-detail">@cardDetail</span>
                 }
-            </div>
-        </section>
-
-        @* ── Attended readiness: one compact strip that says WHY the card above reads as it does. Consumed from the
-               overview's one Companion snapshot; setup lives with the Target Environment. ── *@
-        <section class="e2e-readiness e2e-readiness-@readiness.Tone.ToString().ToLowerInvariant()" data-testid="e2e-readiness" aria-labelledby="e2e-readiness-heading">
-            <div class="e2e-readiness-main">
-                <h2 id="e2e-readiness-heading" class="e2e-readiness-title">
-                    <span class="e2e-readiness-glyph" aria-hidden="true">@(readiness.Tone == CriticalE2ETone.Good ? "✓" : readiness.Tone == CriticalE2ETone.Neutral ? "○" : "!")</span>
-                    @readiness.Headline
-                    @* The short state as a stable hook; the headline already says it, so assistive tech is not told twice. *@
-                    <span class="e2e-visually-hidden" aria-hidden="true" data-testid="e2e-readiness-state">@readiness.Label</span>
-                </h2>
-                @if (readiness.Reason is { Length: > 0 } reason)
-                {
-                    <p class="e2e-readiness-reason" role="status" data-testid="e2e-readiness-reason">@reason</p>
-                }
-                <details class="e2e-readiness-more" data-testid="e2e-readiness-more">
-                    <summary>Browser and sign-in details</summary>
-                <dl class="e2e-facts">
-                    <div><dt>Browser Companion</dt><dd data-testid="e2e-readiness-companion">@readiness.Companion</dd></div>
-                    <div><dt>Approved page</dt><dd data-testid="e2e-readiness-page">@readiness.Page</dd></div>
-                    <div><dt>Element picking</dt><dd data-testid="e2e-readiness-picking">@readiness.ElementPicking</dd></div>
-                </dl>
-                @if (_profile is not null)
-                {
-                    <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EBrowser" Profile="_profile" />
-                    <AttendedOnlyNote What="Critical flows" Observes="they run in your own browser with the Browser Companion" />
-                }
-                </details>
-            </div>
-            <div class="e2e-readiness-actions">
-                @if (readiness.Tone != CriticalE2ETone.Good)
-                {
-                    <a class="e2e-cta" href="@CriticalE2EPresentation.BrowserCompanionSetupHref(_profileId)" data-testid="e2e-companion-setup">Open Browser Companion setup</a>
-                }
-                <button type="button" class="btn-secondary btn-small" data-testid="e2e-readiness-refresh" @onclick="RefreshAsync">Check again</button>
             </div>
         </section>
 
@@ -637,9 +604,29 @@
             </dialog>
         }
     }
-</div>
+</ReadinessPage>
 
 @code {
+    /// <summary>The card's fold-out: the browser and sign-in details behind the attended-browser fact (was the readiness strip's).</summary>
+    private RenderFragment? BrowserDetails => _overview is not { } overview ? null : __builder =>
+    {
+        var readiness = CriticalE2EPresentation.Readiness(overview);
+        <span class="e2e-visually-hidden" data-testid="e2e-readiness-state">@readiness.Label</span>
+        <details class="e2e-readiness-more" data-testid="e2e-readiness-more">
+            <summary>Browser and sign-in details</summary>
+            <dl class="e2e-facts">
+                <div><dt>Browser Companion</dt><dd data-testid="e2e-readiness-companion">@readiness.Companion</dd></div>
+                <div><dt>Approved page</dt><dd data-testid="e2e-readiness-page">@readiness.Page</dd></div>
+                <div><dt>Element picking</dt><dd data-testid="e2e-readiness-picking">@readiness.ElementPicking</dd></div>
+            </dl>
+            @if (_profile is not null)
+            {
+                <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EBrowser" Profile="_profile" />
+                <AttendedOnlyNote What="Critical flows" Observes="they run in your own browser with the Browser Companion" />
+            }
+        </details>
+    };
+
     private CriticalE2EOverview? _overview;
     private CriticalE2EFlowDefinition? _editing;
     private CriticalE2ERunResult? _lastRun;

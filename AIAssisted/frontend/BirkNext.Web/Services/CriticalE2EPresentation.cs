@@ -171,6 +171,31 @@ public static class CriticalE2EPresentation
         };
     }
 
+    /// <summary>2026-12-15 (ReadinessPage migration): the page's prerequisites as engine facts — the target environment and the flows (Blockers),
+    /// and the attended browser (Ready → Ok; out of scope here → Limit; otherwise a Blocker with the reason and the Browser Companion setup as
+    /// its fix). The page's pill and card read this one report.</summary>
+    public static BirkNext.Ui.ReadinessReport ReadinessReport(CriticalE2EOverview overview, string? profileId)
+    {
+        var facts = new List<BirkNext.Readiness.ReadinessFact>
+        {
+            string.IsNullOrWhiteSpace(overview.EnvironmentName)
+                ? BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Target, "Target environment", "none active", new("Open Target Environments", "/admin/system-settings?section=target-environments"))
+                : BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Target, "Target environment", overview.EnvironmentName),
+            overview.Flows.Count > 0
+                ? BirkNext.Readiness.ReadinessFact.Ok("Flows", "Flows to run", $"{overview.Flows.Count}")
+                : BirkNext.Readiness.ReadinessFact.Blocker("Flows", "Flows to run", "none yet", new("Open Manual Testing", "/manual-testing")) with { Tip = "Add a flow below, or automate a test case from a test plan in Manual Testing." },
+        };
+        var view = Readiness(overview);
+        var setup = new BirkNext.Readiness.ReadinessFix("Open Browser Companion setup", BrowserCompanionSetupHref(profileId));
+        facts.Add(view.Tone switch
+        {
+            CriticalE2ETone.Good => BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Engines, "Attended browser", view.CardDetail),
+            CriticalE2ETone.Neutral => BirkNext.Readiness.ReadinessFact.Limit(BirkNext.Readiness.ReadinessAreas.Engines, "Attended browser", "out of scope here") with { Tip = view.Reason },
+            _ => BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Engines, "Attended browser", view.Reason ?? view.CardDetail, setup),
+        });
+        return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+    }
+
     private static string HostOf(string? origin) => Uri.TryCreate(origin, UriKind.Absolute, out var uri) ? uri.Host : origin ?? "";
 
     // ── Flow table ────────────────────────────────────────────────────────────────────────────────────────────────
