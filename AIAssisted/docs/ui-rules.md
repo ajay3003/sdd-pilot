@@ -9,7 +9,7 @@ violation; today's violations are on a baseline that may only shrink. Every job 
 Every page uses one of the kit's page templates, or the readiness-page inventory lists it as «other» with a reason:
 - **ReadinessPage**: a page or tab whose action (Run, Generate, Push, Approve, Import, Export, Check, Transfer) needs prerequisites. Built.
 - **ReviewPage**: every review page; it composes ReadinessPage. Separate job.
-- **ExplorerPage**: import and browse. Separate job.
+- **ExplorerPage**: import and browse; one import state on every explorer (nothing imported, importing, imported with «Import again» in ⋯, stale or failed, format not supported), the source badge, navigation (kit Tree) beside the content. Built; inventory `AIAssisted/docs/explorer-inventory.md`.
 - **DashboardPage**: overviews and Testoversikt. Separate job.
 
 Status, prerequisites, summaries, pickers and diagrams also reuse the shared piece: the ReadinessEngine (`AIAssisted/shared`) and the kit ReadinessPill and
@@ -103,6 +103,7 @@ Shared components take a `Language` parameter. Write «testplan / testplaner» a
 | G6b | 0, 6 | `g6b-own-prerequisites` | same |
 | G6c / G6d | 0 | `g6c-readiness-outside-template`; inventory completeness; G6d (skipped) = the baseline is empty | same |
 | G7 | 3, 8 | `g7-small-font`, `g7-far-end-status` | same |
+| G-EX1 / G-EX2 | 0, 1 | `ExplorerPageTests` (every explorer in `explorer-inventory.md` renders through ExplorerPage; its files hold no old-school UI) | `ui-template-baseline.json` (their entries removed) |
 | G8 | 17 | `FeatureVisibilityInventoryTests`, `UserGuidePageTests` | none |
 
 Run before every commit: `dotnet <BirkNext.Web.Tests.dll> -filterVSTest "FullyQualifiedName~UiRulesGuardTests|FullyQualifiedName~UiTemplateSourceScanTests|FullyQualifiedName~ReadinessPageTests"`.
