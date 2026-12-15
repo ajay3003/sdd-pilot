@@ -26,13 +26,16 @@ public static class MessagingReviewBuilder
             };
         var frameworks = evidence.Frameworks;
         var title = MessagingReviewText.Title(frameworks, evidence.Broker);
-        if (frameworks.Count == 0)
+        // 2026-12-15: the generic checks (M-PBC, M-NOC) run whatever framework sends or listens.
+        var generic = GenericFindings(evidence).ToList();
+        var genericGaps = GenericGaps(evidence);
+        if (frameworks.Count == 0 && generic.Count == 0)
             return head with
             {
                 State = MessagingReviewText.NoMessaging, Title = "no messaging found", Limitations = evidence.Limitations,
                 StateReason = "No messaging framework was found in this source (Wolverine, MassTransit, NServiceBus, the Azure Service Bus SDK or Azure Functions Service Bus triggers).",
             };
-        var findings = new List<MessagingFinding>();
+        var findings = new List<MessagingFinding>(generic);
         foreach (var f in frameworks.Where(f => f.Support == MessagingFrameworkSupport.DetectedNotReviewed))
             findings.Add(new($"not-reviewed:{f.Kind}", MessagingFindingKind.DetectedNotReviewed, MessagingFindingSeverity.Info, $"{f.Name}: {MessagingReviewText.DetectedNotReviewed}",
                 $"{f.Name} was found ({f.Basis}). Messaging Review reads Wolverine only; review its routes, retries and dead-lettering by hand.", f.Name, f.Evidence));
@@ -40,7 +43,10 @@ public static class MessagingReviewBuilder
             return head with
             {
                 State = MessagingReviewText.NotReviewed, Title = title, Frameworks = frameworks, Broker = evidence.Broker, Findings = findings, Limitations = evidence.Limitations,
-                StateReason = $"Only frameworks Messaging Review does not review were found: {string.Join(", ", frameworks.Select(f => f.Name))}.",
+                PublishBeforeCommit = evidence.PublishBeforeCommit, DeclaredEntities = evidence.DeclaredEntities,
+                NotChecked = [.. FrameworkGaps(frameworks), .. genericGaps],
+                StateReason = frameworks.Count == 0 ? "No messaging framework was found; only the generic checks ran."
+                    : $"Only frameworks Messaging Review does not review were found: {string.Join(", ", frameworks.Select(f => f.Name))}.",
             };
 
         var handlers = new List<MessagingHandlerReview>();
@@ -84,7 +90,20 @@ public static class MessagingReviewBuilder
         var sendSites = evidence.Services.SelectMany(s => s.SendSites).ToList();
         var durability = evidence.Services.ToDictionary(s => s.Service, s => s.Durability, StringComparer.Ordinal);
         var broker = BrokerMatch(evidence, snapshot, infrastructure);
-        findings.AddRange(Findings(evidence, handlers, endpoints, broker));
+        var pbcLines = evidence.PublishBeforeCommit.SelectMany(p => p.Publishes).Select(e => e.Display).ToHashSet(StringComparer.Ordinal);
+        var consumed = evidence.ConsumerNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        findings.AddRange(Findings(evidence, handlers, endpoints, broker)
+            // One problem, one finding: a send M-PBC already reports is not reported again as «without an outbox».
+            .Where(f => !(f.Kind == MessagingFindingKind.SendWithoutOutbox && f.Evidence.Any(e => pbcLines.Contains(e.Display))))
+            // A Terraform subscription or topic nobody consumes is M-NOC (below), not «not used in code».
+            .Where(f => !(f.Kind == MessagingFindingKind.NotUsedInCode && NoConsumerRow(broker, f.Subject, consumed) is not null)));
+        findings.AddRange(TerraformNoConsumer(evidence, broker, consumed));
+        var gaps = new List<MessagingCoverageGap>(FrameworkGaps(frameworks));
+        gaps.AddRange(genericGaps);
+        if (!broker.TerraformAvailable && endpoints.Any(e => e.Type != MessagingEndpointType.LocalQueue))
+            gaps.Add(new("Queues and topics against Terraform", "no Terraform Service Bus was analysed", MessagingReviewText.RuleTerraform));
+        foreach (var s in evidence.Services.Where(s => s.UnresolvedRegistrations.Count > 0))
+            gaps.Add(new($"Part of the {s.Service} configuration", "it is registered through a library that is not in the archive"));
         var limitations = new List<string>(evidence.Limitations);
         foreach (var s in evidence.Services.Where(s => s.UnresolvedRegistrations.Count > 0))
             limitations.Add($"{s.Service} registers Wolverine through {string.Join(", ", s.UnresolvedRegistrations)}, whose source is not in the archive{(s.WrapperPackages.Count > 0 ? $" (package {string.Join(", ", s.WrapperPackages)})" : "")}: policies set there are not seen.");
@@ -96,11 +115,59 @@ public static class MessagingReviewBuilder
             Handlers = handlers.OrderBy(h => h.Service, StringComparer.Ordinal).ThenBy(h => h.Name, StringComparer.Ordinal).ToList(),
             Endpoints = endpoints.OrderBy(e => e.Service, StringComparer.Ordinal).ThenBy(e => e.Direction).ThenBy(e => e.Name, StringComparer.Ordinal).ToList(),
             SendSites = sendSites, Durability = durability, BrokerMatch = broker,
+            PublishBeforeCommit = evidence.PublishBeforeCommit, DeclaredEntities = evidence.DeclaredEntities, NotChecked = gaps,
             Findings = findings.OrderBy(f => f.Severity).ThenBy(f => f.Kind).ThenBy(f => f.Subject, StringComparer.Ordinal).ToList(),
             WrapperPackages = evidence.Services.SelectMany(s => s.WrapperPackages).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             UnresolvedRegistrations = evidence.Services.SelectMany(s => s.UnresolvedRegistrations).Distinct(StringComparer.Ordinal).ToList(),
             Limitations = limitations.Distinct().ToList(),
         };
+    }
+
+    // ── Generic checks (2026-12-15) and coverage ───────────────────────────────────────────────────────────────────
+
+    /// <summary>A detected framework this review does not read is a coverage gap: «no findings» is then never green.</summary>
+    private static IEnumerable<MessagingCoverageGap> FrameworkGaps(IEnumerable<MessagingFrameworkFact> frameworks) =>
+        frameworks.Where(f => f.Support == MessagingFrameworkSupport.DetectedNotReviewed)
+            .Select(f => new MessagingCoverageGap(f.Name, $"{MessagingReviewText.DetectedNotReviewed}: its routes, retries and dead-lettering are not read"));
+
+    /// <summary>A snapshot analysed before the generic checks existed: they did not run (analyse the source again).</summary>
+    private static List<MessagingCoverageGap> GenericGaps(MessagingSourceEvidence evidence) =>
+        evidence.AnalyzerVersion >= MessagingReviewText.GenericChecksAnalyzerVersion ? []
+            : [new(MessagingReviewText.RulePublishBeforeCommit, "analysed before this check existed: analyse the source again", MessagingReviewText.RulePublishBeforeCommit),
+               new(MessagingReviewText.RuleConsumer, "analysed before this check existed: analyse the source again", MessagingReviewText.RuleConsumer)];
+
+    /// <summary>The source set is partial for M-NOC when some consumer's entity name is decided at run time.</summary>
+    internal static bool PartialConsumers(MessagingSourceEvidence evidence) => evidence.ComputedConsumers.Count > 0;
+
+    /// <summary>M-PBC (High) and M-NOC (Medium) from the analysed source.</summary>
+    internal static IEnumerable<MessagingFinding> GenericFindings(MessagingSourceEvidence evidence)
+    {
+        foreach (var p in evidence.PublishBeforeCommit)
+            yield return new($"publish-before-commit:{p.Service}:{p.Name}:{p.Save.Line}", MessagingFindingKind.PublishBeforeCommit, MessagingFindingSeverity.High,
+                $"{p.Name}: sends before the data is saved",
+                $"{MessagingReviewText.PublishBeforeCommitText} {p.Name} calls {p.Publisher} {(p.Destination is { } d ? $"(to «{d}») " : "")}before {p.Save.Note ?? "saving"}{(p.InTransaction ? " inside its transaction" : "")}, and no transactional outbox holds the message. Fix: {MessagingReviewText.PublishBeforeCommitFix.ToLowerInvariant()}.",
+                p.Name, [.. p.Publishes, p.Save]);
+        var partial = PartialConsumers(evidence);
+        foreach (var d in evidence.DeclaredEntities.Where(d => d.ConsumedBy is null))
+            yield return NoConsumer($"no-consumer:{d.Type}:{d.Display}", d.Type, d.Display, d.Evidence, partial, evidence.ComputedConsumers.Count);
+    }
+
+    private static MessagingFinding NoConsumer(string id, MessagingEndpointType type, string display, MessagingEvidenceRef where, bool partial, int computed) =>
+        new(id, MessagingFindingKind.NoConsumer, MessagingFindingSeverity.Medium, $"{display}: no consumer found in the analysed code",
+            $"No consumer found in the analysed code ({where.Display}). The {MessagingReviewText.Label(type).ToLowerInvariant()} «{display}» is declared, but no listener, processor, receiver or trigger in this source reads it; {MessagingReviewText.NoConsumerLimit}."
+            + (partial ? $" Limit: the source set is partial ({computed} consumer{(computed == 1 ? "" : "s")} with a name decided at run time may be this one)." : ""),
+            display, [where]);
+
+    private static BrokerMatchRow? NoConsumerRow(BrokerMatchReview broker, string entity, HashSet<string> consumed) =>
+        broker.Rows.FirstOrDefault(r => r.State == BrokerMatchState.InTerraformNotInCode && r.Entity == entity && r.Type is MessagingEndpointType.Subscription or MessagingEndpointType.Topic
+            && !consumed.Contains(r.Entity.Split('/').Last()));
+
+    /// <summary>M-NOC for Terraform: a subscription or topic Terraform declares (production removed) that no analysed consumer reads.</summary>
+    private static IEnumerable<MessagingFinding> TerraformNoConsumer(MessagingSourceEvidence evidence, BrokerMatchReview broker, HashSet<string> consumed)
+    {
+        var declared = evidence.DeclaredEntities.Select(d => d.Display).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in broker.Rows.Where(r => NoConsumerRow(broker, r.Entity, consumed) == r && !declared.Contains(r.Entity)))
+            yield return NoConsumer($"no-consumer:{row.Type}:{row.Entity}", row.Type, row.Entity, row.Evidence.FirstOrDefault() ?? new("", 0), PartialConsumers(evidence), evidence.ComputedConsumers.Count);
     }
 
     internal static bool Same(string a, string b) => string.Equals(MessagingSourceAnalyzer.SimpleType(a), MessagingSourceAnalyzer.SimpleType(b), StringComparison.Ordinal);

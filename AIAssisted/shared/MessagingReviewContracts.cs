@@ -161,6 +161,50 @@ namespace BirkNext.MessagingReview
         public List<MessagingEvidenceRef> RegistrationEvidence { get; init; } = [];
     }
 
+    /// <summary>
+    /// 2026-12-15 (check M-PBC «Publish before commit», user-approved from the SCIM adapter findings): a method that sends a message (a Service Bus
+    /// sender, an event publisher, a Wolverine bus outside its outbox) BEFORE it saves or commits its data, with no transactional outbox for that
+    /// publisher. Generic: read in every analysed service, whatever framework sends.
+    /// </summary>
+    public sealed record MessagingPublishBeforeCommit
+    {
+        public string Service { get; init; } = "";
+        public string Class { get; init; } = "";
+        public string Method { get; init; } = "";
+        /// <summary>The publisher's declared type («IEventPublisher», «ServiceBusSender», «IMessageBus»).</summary>
+        public string Publisher { get; init; } = "";
+        /// <summary>The queue or topic the publish names, when source establishes it (a literal or a constant); null otherwise.</summary>
+        public string? Destination { get; init; }
+        /// <summary>The method opens a database transaction (BeginTransaction) around the publish.</summary>
+        public bool InTransaction { get; init; }
+        /// <summary>Every publish line before the save, and the save or commit line after them.</summary>
+        public List<MessagingEvidenceRef> Publishes { get; init; } = [];
+        public MessagingEvidenceRef Save { get; init; } = new("", 0);
+        public string Name => $"{Class}.{Method}";
+    }
+
+    /// <summary>
+    /// 2026-12-15 (check M-NOC): a topic, subscription or queue declared outside the code (a Service Bus emulator config such as
+    /// servicebus-config.json, or Aspire AddServiceBusTopic/AddServiceBusSubscription), and whether the analysed code consumes it.
+    /// </summary>
+    public sealed record MessagingDeclaredEntity
+    {
+        public MessagingEndpointType Type { get; init; }
+        public string Name { get; init; } = "";
+        /// <summary>The topic of a subscription.</summary>
+        public string? Topic { get; init; }
+        /// <summary>«emulator config» or «Aspire».</summary>
+        public string Source { get; init; } = "";
+        public MessagingEvidenceRef Evidence { get; init; } = new("", 0);
+        /// <summary>Where the analysed code consumes it (a listener, processor, receiver or trigger); null = no consumer found.</summary>
+        public MessagingEvidenceRef? ConsumedBy { get; init; }
+        public string Display => Type == MessagingEndpointType.Subscription && Topic is { Length: > 0 } t ? $"{t}/{Name}" : Name;
+    }
+
+    /// <summary>Something Messaging Review could not check in this result, and why (the review's coverage; <see cref="Rule"/> = one of
+    /// <see cref="MessagingReviewText.Rules"/> when a whole rule could not run).</summary>
+    public sealed record MessagingCoverageGap(string What, string Why, string? Rule = null);
+
     /// <summary>Messaging Review's source facts of one Source Analysis snapshot, captured once at upload (the source text is never stored).</summary>
     public sealed record MessagingSourceEvidence
     {
@@ -170,6 +214,14 @@ namespace BirkNext.MessagingReview
         public string? Broker { get; init; }
         public List<MessagingServiceFacts> Services { get; init; } = [];
         public List<string> Limitations { get; init; } = [];
+        /// <summary>M-PBC sites (analyzer version 2 and later).</summary>
+        public List<MessagingPublishBeforeCommit> PublishBeforeCommit { get; init; } = [];
+        /// <summary>Topics, subscriptions and queues declared outside the code (analyzer version 2 and later).</summary>
+        public List<MessagingDeclaredEntity> DeclaredEntities { get; init; } = [];
+        /// <summary>Entity names the analysed code consumes (listeners, processors, receivers, triggers), resolved from literals, constants or base settings.</summary>
+        public List<string> ConsumerNames { get; init; } = [];
+        /// <summary>Consumers whose entity name is decided at run time: a declared entity may be one of them (the source set is partial for M-NOC).</summary>
+        public List<MessagingEvidenceRef> ComputedConsumers { get; init; } = [];
     }
 
     // ── The review ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -267,7 +319,7 @@ namespace BirkNext.MessagingReview
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public enum MessagingFindingKind { NoErrorPolicy, SendWithoutOutbox, NotIdempotent, NoDeadLetter, UnboundedRetry, NotInTerraform, NotUsedInCode, DetectedNotReviewed, PolicyNotAnalysed }
+    public enum MessagingFindingKind { NoErrorPolicy, SendWithoutOutbox, NotIdempotent, NoDeadLetter, UnboundedRetry, NotInTerraform, NotUsedInCode, DetectedNotReviewed, PolicyNotAnalysed, PublishBeforeCommit, NoConsumer }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum MessagingFindingSeverity { High, Medium, Low, Info }
@@ -302,6 +354,12 @@ namespace BirkNext.MessagingReview
         public List<string> WrapperPackages { get; init; } = [];
         public List<string> UnresolvedRegistrations { get; init; } = [];
         public List<string> Limitations { get; init; } = [];
+        /// <summary>M-PBC sites (also when no framework is reviewed: the check is generic).</summary>
+        public List<MessagingPublishBeforeCommit> PublishBeforeCommit { get; init; } = [];
+        /// <summary>Topics, subscriptions and queues declared outside the code, with their consumer (M-NOC).</summary>
+        public List<MessagingDeclaredEntity> DeclaredEntities { get; init; } = [];
+        /// <summary>What the review could not check, and why: the coverage («checked X of Y rules», never green while a gap is open).</summary>
+        public List<MessagingCoverageGap> NotChecked { get; init; } = [];
         public int HandlersWithoutPolicy => Handlers.Count(h => !h.Policy.Configured);
     }
 
@@ -364,9 +422,19 @@ namespace BirkNext.MessagingReview
 
     public static class MessagingReviewText
     {
-        public const int RulesVersion = 1;
+        /// <summary>2 (2026-12-15): the M-PBC and M-NOC rules and the coverage gaps.</summary>
+        public const int RulesVersion = 2;
         public const int HarnessVersion = 1;
         public const int RequiredAnalyzerVersion = 1;
+        /// <summary>The analyzer version that captures the M-PBC and M-NOC facts; an older snapshot is reviewed without them (a coverage gap).</summary>
+        public const int GenericChecksAnalyzerVersion = 2;
+        public const string RulePolicy = "Error policy", RuleOutbox = "Outbox", RuleRunTwice = "Runs twice safely", RuleDeadLetter = "Dead-lettering",
+            RuleRetry = "Retry limit", RuleTerraform = "Queues match Terraform", RulePublishBeforeCommit = "Publish before commit", RuleConsumer = "Consumer for every topic";
+        /// <summary>The rules one review applies (the coverage counts them).</summary>
+        public static readonly IReadOnlyList<string> Rules = [RulePolicy, RuleOutbox, RuleRunTwice, RuleDeadLetter, RuleRetry, RuleTerraform, RulePublishBeforeCommit, RuleConsumer];
+        public const string PublishBeforeCommitText = "Sends the message before the data is saved: a failed save leaves a message with no data, and a retry sends it twice.";
+        public const string PublishBeforeCommitFix = "Publish after commit or use an outbox";
+        public const string NoConsumerLimit = "another repository may consume it";
         public const string Reviewed = "Reviewed", NeedsReanalysis = "NeedsReanalysis", NoMessaging = "NoMessaging", NotReviewed = "NotReviewed";
         public const string DefaultPolicy = "default policy, not configured here";
         public const string DeadLetterQueue = "Dead-letter queue";

@@ -19,7 +19,8 @@ namespace BirkNext.Api.Services.MessagingReview;
 /// </summary>
 public static class MessagingSourceAnalyzer
 {
-    public const int Version = 1;
+    /// <summary>2: the generic M-PBC and M-NOC facts (MessagingGenericChecks).</summary>
+    public const int Version = 2;
     private const int MaxItems = 600;
     private static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
     private static readonly string[] HandlerMethods = ["Handle", "HandleAsync", "Handles", "HandlesAsync", "Consume", "ConsumeAsync", "Consumes", "ConsumesAsync"];
@@ -62,9 +63,16 @@ public static class MessagingSourceAnalyzer
             services = WolverineReviewer.Review(context, limitations);
         foreach (var f in frameworks.Where(f => f.Support == MessagingFrameworkSupport.DetectedNotReviewed))
             limitations.Add($"{f.Name} is {MessagingReviewText.DetectedNotReviewed}: its routes, handlers and policies are not read.");
+        // 2026-12-15: the generic checks, whatever framework sends or listens (M-PBC, M-NOC).
+        var contents = files.Where(f => f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Content, StringComparer.Ordinal);
+        var (consumers, computed) = MessagingGenericChecks.Consumers(context);
         return new MessagingSourceEvidence
         {
             AnalyzerVersion = Version, Frameworks = frameworks, Broker = Broker(context, frameworks), Services = services, Limitations = limitations,
+            PublishBeforeCommit = MessagingGenericChecks.PublishBeforeCommit(context, contents),
+            DeclaredEntities = MessagingGenericChecks.DeclaredEntities(context, files, consumers),
+            ConsumerNames = consumers.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(400).ToList(),
+            ComputedConsumers = computed,
         };
     }
 
