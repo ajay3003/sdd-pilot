@@ -25,20 +25,24 @@
     @if (_status is not null)
     {
         @* Not configured is a neutral state; developer demo evidence (explicit backend flag) is labelled as such, never as project evidence. *@
-        <div class="notification @(_status.Configured ? "notification-success" : _status.UsingMock ? "notification-warning" : "notification-info")"
-             role="status" data-testid="ct-status" data-state="@(_status.Configured ? "Configured" : _status.UsingMock ? "DemoEvidence" : "NotConfigured")">
+        @* 2026-12-15: kit Alert; the connection is the shared one (System Settings › Azure DevOps › Connection). *@
+        <Alert Severity="@(_status.Configured ? AlertSeverity.Success : _status.UsingMock ? AlertSeverity.Warning : AlertSeverity.Info)" Compact="true"
+               data-testid="ct-status" data-state="@(_status.Configured ? "Configured" : _status.UsingMock ? "DemoEvidence" : "NotConfigured")">
             @if (!_status.Configured && !_status.UsingMock) { <strong>Not configured · </strong> }
             @_status.Message
-        </div>
+        </Alert>
     }
 
     @* ── Input card ────────────────────────────────────────────────────────── *@
     @if (NotConfigured)
     {
-        <div class="it-input-card" data-testid="ct-not-configured">
-            <h2 class="it-input-title">Azure DevOps is not configured for this project</h2>
-            <p>Configure Azure DevOps in System Settings to trace Work Item → Pull Request → Commit → Changed Files. No change provenance is shown until then, and nothing on this page counts toward workflow, coverage or readiness.</p>
-        </div>
+        <EmptyState Icon="IconName.Link" Title="Azure DevOps is not configured for this project" data-testid="ct-not-configured"
+                    Message="Add the organization in System Settings › Azure DevOps › Connection, with the project under «Work items and code», to trace Work Item → Pull Request → Commit → Changed Files. No change provenance is shown until then, and nothing on this page counts toward workflow, coverage or readiness.">
+            <Actions>
+                <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Link"
+                        Title="The organization, token and project every Azure DevOps feature uses" data-testid="ct-open-settings">Open Azure DevOps settings</Button>
+            </Actions>
+        </EmptyState>
     }
     else
     {

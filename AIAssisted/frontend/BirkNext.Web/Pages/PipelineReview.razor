@@ -106,6 +106,13 @@
                         title="Reads approvals, checks and run history from Azure DevOps (read-only). Pipeline Review works without it."
                         data-testid="pr-metadata" aria-describedby="pr-metadata-help" />
             </div>
+            @* 2026-12-15: the metadata reads the shared Azure DevOps connection; without one it says where to add it (never a pass). *@
+            @if (_metadata && _result?.Metadata is { State: "NotConfigured" } notConfigured)
+            {
+                <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="pr-metadata-not-configured">@notConfigured.Detail
+                    <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Size="UiSize.Sm" Icon="IconName.Link"
+                            Title="System Settings › Azure DevOps › Connection: the organization, token and project every feature uses">Open Azure DevOps settings</Button></Alert>
+            }
             <Details Summary="About this review" Quiet="true" Class="prv-about" data-testid="pr-about">
                 <p class="prv-muted" data-testid="pr-ready-meaning">Source analysis complete means the source contains enough pipeline evidence to analyze the definitions. It does not mean the pipelines passed, deployments succeeded, or all gaps are resolved. Source coverage can be Partial at the same time.</p>
                 <p class="prv-muted prv-small" id="pr-snapshot-help">The snapshot is the imported source Pipeline Review reads (name · when it was analyzed · how complete Source Analysis found it). It changes nothing in the source.</p>

@@ -394,6 +394,12 @@
                         @(Run.Automation.Provider.Length > 0 ? $" ({Run.Automation.Provider})" : "") — @Run.Automation.Detail</dd></div>
                 </dl>
                 <p class="dh-muted">Static configuration in source never proves Renovate runs; runtime is read from a repository provider only when one is configured.</p>
+                @if (Run.Automation.State == AutomationState.NotConfigured)
+                {
+                    @* 2026-12-15: Renovate runs are read through the shared Azure DevOps connection. *@
+                    <Button Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab)" Size="UiSize.Sm" Icon="IconName.Link"
+                            Title="System Settings › Azure DevOps › Connection: the organization, token and project Renovate runs are read with" data-testid="dh-automation-configure">Open Azure DevOps settings</Button>
+                }
                 @if (Run.Automation.State == AutomationState.Observed)
                 {
                     <dl class="dh-facts">
