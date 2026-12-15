@@ -170,6 +170,30 @@ public sealed record GitSourceLink
     public GitLinkImport? LastImport => Imports.Count == 0 ? null : Imports[^1];
 }
 
+/// <summary>
+/// 2026-12-15 (user-approved: Headless E2E reuses Git Sources): the role of the repository Headless E2E writes generated tests to (M2lbE2eTests).
+/// One link has it; its <see cref="GitSourceLink.Branch"/> is the pull request's target branch. BirkNext pushes only birknext/headless-e2e/…
+/// branches to it, with the person's own Git and Git Credential Manager (never a PAT), and never writes to the target branch. The link is not
+/// project evidence: it belongs to the pseudo project <see cref="EnvironmentId"/>, is never imported and is not offered as a package role.
+/// </summary>
+public static class GitTestAutomation
+{
+    public const string Role = "TestAutomation";
+    public const string RoleLabel = "Test automation: BirkNext writes branches here";
+    public const string EnvironmentId = "test-automation";
+    public const string ProjectName = "Headless E2E (test automation)";
+    /// <summary>System Settings › Git Sources with the test automation form open (the one action when no repository is linked).</summary>
+    public const string LinkHref = "/admin/system-settings?section=git-sources&role=test-automation#gss-test-automation";
+
+    public static bool Has(GitSourceLink link) => link.Roles.Contains(Role, StringComparer.Ordinal);
+
+    /// <summary>The address Headless E2E clones and pushes to: the remote URL, or the folder of a local test repository.</summary>
+    public static string RepositoryOf(GitSourceLink link) => link.EffectiveKind == "Local" ? link.LocalPath ?? "" : link.EffectiveRemoteUrl ?? "";
+}
+
+/// <summary>The test automation repository as Git Sources shows and changes it (address + target branch; no credential).</summary>
+public sealed record GitTestAutomationRequest(string RepositoryUrl, string TargetBranch);
+
 /// <summary>How strongly an earlier imported snapshot appears to be this repository. Names alone are never evidence.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum GitSourceMatchStrength { SameContent, SameCommit, PossibleSameStructure }

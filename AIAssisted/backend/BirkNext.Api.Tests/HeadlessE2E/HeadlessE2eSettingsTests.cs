@@ -85,7 +85,7 @@ public sealed class HeadlessE2eSettingsTests : IDisposable
         empty.Store.Update(s => s with { Target = null });
         var problems = empty.Service.GenerationProblems();
         problems.Should().Contain(p => p.Contains("qa-testbarn") && p.Contains("finnes ikke"));
-        problems.Should().Contain(p => p.Contains("Velg QA-miljøet"));
+        problems.Should().Contain(p => p.Contains("Velg et QA-miljø som aktivt i Target Environments"));
         empty.Service.PrepareAsync(default).Result.State.Should().Be(HeadlessE2ePrepareState.Refused);
     }
 }

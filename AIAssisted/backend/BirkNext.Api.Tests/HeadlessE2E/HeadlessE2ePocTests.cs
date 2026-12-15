@@ -139,7 +139,7 @@ public sealed class HeadlessE2ePocTests : IDisposable
         var key = flow.Steps[0].Key;
         var checks = flow.Steps[0].CheckItems.Select(c => c.Enabled).ToList();
 
-        _service.Edit(flow.FlowId, Edit(new(key, "GetBarn", checks, Identity: "testbruker-ukjent"))).Problems.Should().ContainSingle(p => p.Contains("Oppsett › Identiteter"));
+        _service.Edit(flow.FlowId, Edit(new(key, "GetBarn", checks, Identity: "testbruker-ukjent"))).Problems.Should().ContainSingle(p => p.Contains("System Settings › Azure DevOps › Pipelines"));
         _service.Edit(flow.FlowId, Edit(new(key, "GetBarn", checks, AddChecks: [new("EqualsValue", "data.getBarn.navn", "Ajay Barn Anand", null)])))
             .Problems.Should().ContainSingle(p => p.Contains("aldri en verdi skrevet inn"));
 
@@ -183,7 +183,7 @@ public sealed class HeadlessE2ePocTests : IDisposable
     public async Task Next_step_always_names_one_action_from_setup_to_results()
     {
         _f.Store.Update(s => s with { Target = null });
-        _service.Overview().NextStep!.Should().BeEquivalentTo(new { Key = "setup", Number = 1, Href = "/headless-e2e/setup" });
+        _service.Overview().NextStep!.Should().BeEquivalentTo(new { Key = "setup", Number = 1, Href = "/admin/system-settings?section=target-environments", ActionText = "Åpne Target Environments" });
         _f.Store.Update(s => s with { Target = new HeadlessE2eTargetInput("qa", "M2LB QA", "QA", "https://m2lb-qa.example.no", "https://m2lb-qa.example.no") });
 
         // Barneprofil is approved on delivery, so the next step is to send.

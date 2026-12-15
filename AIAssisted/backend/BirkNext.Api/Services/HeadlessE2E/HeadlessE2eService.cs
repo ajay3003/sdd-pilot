@@ -31,11 +31,37 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eRepositoryWriter writer, AuthoredTestDataStore testData,
     Func<string?> unattendedTestIdentity, Func<HeadlessE2eGitInstallation> gitInstallation, TimeProvider clock, SavedCallStore? savedCalls = null,
     Func<HeadlessE2eAltinnFacts>? altinnFacts = null, Func<CancellationToken, Task<BirkNext.Integrations.IqrSourceSnapshot?>>? latestSource = null,
-    IHeadlessE2eCompiler? compiler = null)
+    IHeadlessE2eCompiler? compiler = null, BirkNext.Api.Services.GitSources.GitTestAutomationLinks? testAutomation = null)
 {
+    // 2026-12-15: once per request (the service is scoped), the repository follows the Git Sources link with the role «Test automation».
+    private readonly bool _repositoryLinked = SyncRepository(store, testAutomation);
+
+    /// <summary>
+    /// The read-time migration and mirror (idempotent). First time: when no Git Sources link has the role «Test automation», the saved repository
+    /// address and target branch become one (nothing is cloned or fetched), and the state remembers that the move happened — so a link the person
+    /// removes later is not created again. Every time: the link's address and branch are mirrored into the state the generator and git read.
+    /// Returns whether a link exists (always true without Git Sources, as in the unit tests).
+    /// </summary>
+    internal static bool SyncRepository(HeadlessE2eStore store, BirkNext.Api.Services.GitSources.GitTestAutomationLinks? links)
+    {
+        if (links is null) return true;
+        var s = store.Read();
+        var link = links.Current();
+        if (!s.RepositoryMovedToGitSources)
+        {
+            if (link is null && s.RepositoryUrl.Trim().Length > 0) link = links.Set(new(s.RepositoryUrl, s.TargetBranch)).Link;
+            store.Update(x => x with { RepositoryMovedToGitSources = true });
+        }
+        if (link is null) return false;
+        var url = BirkNext.GitSources.GitTestAutomation.RepositoryOf(link);
+        if (url.Length > 0 && (url != s.RepositoryUrl || link.Branch != s.TargetBranch))
+            store.Update(x => x with { RepositoryUrl = url, TargetBranch = link.Branch.Length > 0 ? link.Branch : x.TargetBranch });
+        return true;
+    }
+
     private HeadlessE2eAltinnFacts Altinn() => altinnFacts?.Invoke() ?? HeadlessE2eAltinnFacts.BuiltIn;
 
-    /// <summary>The reporter chosen on Oppsett, else the default one BirkNext knows (Test Data › Altinn).</summary>
+    /// <summary>The reporter saved earlier, else the default one in Test Data › Altinn (there is no separate choice any more).</summary>
     private string Reporter(HeadlessE2eState s) => s.IntegrationReporter is { Length: > 0 } r ? r : Altinn().Reporters.FirstOrDefault()?.Alias ?? "";
 
     private static readonly Regex TestDataReference = new(@"^\{testdata:(?<alias>[^/{}]+)/(?<row>[^/{}]+)/(?<field>[^/{}]+)\}$", RegexOptions.CultureInvariant);
@@ -70,16 +96,21 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
             IntegrationChild = s.IntegrationChild, IntegrationChildMarked = s.IntegrationChildMarked && s.IntegrationChild.Length > 0, IntegrationReporter = Reporter(s),
             IntegrationChildOptions = Altinn().Children, IntegrationReporterOptions = Altinn().Reporters, ApprovedAltinnApps = Altinn().ApprovedApps,
             IntegrationChildRegistrering = s.IntegrationChildRegistrering, IntegrationDataset = IntegrationDataset, Identities = IdentityViews(s),
+            RepositoryLinked = _repositoryLinked,
         };
     }
 
     public (HeadlessE2eSettingsView? Settings, IReadOnlyList<string> Errors) SaveSettings(HeadlessE2eSettingsUpdate update)
     {
         var errors = new List<string>();
-        var url = (update.RepositoryUrl ?? "").Trim();
-        if (!ValidRepository(url)) errors.Add("Repo-adressen må være en Azure DevOps-adresse (https://dev.azure.com/<organisasjon>/<prosjekt>/_git/<repo>) eller en lokal mappe for test.");
-        var branch = (update.TargetBranch ?? "").Trim();
-        if (!Regex.IsMatch(branch, "^[A-Za-z0-9][A-Za-z0-9/_.-]*$") || branch.StartsWith(HeadlessE2eNames.BranchPrefix, StringComparison.Ordinal)) errors.Add("Målgrenen har et ugyldig navn.");
+        // 2026-12-15: with Git Sources the repository and target branch are the «Test automation» link's (System Settings › Git Sources); a save
+        // from Azure DevOps › Pipelines keeps them as they are and never fails because no repository is linked yet.
+        var fromGitSources = testAutomation is not null;
+        var current = store.Read();
+        var url = fromGitSources ? current.RepositoryUrl : (update.RepositoryUrl ?? "").Trim();
+        if (!fromGitSources && !ValidRepository(url)) errors.Add("Repo-adressen må være en Azure DevOps-adresse (https://dev.azure.com/<organisasjon>/<prosjekt>/_git/<repo>) eller en lokal mappe for test.");
+        var branch = fromGitSources ? current.TargetBranch : (update.TargetBranch ?? "").Trim();
+        if (!fromGitSources && !Regex.IsMatch(branch, "^[A-Za-z0-9][A-Za-z0-9/_.-]*$") || branch.StartsWith(HeadlessE2eNames.BranchPrefix, StringComparison.Ordinal)) errors.Add("Målgrenen har et ugyldig navn.");
         var group = (update.VariableGroup ?? "").Trim();
         if (!Regex.IsMatch(group, "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}$")) errors.Add("Navnet på variabelgruppen kan bare ha bokstaver, tall, mellomrom, punktum, bindestrek og understrek.");
         var account = (update.TestAccount ?? "").Trim();
@@ -210,7 +241,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     private static HeadlessE2eStageView StageView(E2eStage s, string reporter, string testAccount) =>
         new(s.Number, s.Name, HeadlessE2eResultMapper.StageKindText(s.Kind), s.System, s.Identity switch
         {
-            E2eIdentity.IdPortenTestReporter => reporter.Length > 0 ? $"Syntetisk innsender «{reporter}» (ID-porten TEST)" : "Syntetisk innsender (ID-porten TEST) – velg under Oppsett",
+            E2eIdentity.IdPortenTestReporter => reporter.Length > 0 ? $"Syntetisk innsender «{reporter}» (ID-porten TEST)" : "Syntetisk innsender (ID-porten TEST) – ingen i Test Data › Altinn",
             E2eIdentity.TestAccount => testAccount.Length > 0 ? $"Testkontoen {testAccount.Split('@')[0]}" : "Testkontoen",
             _ => "Ingen – kan ikke leses",
         }, s.Observable, s.Expectation)
@@ -259,25 +290,25 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
             if (input.TestDataReference == HeadlessE2eIntegrationNames.ChildReference)
             {
                 var child = s.IntegrationChild;
-                if (child.Length == 0) problems[input.Key] = "Velg det syntetiske barnet for integrasjonsflyter under Oppsett (et eget barn som bare nattlige kjøringer bruker).";
+                if (child.Length == 0) problems[input.Key] = "Velg det syntetiske barnet for integrasjonsflyter i Test Data › Messages & XML (et eget barn som bare nattlige kjøringer bruker).";
                 else if (facts.Children.All(c => c.Alias != child)) problems[input.Key] = $"Barnet «{child}» finnes ikke lenger blant de syntetiske barna i Test Data › Altinn. Velg et annet under Oppsett.";
-                else if (!s.IntegrationChildMarked) problems[input.Key] = $"Barnet «{child}» er ikke merket for integrasjonsflyter. Merk det under Oppsett.";
-                else values[input.Key] = new E2eInputValue(child, $"Oppsett › integrasjonsbarn «{child}» (Test Data › Altinn)", true, HeadlessE2eIntegrationNames.ChildVariable);
+                else if (!s.IntegrationChildMarked) problems[input.Key] = $"Barnet «{child}» er ikke merket for integrasjonsflyter. Merk det i Test Data › Messages & XML.";
+                else values[input.Key] = new E2eInputValue(child, $"Test Data › integrasjonsbarn «{child}» (Altinn)", true, HeadlessE2eIntegrationNames.ChildVariable);
                 continue;
             }
             if (input.TestDataReference == HeadlessE2eSeedFlows.ChildRegistrationReference)
             {
                 if (s.IntegrationChildRegistrering is not { Length: > 0 } registrering)
-                    problems[input.Key] = "Skriv barnRegistreringId for integrasjonsbarnet under Oppsett (rapportlesingen i M2LB trenger den).";
-                else values[input.Key] = new E2eInputValue(registrering, "Oppsett › integrasjonsbarnets barnRegistreringId i M2LB QA");
+                    problems[input.Key] = "Skriv barnRegistreringId for integrasjonsbarnet i Test Data › Messages & XML (rapportlesingen i M2LB trenger den).";
+                else values[input.Key] = new E2eInputValue(registrering, "Test Data › integrasjonsbarnets barnRegistreringId i M2LB QA");
                 continue;
             }
             if (input.TestDataReference == HeadlessE2eIntegrationNames.ReporterReference)
             {
                 var reporter = Reporter(s);
-                if (reporter.Length == 0) problems[input.Key] = "Velg den syntetiske innsenderen (ID-porten TEST) under Oppsett.";
-                else if (facts.Reporters.All(r => r.Alias != reporter)) problems[input.Key] = $"Innsenderen «{reporter}» finnes ikke lenger i Test Data › Altinn. Velg en annen under Oppsett.";
-                else values[input.Key] = new E2eInputValue(reporter, $"Oppsett › innsender «{reporter}» (Test Data › Altinn)", true, E2eIdPortenTestSettings.ReporterVariable);
+                if (reporter.Length == 0) problems[input.Key] = "Legg til en syntetisk innsender (ID-porten TEST) i Test Data › Altinn.";
+                else if (facts.Reporters.All(r => r.Alias != reporter)) problems[input.Key] = $"Innsenderen «{reporter}» finnes ikke lenger i Test Data › Altinn. Velg en annen i Test Data › Altint.";
+                else values[input.Key] = new E2eInputValue(reporter, $"Test Data › innsender «{reporter}» (Altinn)", true, E2eIdPortenTestSettings.ReporterVariable);
                 continue;
             }
             if (string.IsNullOrWhiteSpace(input.TestDataReference)) { problems[input.Key] = $"Velg Test Data for «{input.Key}» ({input.Description})."; continue; }
@@ -298,7 +329,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     public HeadlessE2eSavedCallsView SavedCalls()
     {
         var target = store.Read().Target;
-        if (target is null) return new(null, "Velg QA-miljøet under Oppsett. Testflyter lages fra de lagrede kallene til det miljøet.", []);
+        if (target is null) return new(null, "Velg et QA-miljø som aktivt i Target Environments, og åpne Headless E2E › Oversikt. Testflyter lages fra de lagrede kallene til det miljøet.", []);
         var calls = CallsOf(target.Id).Where(HeadlessE2eSavedCalls.Offered).Select(HeadlessE2eSavedCalls.View).ToList();
         return new(target.Name, calls.Count == 0 ? $"Ingen lagrede kall for {target.Name}. Lagre kall i API Quality Review › Real calls først (med verdier på)." : null, calls);
     }
@@ -307,7 +338,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     {
         var target = store.Read().Target;
         var name = (request.Name ?? "").Trim();
-        if (target is null) return new(false, "Velg QA-miljøet under Oppsett først.", null, [], []);
+        if (target is null) return new(false, "Velg et QA-miljø som aktivt i Target Environments først.", null, [], []);
         if (name.Length is 0 or > 80) return new(false, "Gi testflyten et navn (høyst 80 tegn).", null, [], []);
         var ids = (request.CallIds ?? []).Distinct(StringComparer.Ordinal).ToList();
         if (ids.Count == 0) return new(false, "Velg minst ett lagret kall.", null, [], []);
@@ -365,7 +396,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
                 var chosen = e.Identity.Trim();
                 var primaryName = TestAccount(store.Read()) is { } ta && ta.Contains('@') ? ta[..ta.IndexOf('@')] : TestAccount(store.Read());
                 if (chosen.Length == 0 || string.Equals(chosen, primaryName, StringComparison.OrdinalIgnoreCase)) identity = null;
-                else if (store.Read().Identities.All(i => i.Name != chosen)) { errors.Add($"Identiteten «{chosen}» finnes ikke. Legg den til under Oppsett › Identiteter."); break; }
+                else if (store.Read().Identities.All(i => i.Name != chosen)) { errors.Add($"Identiteten «{chosen}» finnes ikke. Legg den til under System Settings › Azure DevOps › Pipelines."); break; }
                 else identity = chosen;
             }
             var checks = step.Checks.Select((c, i) => c with { Enabled = e.Checks![i] }).ToList();
@@ -466,8 +497,9 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
         var (values, inputProblems) = Inputs(approved);
         problems.AddRange(inputProblems.Values);
         var account = TestAccount(s);
-        if (account.Length == 0) problems.Add("Testkontoen mangler. Skriv den under Oppsett, eller sett opp uinnlogget pålogging i Target Environments.");
-        if (s.Target is null) problems.Add("Velg QA-miljøet under Oppsett (fra Target Environments).");
+        if (account.Length == 0) problems.Add("Testkontoen mangler. Skriv den under System Settings › Azure DevOps › Pipelines, eller sett opp uinnlogget pålogging i Target Environments.");
+        if (s.Target is null) problems.Add("Velg et QA-miljø som aktivt i Target Environments.");
+        if (!_repositoryLinked) problems.Add("Ingen repo er koblet for testautomatisering. Koble M2lbE2eTests i System Settings › Git Sources (rollen «Test automation»).");
         if (problems.Count > 0) return null;
         var data = new E2eTestDataFile
         {
@@ -561,7 +593,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
         var s = store.Read();
         var latest = s.Runs.FirstOrDefault();
         var links = Links(s.RepositoryUrl);
-        var prerequisites = HeadlessE2ePrerequisites.Build(s, gitInstallation(), TestAccount(s), Records().Any(r => r.Draft.Integration is not null) ? Integration(s) : null)
+        var prerequisites = HeadlessE2ePrerequisites.Build(s, gitInstallation(), TestAccount(s), Records().Any(r => r.Draft.Integration is not null) ? Integration(s) : null, _repositoryLinked)
             .Concat(MorePrerequisites(s)).ToList();
         return new HeadlessE2eOverview
         {
@@ -608,15 +640,29 @@ public sealed record HeadlessE2eGitInstallation(bool Found, string? Version, boo
 }
 
 /// <summary>
-/// The prerequisites on «Oversikt» and «Oppsett» (design section 12), in plain Norwegian. Never greener than the facts: a user's word is
+/// The prerequisites on «Oversikt» (design section 12), in plain Norwegian. Never greener than the facts: a user's word is
 /// «Bekreftet av bruker (manuelt)», only a successful push or an imported run verifies something, and a blocked run turns its prerequisite red.
 /// </summary>
 public static class HeadlessE2ePrerequisites
 {
-    public const string SetupHref = "/headless-e2e/setup";
+    /// <summary>2026-12-15 (Oppsett removed; user-approved: reuse the existing System Settings sections): each prerequisite links straight to
+    /// where it is fixed — System Settings › Git Sources (the test automation repository and its target branch; Git and Git Credential Manager),
+    /// System Settings › Azure DevOps › Pipelines (variable group, identities, ID-porten TEST names), Target Environments (the active QA
+    /// environment) or Test Data (the test child, the integration child).</summary>
+    public const string GitSourcesHref = "/admin/system-settings?section=git-sources#gss-test-automation";
+    public const string PipelinesHref = "/admin/system-settings?section=azure-devops&tab=pipelines";
+    public const string PipelinesIdentitiesHref = PipelinesHref + "#ado-pipelines-identities";
+    public const string TargetEnvironmentsHref = "/admin/system-settings?section=target-environments";
+    public const string TestDataChildHref = "/test-data?asset=qa-testbarn#td-headless-role";
+    public const string TestDataIntegrationHref = "/test-data?section=messages#td-headless-integration";
+    public const string GitSourcesText = "Åpne System Settings › Git Sources";
+    public const string PipelinesText = "Åpne System Settings › Azure DevOps › Pipelines";
+    public const string TargetEnvironmentsText = "Åpne Target Environments";
+    public const string TestDataText = "Åpne Test Data";
     public const string ResultsHref = "/headless-e2e/results";
 
-    public static IReadOnlyList<HeadlessE2ePrerequisite> Build(HeadlessE2eState s, HeadlessE2eGitInstallation git, string testAccount, HeadlessE2eIntegrationSetup? integration = null)
+    public static IReadOnlyList<HeadlessE2ePrerequisite> Build(HeadlessE2eState s, HeadlessE2eGitInstallation git, string testAccount, HeadlessE2eIntegrationSetup? integration = null,
+        bool repositoryLinked = true)
     {
         var list = new List<HeadlessE2ePrerequisite>();
         var runs = s.Runs;
@@ -639,12 +685,16 @@ public static class HeadlessE2ePrerequisites
 
         // 2. The repository and write access for branches.
         var confirmed = s.FirstPushAt is { } first && s.FirstPushRepository == s.RepositoryUrl;
-        list.Add(confirmed
+        list.Add(!repositoryLinked
+            ? new("repository", "Repoet for testautomatisering (Git Sources)", HeadlessE2ePrerequisiteState.Missing, "Mangler",
+                "Ingen repo i System Settings › Git Sources har rollen «Test automation». Koble M2lbE2eTests og målgrenen der; BirkNext sender bare egne grener dit, med din git og Git Credential Manager.",
+                "Koble test-automatiseringsrepoet", BirkNext.GitSources.GitTestAutomation.LinkHref)
+            : confirmed
             ? new("repository", $"Repoet {name}: skrivetilgang for grener", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet (første push {Date(s.FirstPushAt!.Value)})",
                 "BirkNext har sendt en gren hit. main er beskyttet av repoet; BirkNext sender aldri dit.")
             : new("repository", $"Repoet {name}: skrivetilgang for grener", HeadlessE2ePrerequisiteState.NotConfirmed, "Opprettet – tilgang ikke bekreftet",
                 "Repoet er opprettet i Azure DevOps. Tilgangen bekreftes første gang BirkNext sender en gren («Godkjenn og send»). Logg inn med git én gang på denne maskinen først.",
-                "Åpne Oppsett", SetupHref));
+                GitSourcesText, GitSourcesHref));
 
         // 3. The test account's role for the test child.
         var roleBlocked = latest?.Flows.Any(f => f.Status == HeadlessE2eStatus.Blokkert && f.Cause == "Rolle") == true;
@@ -657,7 +707,7 @@ public static class HeadlessE2ePrerequisites
                     ? new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.UserConfirmed, "Bekreftet av bruker (manuelt)",
                         "Du har sagt at testkontoen ser testbarnet i QA. BirkNext har ikke sjekket det; den første grønne kjøringen i pipelinen bekrefter det.")
                     : new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
-                        "Testkontoen trenger en rolle i QA som kan lese testbarnet (rolle og enhet).", "Åpne Oppsett", SetupHref));
+                        "Testkontoen trenger en rolle i QA som kan lese testbarnet (rolle og enhet). Bekreft det på testbarnet i Test Data når rollen er gitt.", TestDataText, TestDataChildHref));
 
         // 4. The variable group with the secret, and the pipeline's access to it.
         var secretMissing = latestBlocked is { Cause: "Innlogging" } b && b.Message.Contains(HeadlessE2eNames.PasswordVariable, StringComparison.Ordinal);
@@ -679,10 +729,10 @@ public static class HeadlessE2ePrerequisites
                 : new("sign-in", "Skjult pålogging som testkontoen virker der pipelinen kjører", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
                     "Entra kan stoppe en skjult pålogging der pipelinen kjører (betinget tilgang). Det vises første gang en TRX importeres."));
 
-        // 6. The QA environment chosen on Oppsett.
+        // 6. The QA environment: the active Target Environment (saved here when the tester uses it; Oversikt compares it with the active one).
         list.Add(s.Target is { } t
             ? new("environment", "QA-miljø for testene", HeadlessE2ePrerequisiteState.Found, $"Satt ({t.Name})", $"Frontend {t.FrontendUrl}, API {t.ApiBaseUrl}. Produksjon kan aldri velges.")
-            : new("environment", "QA-miljø for testene", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg QA-miljøet fra Target Environments.", "Åpne Oppsett", SetupHref));
+            : new("environment", "QA-miljø for testene", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg et QA-miljø som aktivt i Target Environments.", TargetEnvironmentsText, TargetEnvironmentsHref));
 
         // 7. The pipeline itself.
         list.Add(runs.Count > 0
@@ -723,7 +773,7 @@ public static class HeadlessE2ePrerequisites
             ? $"Syntetisk innsender «{setup.Reporter}» (TestID, PRIV i Altinn TT02) med hemmelig IDPORTEN_TEST_REPORTER_PID i {group}"
             : "Syntetisk innsender (TestID, PRIV i Altinn TT02)";
         yield return setup.Reporter.Length == 0
-            ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Ingen syntetisk innsender er valgt.", "Åpne Oppsett", SetupHref)
+            ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Test Data › Altinn har ingen syntetisk innsender.", TestDataText, TestDataIntegrationHref)
             : LatestBlocked("Rolle") || LatestBlocked("Innlogging", "IDPORTEN_TEST_REPORTER_PID")
                 ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Stoppet i siste nattlige kjøring", latest!.Message,
                     "Sjekk at innsenderen er en TestID-person med PRIV i TT02, og at identifikatoren ligger i variabelgruppen.")
@@ -738,7 +788,7 @@ public static class HeadlessE2ePrerequisites
             : "Syntetisk barn merket for integrasjonsflyter";
         yield return setup.Child.Length == 0 || !setup.ChildMarked
             ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Missing, setup.Child.Length == 0 ? "Mangler" : "Ikke merket",
-                "Integrasjonsflyter bruker bare et eget syntetisk Test-Norge-barn som ingen annen test bruker. Et vanlig QA-barn som B022-0059 avvises.", "Åpne Oppsett", SetupHref)
+                "Integrasjonsflyter bruker bare et eget syntetisk Test-Norge-barn som ingen annen test bruker. Et vanlig QA-barn som B022-0059 avvises.", TestDataText, TestDataIntegrationHref)
             : LatestBlocked("Testdata")
                 ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Missing, "Avvist i siste nattlige kjøring", latest!.Message, "Rett barnet eller variabelen og kjør igjen.")
                 : started.run is not null && started.flow.Steps[0].Status == HeadlessE2eStatus.Bestatt

@@ -170,7 +170,7 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         view.Calls.Single(c => c.Id == "s-mutation").Refusal.Should().Contain("GraphQL-mutation endrer data");
 
         _f.Store.Update(s => s with { Target = null });
-        With(SearchBarn()).SavedCalls().Problem.Should().Contain("Velg QA-miljøet under Oppsett");
+        With(SearchBarn()).SavedCalls().Problem.Should().Contain("Velg et QA-miljø som aktivt i Target Environments");
     }
 
     [Fact]

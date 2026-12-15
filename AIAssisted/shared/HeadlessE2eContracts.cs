@@ -90,6 +90,9 @@ public sealed record HeadlessE2eSettingsView
     public string WorkingFolder { get; init; } = "";
     public string? GitVersion { get; init; }
     public bool CredentialManagerFound { get; init; }
+    /// <summary>2026-12-15: a Git Sources link with the role «Test automation» names the repository and target branch (System Settings › Git
+    /// Sources). False = none is linked: Oversikt offers «Link the test automation repository» and nothing is generated or sent.</summary>
+    public bool RepositoryLinked { get; init; } = true;
 }
 
 /// <summary>Null integration values keep what is saved.</summary>

@@ -181,7 +181,7 @@ public sealed class LocalDataResetTests : IDisposable
         Assert.Equal(("develop", "Min gruppe", "barn-1"), (state.TargetBranch, state.VariableGroup, state.IntegrationChild));
         Assert.True(Directory.Exists(store.WorkingFolder));
         Assert.DoesNotContain(LocalDataResetCoordinator.HeadlessE2eSettingsRemovedLine, result.ClearedDomains);
-        Assert.Contains(result.PreservedDomains, p => p.StartsWith("Headless E2E Oppsett", StringComparison.Ordinal));
+        Assert.Contains(result.PreservedDomains, p => p.StartsWith("Headless E2E settings (repository and target branch as last read from the Git Sources link", StringComparison.Ordinal));
         File.SetAttributes(Path.Combine(store.WorkingFolder, ".git", "HEAD"), FileAttributes.Normal);
     }
 

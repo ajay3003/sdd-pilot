@@ -840,6 +840,9 @@ builder.Services.AddSingleton<BirkNext.Api.Services.GitSources.IGitCli>(sp => ne
     sp.GetService<ILogger<BirkNext.Api.Services.GitSources.GitCli>>(), gitSettingsDirectory is null ? null : System.IO.Path.Combine(gitSettingsDirectory, "git"),
     builder.Configuration["GitSources:GitExecutable"] is { Length: > 0 } gitExe ? gitExe : null));
 builder.Services.AddSingleton<BirkNext.Api.Services.GitSources.GitSourcesService>();
+// 2026-12-15: the Git Sources link Headless E2E writes tests to (role «Test automation»; recorded only, never cloned or fetched by Git Sources).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.GitSources.GitTestAutomationLinks(
+    sp.GetRequiredService<BirkNext.Api.Services.GitSources.GitSourceSettingsStore>(), sp.GetService<TimeProvider>()));
 builder.Services.AddSingleton<BirkNext.Api.Services.GitSources.IGitImportRecorder>(sp => sp.GetRequiredService<BirkNext.Api.Services.GitSources.GitSourcesService>());
 builder.Services.AddScoped<BirkNext.Api.Services.AzureEnvironment.IAzureEnvironmentEvidenceProvider>(sp => BirkNext.Api.Services.AzureEnvironment.AzureEnvironmentEvidenceProvider.FromConfiguration(
     sp.GetRequiredService<BirkNext.Api.Services.AzureEnvironment.AzureEnvironmentSnapshotStore>(), sp.GetRequiredService<IConfiguration>()));
@@ -905,7 +908,9 @@ builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE
     // Phase 3: the newest Source Analysis snapshot that holds a GraphQL schema or OpenAPI (the imported M2LB source).
     async ct => (await sp.GetRequiredService<BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore>().ListSourceAnalysisAsync(20, ct))
         .FirstOrDefault(s => s.EvidenceDomains?.Contracts.Contracts.Any(c => c.Type is BirkNext.SourceDomains.SourceContractType.GraphQlSchema or BirkNext.SourceDomains.SourceContractType.OpenApi) == true),
-    new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eDotnetCompiler(System.IO.Path.Combine(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>().Folder, "compile"))));
+    new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eDotnetCompiler(System.IO.Path.Combine(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>().Folder, "compile")),
+    // 2026-12-15: the repository and target branch come from the Git Sources link with the role «Test automation» (moved there once).
+    sp.GetRequiredService<BirkNext.Api.Services.GitSources.GitTestAutomationLinks>()));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();

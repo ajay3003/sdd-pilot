@@ -40,6 +40,9 @@ public sealed record HeadlessE2eState
     public List<HeadlessE2eHistoryEvent> History { get; init; } = [];
     /// <summary>The user said the pipeline exists in Azure DevOps («Pipelinen er opprettet»).</summary>
     public DateTimeOffset? PipelineCreatedAt { get; init; }
+    /// <summary>2026-12-15: the repository address and target branch were moved once to a Git Sources link with the role «Test automation»
+    /// (read-time migration). From then on the link is the source and <see cref="RepositoryUrl"/>/<see cref="TargetBranch"/> mirror it.</summary>
+    public bool RepositoryMovedToGitSources { get; init; }
 }
 
 /// <summary>

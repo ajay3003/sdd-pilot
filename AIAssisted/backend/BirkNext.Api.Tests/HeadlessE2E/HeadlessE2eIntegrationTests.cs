@@ -200,9 +200,9 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
     [Fact]
     public void Without_a_child_marked_for_integration_flows_it_cannot_be_approved()
     {
-        Flow().Problems.Should().Contain(p => p.Contains("Velg det syntetiske barnet for integrasjonsflyter under Oppsett"));
+        Flow().Problems.Should().Contain(p => p.Contains("Velg det syntetiske barnet for integrasjonsflyter i Test Data › Messages & XML"));
         ChooseChild(marked: false);
-        Flow().Problems.Should().Contain($"Barnet «{Child}» er ikke merket for integrasjonsflyter. Merk det under Oppsett.");
+        Flow().Problems.Should().Contain($"Barnet «{Child}» er ikke merket for integrasjonsflyter. Merk det i Test Data › Messages & XML.");
         Flow().ApproveBlockedReason.Should().NotBeNull();
         _service.Approve(HeadlessE2eSeedFlows.SkolenaervaerId, new("Ajay", true)).Ok.Should().BeFalse();
     }

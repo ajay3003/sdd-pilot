@@ -171,7 +171,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
 
     /// <summary>Headless E2E setup: removed with the other settings, kept by "Reset project data, keep settings" (<see cref="SettingsKept"/>).</summary>
     public const string HeadlessE2eSettingsRemovedLine =
-        "Headless E2E Oppsett (repository, branch, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder (App_Data/headless-e2e/repository); nothing in the remote repository or Azure DevOps is touched";
+        "Headless E2E settings (repository and target branch as last read from the Git Sources link, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder (App_Data/headless-e2e/repository); nothing in the remote repository or Azure DevOps is touched";
 
     /// <summary>Removed only by the explicitly typed "Reset everything" scope (user-authored, reviewed data such as shared test areas).</summary>
     public static readonly IReadOnlyList<string> ClearedOnlyWhenResettingEverything =
@@ -198,7 +198,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         "Integrations per Target Environment (platforms, integrations, external systems) and Altinn settings",
         "The execution evidence retention setting, the Setup Library and approved Parquet rule sets",
         "Remembered \"same repository\" decisions; Git Sources and their cloned copies",
-        "Headless E2E Oppsett (repository, branch, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder",
+        "Headless E2E settings (repository and target branch as last read from the Git Sources link, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder",
     ];
 
     /// <summary>

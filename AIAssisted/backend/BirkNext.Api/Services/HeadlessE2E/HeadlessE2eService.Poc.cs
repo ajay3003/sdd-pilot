@@ -15,7 +15,10 @@ public sealed partial class HeadlessE2eService
 {
     public const string FlowsHref = "/headless-e2e/flows";
     public const string ReviewHref = "/headless-e2e/review";
-    private const string SetupHref = HeadlessE2ePrerequisites.SetupHref;
+    private const string GitSourcesHref = HeadlessE2ePrerequisites.GitSourcesHref;
+    private const string PipelinesIdentitiesHref = HeadlessE2ePrerequisites.PipelinesIdentitiesHref;
+    private const string TargetEnvironmentsHref = HeadlessE2ePrerequisites.TargetEnvironmentsHref;
+    private const string TestDataIntegrationHref = HeadlessE2ePrerequisites.TestDataIntegrationHref;
     private const string ResultsHref = HeadlessE2ePrerequisites.ResultsHref;
     /// <summary>Test Data «negative-verdier»: values that never exist in QA (BirkId B000-0000 and the barnRegistreringId M2LB would calculate from it), only for negative lookups.</summary>
     public const string NegativeValuesPrefix = "{testdata:negative-verdier/";
@@ -41,13 +44,13 @@ public sealed partial class HeadlessE2eService
         bool Has(string w) => message.Contains(w, StringComparison.OrdinalIgnoreCase);
         if (Has("ikke logget inn")) return ("Åpne repoet i Azure DevOps og klon det én gang med git på denne maskinen; da husker Git Credential Manager påloggingen.", links.Repository);
         if (Has("skrivetilgang")) return ("Be eieren om Contribute på repoet (Prosjektinnstillinger › Repositories › Security).", links.RepositorySettings);
-        if (Has("finnes ikke på adressen")) return ("Sjekk navnet på repoet i Azure DevOps og rett adressen under Oppsett.", links.RepositorySettings ?? SetupHref);
-        if (Has("Git for Windows") || Has("git ble ikke") || Has("Git Credential Manager mangler")) return ("Installer Git for Windows med Git Credential Manager.", SetupHref);
+        if (Has("finnes ikke på adressen")) return ("Sjekk navnet på repoet i Azure DevOps og rett adressen under System Settings › Git Sources.", links.RepositorySettings ?? GitSourcesHref);
+        if (Has("Git for Windows") || Has("git ble ikke") || Has("Git Credential Manager mangler")) return ("Installer Git for Windows med Git Credential Manager.", GitSourcesHref);
         if (Has("Generer på nytt")) return ("Gå til Generer og gjennomgå og generer på nytt.", ReviewHref);
         return (null, null);
     }
 
-    /// <summary>A blocked result's fix: the variable group for a missing password or sign-in variable, Oppsett for the environment, QA for a role.</summary>
+    /// <summary>A blocked result's fix: the variable group for a missing password or sign-in variable, Target Environments for the environment, QA for a role.</summary>
     private HeadlessE2eFlowResultView WithFix(HeadlessE2eFlowResultView f, HeadlessE2eAzureLinks links)
     {
         if (f.Status != HeadlessE2eStatus.Blokkert) return f;
@@ -59,8 +62,8 @@ public sealed partial class HeadlessE2eService
                 ($"Legg den manglende variabelen inn i variabelgruppen {store.Read().VariableGroup} (hemmelig verdi), og gi pipelinen tilgang.", links.VariableGroups),
             "Innlogging" => ("Passordet kan være utløpt eller kontoen låst. Bytt passordet i variabelgruppen og kjør pipelinen igjen.", links.VariableGroups),
             "Rolle" => ("Testkontoen (eller identiteten) mangler rollen eller tilgangen i QA. Be tilgangsforvalteren om den, og kjør igjen.", null),
-            "Testdata" => ("Rett barnet eller testdataene under Oppsett.", SetupHref),
-            "Miljø" => ("Sjekk QA-miljøet under Oppsett.", SetupHref),
+            "Testdata" => ("Rett barnet eller testdataene i Test Data.", TestDataIntegrationHref),
+            "Miljø" => ("Sjekk det aktive QA-miljøet i Target Environments.", TargetEnvironmentsHref),
             _ => (null, null),
         };
         return fix.Text is null ? f : f with { FixText = fix.Text, FixHref = fix.Href };
@@ -68,7 +71,7 @@ public sealed partial class HeadlessE2eService
 
     // ── Oppsett: datasettet, identitetene og forutsetningene som kom med PoC-en ────────────────────────────────────────────────
 
-    /// <summary>Where the integration flow's child and reporter come from (shown on Oppsett).</summary>
+    /// <summary>Where the integration flow's child and reporter come from (shown in Test Data).</summary>
     public const string IntegrationDataset =
         "Test Data › Altinn: syntetiske Test-Norge-barn (AltinnTestDataProvider › SyntheticChildren) og innsenderen fra Skolenærvær-standardene " +
         "(SkoleNaervaerTestIdentityDefaults). Det samme datasettet som testplanen «" + HeadlessE2eSeedFlows.PlanName + "» bruker.";
@@ -99,7 +102,7 @@ public sealed partial class HeadlessE2eService
     {
         foreach (var identity in IdentityViews(s).Where(i => !i.Primary))
             yield return new($"identity-{identity.Name}", $"Identiteten «{identity.Name}» ({identity.PasswordVariable} i {s.VariableGroup})", identity.State, identity.StateText,
-                identity.Detail, identity.State == HeadlessE2ePrerequisiteState.Missing ? "Åpne Oppsett" : null, identity.State == HeadlessE2ePrerequisiteState.Missing ? SetupHref : null);
+                identity.Detail, identity.State == HeadlessE2ePrerequisiteState.Missing ? HeadlessE2ePrerequisites.PipelinesText : null, identity.State == HeadlessE2ePrerequisiteState.Missing ? PipelinesIdentitiesHref : null);
         if (Records().All(r => r.Draft.FlowId != HeadlessE2eSeedFlows.SkolenaervaerId)) yield break;
         var account = TestAccount(s) is { Length: > 0 } a ? a.Split('@')[0] : "Testkontoen";
         var title = $"{account} har {HeadlessE2eSeedFlows.ViewReportAccess.Split(" (")[0]} for integrasjonsbarnet";
@@ -108,7 +111,7 @@ public sealed partial class HeadlessE2eService
         var read = flow.flow?.Steps.FirstOrDefault(st => st.Number == 6);
         yield return s.IntegrationChildRegistrering.Length == 0
             ? new("integration-viewreport", title, HeadlessE2ePrerequisiteState.Missing, "barnRegistreringId mangler",
-                "Rapportlesingen (reportMonth) trenger integrasjonsbarnets barnRegistreringId i M2LB QA.", "Åpne Oppsett", SetupHref)
+                "Rapportlesingen (reportMonth) trenger integrasjonsbarnets barnRegistreringId i M2LB QA.", HeadlessE2ePrerequisites.TestDataText, TestDataIntegrationHref)
             : read is { Status: HeadlessE2eStatus.Blokkert } && read.Detail.Contains("tilgang", StringComparison.OrdinalIgnoreCase)
                 ? new("integration-viewreport", title, HeadlessE2ePrerequisiteState.Missing, "Mangler (Blokkert: rolle i siste kjøring)", read.Detail,
                     "Be tilgangsforvalteren gi testkontoen ViewReport for integrasjonsbarnet i SkoleService (QA), og kjør igjen.")
@@ -140,7 +143,7 @@ public sealed partial class HeadlessE2eService
             if (entry is null || entry.Account.Length == 0)
             {
                 list.Add(new(name, "", variable, false, HeadlessE2ePrerequisiteState.Missing, "Mangler",
-                    $"En testflyt logger inn som «{name}». Skriv kontoen under Oppsett › Identiteter, og legg passordet som hemmelig {variable} i variabelgruppen."));
+                    $"En testflyt logger inn som «{name}». Skriv kontoen under System Settings › Azure DevOps › Pipelines, og legg passordet som hemmelig {variable} i variabelgruppen."));
                 continue;
             }
             var proven = s.Runs.FirstOrDefault(r => r.Flows.Any(f => IdentityStepsOf(f.FlowId, name).Any(n =>
@@ -200,8 +203,8 @@ public sealed partial class HeadlessE2eService
         const int of = 6;
         var setup = prerequisites.FirstOrDefault(p => p.State == HeadlessE2ePrerequisiteState.Missing && p.Key is "git" or "account" or "environment" or "target" or "secret");
         if (setup is not null || s.Target is null || TestAccount(s).Length == 0)
-            return new("setup", "Fullfør oppsettet", setup is not null ? $"{setup.Title}: {setup.StateText}. {setup.Detail}" : "Velg QA-miljøet og testkontoen under Oppsett.",
-                "Åpne Oppsett", SetupHref, 1, of);
+            return new("setup", "Fullfør oppsettet", setup is not null ? $"{setup.Title}: {setup.StateText}. {setup.Detail}" : "Velg et aktivt QA-miljø i Target Environments og testkontoen under System Settings › Azure DevOps › Pipelines.",
+                setup?.FixText ?? HeadlessE2ePrerequisites.TargetEnvironmentsText, setup?.FixHref ?? TargetEnvironmentsHref, 1, of);
         var records = Records();
         if (records.Count == 0)
             return new("flow", "Lag en testflyt", "Det finnes ingen testflyter. Lag en fra en testplan, fra lagrede kall, fra kode eller for hånd.", "Åpne Testflyter", FlowsHref, 2, of);
@@ -373,17 +376,17 @@ public sealed partial class HeadlessE2eService
                     ? new("repository", "Adressen til repoet", HeadlessE2eCheckState.Ok, $"{s.RepositoryUrl} har riktig form.")
                     : new("repository", "Adressen til repoet", HeadlessE2eCheckState.Unknown, "Adressen er ikke i Azure DevOps; BirkNext kan ikke lage lenker til pull request og pipeline.")
                 : new("repository", "Adressen til repoet", HeadlessE2eCheckState.Problem, "Adressen er ikke en https-adresse til et git-repo (https://dev.azure.com/<org>/<prosjekt>/_git/<repo>).",
-                    "Rett adressen under Oppsett.", SetupHref),
+                    "Rett adressen under System Settings › Git Sources.", GitSourcesHref),
             TestAccount(s).Length > 0 ? new("account", "Testkontoen", HeadlessE2eCheckState.Ok, $"{TestAccount(s)} (bare navnet; passordet er i variabelgruppen).")
-                : new("account", "Testkontoen", HeadlessE2eCheckState.Problem, "Ingen testkonto.", "Skriv testkontoen under Oppsett.", SetupHref),
+                : new("account", "Testkontoen", HeadlessE2eCheckState.Problem, "Ingen testkonto.", "Skriv testkontoen under System Settings › Azure DevOps › Pipelines.", PipelinesIdentitiesHref),
             s.Target is not null ? new("environment", "QA-miljøet", HeadlessE2eCheckState.Ok, $"{s.Target.Name} ({s.Target.ApiBaseUrl}).")
-                : new("environment", "QA-miljøet", HeadlessE2eCheckState.Problem, "Ikke valgt.", "Velg QA-miljøet under Oppsett.", SetupHref),
+                : new("environment", "QA-miljøet", HeadlessE2eCheckState.Problem, "Ikke valgt.", "Velg et QA-miljø som aktivt i Target Environments.", TargetEnvironmentsHref),
         };
         var approved = Records().Where(r => HeadlessE2eFlowRules.State(r, OutdatedOf(r)) == HeadlessE2eFlowState.Godkjent).Select(r => r.Draft.ToFlow()).ToList();
         var (_, problems) = Inputs(approved);
         items.Add(problems.Count == 0
             ? new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Ok, approved.Count == 0 ? "Ingen godkjente testflyter ennå." : $"Alle innganger i {approved.Count} godkjente testflyt(er) har verdi.")
-            : new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Problem, string.Join(" ", problems.Values.Distinct()), "Velg Test Data under Testflyter eller Oppsett.", FlowsHref));
+            : new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Problem, string.Join(" ", problems.Values.Distinct()), "Velg Test Data under Testflyter eller i Test Data.", FlowsHref));
         var variables = new List<string> { E2eIdentities.PrimaryPasswordVariable };
         variables.AddRange(IdentityViews(s).Where(i => !i.Primary).Select(i => i.PasswordVariable));
         if (Records().Any(r => r.Draft.Integration is not null)) variables.AddRange(HeadlessE2eGenerator.IntegrationVariables(new E2eTestDataFile { Inputs = new(StringComparer.Ordinal) }).Select(v => v.Name));
@@ -391,7 +394,7 @@ public sealed partial class HeadlessE2eService
             $"BirkNext ser ikke variabelgruppen. Den må ha: {string.Join(", ", variables.Distinct())}. Passord og hemmeligheter som hemmelige verdier.",
             "Åpne variabelgruppene i Azure DevOps og sjekk navnene.", links.VariableGroups));
         foreach (var identity in IdentityViews(s).Where(i => !i.Primary && i.State == HeadlessE2ePrerequisiteState.Missing))
-            items.Add(new($"identity-{identity.Name}", $"Identiteten «{identity.Name}»", HeadlessE2eCheckState.Problem, identity.Detail, "Skriv kontoen under Oppsett › Identiteter.", SetupHref));
+            items.Add(new($"identity-{identity.Name}", $"Identiteten «{identity.Name}»", HeadlessE2eCheckState.Problem, identity.Detail, "Skriv kontoen under System Settings › Azure DevOps › Pipelines.", PipelinesIdentitiesHref));
         return new(items, clock.GetUtcNow());
     }
 

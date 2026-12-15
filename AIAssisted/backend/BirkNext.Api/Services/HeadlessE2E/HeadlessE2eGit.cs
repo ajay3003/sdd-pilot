@@ -115,13 +115,13 @@ public sealed class HeadlessE2eGit(string? gitPath, string hooksDirectory) : IHe
         if (Has("TF402455", "protected branch", "pushes to this branch are not permitted", "GH006", "branch policy"))
             return $"{what}: main er beskyttet – riktig. BirkNext sender bare til en egen gren og åpner aldri noe rett mot main.";
         if (Has("does not appear to be a git repository", "repository not found", "TF401019", "Repository not found"))
-            return $"{what}: repoet finnes ikke på adressen under Oppsett, eller du har ikke tilgang til det.";
+            return $"{what}: repoet finnes ikke på adressen under System Settings › Git Sources, eller du har ikke tilgang til det.";
         if (Has("TF401027", " 403", "permission", "not authorized", "You need the Git 'GenericContribute' permission"))
             return $"{what}: kontoen din har ikke skrivetilgang (Contribute) til M2lbE2eTests. Be eieren av repoet om tilgang.";
         if (Has("Authentication failed", "could not read Username", "terminal prompts disabled", " 401", "Unauthorized", "logon failed"))
             return $"{what}: git er ikke logget inn mot Azure DevOps. Logg inn med git én gang på denne maskinen (for eksempel «git clone» av M2lbE2eTests i et terminalvindu), så husker Git Credential Manager påloggingen.";
         if (Has("Could not resolve host", "unable to access", "Failed to connect", "Connection timed out"))
-            return $"{what}: fant ikke repoet fra denne maskinen (nettverk eller adresse). Sjekk adressen under Oppsett.";
+            return $"{what}: fant ikke repoet fra denne maskinen (nettverk eller adresse). Sjekk adressen under System Settings › Git Sources.";
         if (Has("non-fast-forward", "fetch first", "rejected"))
             return $"{what}: grenen har endringer BirkNext ikke kjenner. Klikk «Generer på nytt» og send igjen.";
         return $"{what}: git stoppet (kode {result.ExitCode}).";

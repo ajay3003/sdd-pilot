@@ -11,7 +11,7 @@ namespace BirkNext.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/git-sources")]
-public sealed class GitSourcesController(GitSourcesService service) : ControllerBase
+public sealed class GitSourcesController(GitSourcesService service, GitTestAutomationLinks testAutomation) : ControllerBase
 {
     /// <summary>Git version, path and credential helper name(s); no remote call.</summary>
     [HttpGet("status")]
@@ -27,6 +27,18 @@ public sealed class GitSourcesController(GitSourcesService service) : Controller
     /// <summary>Adds a local repository or a Git URL for a BirkNext project and fetches its branches into BirkNext-owned storage.</summary>
     [HttpPost("repositories")]
     public Task<ActionResult<GitSourceLink>> Add([FromBody] GitAddRepositoryRequest request, CancellationToken ct) => Run(() => service.AddRepositoryAsync(request, ct));
+
+    /// <summary>2026-12-15: the repository Headless E2E writes tests to (role «Test automation»), or 204 when none is linked.</summary>
+    [HttpGet("test-automation")]
+    public IActionResult TestAutomation() => testAutomation.Current() is { } link ? Ok(link) : NoContent();
+
+    /// <summary>Links (or replaces) the test automation repository and its target branch. Records the link only: nothing is cloned or fetched.</summary>
+    [HttpPut("test-automation")]
+    public ActionResult<GitSourceLink> SetTestAutomation([FromBody] GitTestAutomationRequest request)
+    {
+        var (link, problem) = testAutomation.Set(request);
+        return link is not null ? Ok(link) : BadRequest(new { message = problem });
+    }
 
     [HttpGet("links")]
     public IReadOnlyList<GitSourceLink> Links([FromQuery] string? environmentId) => service.Links(environmentId);
