@@ -128,7 +128,12 @@ public static class ReviewFindings
         if (coverage is { Partial: true } partial)
             facts.Add(ReadinessFact.Limit("coverage", partial.Line, partial.NotChecked.Count == 0 ? null : $"not checked: {string.Join(", ", partial.NotChecked.Select(n => n.What))}"));
         if (counts[ReviewSeverity.Info] > 0) facts.Add(ReadinessFact.Info("findings", $"{counts[ReviewSeverity.Info]} for information"));
-        var evaluation = ReadinessEngine.Evaluate(facts, new ReadinessLines(Ready: "No findings; everything was checked", Limits: list.Count == 0 ? "No findings" : ReadinessEngine.ReadyWithLimitsLabel), checkedAt);
+        // 2026-12-15 (Messaging Review BLOCKER: a green «Nothing to check» over «detected, not reviewed»): with nothing to act on but partial
+        // coverage, the line says «Partly reviewed» and names what was not checked; never «No findings» alone, and never green.
+        var limitsLine = review > 0 ? ReadinessEngine.ReadyWithLimitsLabel
+            : coverage is { Partial: true } gap ? (gap.NotChecked.Count > 0 ? $"Partly reviewed: not checked — {string.Join(", ", gap.NotChecked.Select(n => n.What))}" : "Partly reviewed")
+            : list.Count == 0 ? "No findings" : ReadinessEngine.ReadyWithLimitsLabel;
+        var evaluation = ReadinessEngine.Evaluate(facts, new ReadinessLines(Ready: "No findings; everything was checked", Limits: limitsLine), checkedAt);
         return new ReviewSummary(evaluation, counts, coverage);
     }
 }

@@ -148,6 +148,17 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
+    public void G_RV2_only_informational_findings_with_a_framework_not_reviewed_is_partly_reviewed_never_green()
+    {
+        // 2026-12-15 (Messaging Review BLOCKER): «Azure Service Bus SDK: detected, not reviewed» under a green «Nothing to check».
+        var findings = new[] { new ReviewFinding("sdk", "Azure Service Bus SDK: detected, not reviewed", ReviewSeverity.Info, "Frameworks") };
+        var summary = ReviewFindings.Summarize(findings, new ReviewCoverage(8, 8) { NotChecked = [new("Azure Service Bus SDK", "detected, not reviewed")] });
+        summary.State.Should().Be(ReadinessState.ReadyWithLimits);
+        summary.IsGreen.Should().BeFalse();
+        summary.Line.Should().Contain("Partly reviewed").And.Contain("Azure Service Bus SDK").And.NotContain("No findings");
+    }
+
+    [Fact]
     public void A_click_on_a_diagram_node_filters_the_findings_and_Show_all_clears_it()
     {
         var cut = Page();
