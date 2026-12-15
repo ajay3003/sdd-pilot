@@ -2,6 +2,7 @@ using BirkNext.HeadlessE2E;
 using BirkNext.Ui;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
+using BirkNext.Readiness;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
@@ -203,20 +204,42 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find(kind switch { "plan" => "[data-testid=he-from-plan]", "code" => "[data-testid=he-from-code]", _ => "[data-testid=he-new-flow]" }));
     }
 
+    /// <summary>2026-12-15 (user: «use the COMMON readiness check»): Oversikt shows ONE kit ReadinessCard from the shared engine — missing = blocker,
+    /// «bekreftes ved første kjøring» (the user's word, not confirmed yet) = limit, never green — and the title row's ReadinessPill says the same.</summary>
     [Fact]
-    public void The_overview_lists_the_prerequisites_and_the_users_word_is_never_green()
+    public void The_overview_is_one_readiness_card_from_the_shared_engine_and_the_users_word_is_never_green()
     {
         var cut = Page();
         cut.Find("[data-testid=he-page]").GetAttribute("data-view").Should().Be(HeadlessE2ePresentation.OverviewView);
-        cut.Find("[data-testid=he-prereq-headline]").TextContent.Should().Contain("ikke bekreftet ennå");
-        var rows = cut.FindAll("[data-testid=he-prereq]");
-        rows.Should().HaveCount(4);
-        cut.Find("[data-testid=he-prereq][data-key=role]").GetAttribute("data-status").Should().Be(nameof(CheckState.Warning), "the user's word is not a verification");
-        cut.Find("[data-testid=he-prereq][data-key=role]").TextContent.Should().Contain("Bekreftet av bruker (manuelt)");
-        cut.Find("[data-testid=he-prereq][data-key=repository]").TextContent.Should().Contain("Opprettet – tilgang ikke bekreftet");
-        cut.Find("[data-testid=he-prereq][data-key=git]").GetAttribute("data-status").Should().Be(nameof(CheckState.Passed));
+        var card = cut.Find("[data-testid=he-readiness-card]");
+        card.GetAttribute("data-state").Should().Be(nameof(ToolReadinessState.NotReady), "no QA environment is active");
+        cut.Find("[data-testid=he-readiness-pill]").GetAttribute("data-state").Should().Be(nameof(ToolReadinessState.NotReady), "the pill and the card never disagree");
+        cut.Find("[data-testid=he-readiness-card-state]").TextContent.Should().Be("Ikke klar");
+        var items = cut.FindAll("[data-testid=he-readiness-card-items] li");
+        items.Where(i => i.GetAttribute("data-blocking") == "true").Select(i => i.TextContent).Should().ContainSingle().Which.Should().Contain("QA-miljø for testene");
+        items.Where(i => i.GetAttribute("data-blocking") == "false").Select(i => i.QuerySelector("span")!.TextContent)
+            .Should().BeEquivalentTo(["Repoet M2lbE2eTests: skrivetilgang for grener", "testbruker01 har rolle som kan lese B022-0059",
+                "Variabelgruppe M2lbE2eTests med hemmelig E2E_TEST_PASSWORD (Pipelines › Library), og pipelinen har tilgang til gruppen"], "not confirmed yet and the user's word are limits, never ok");
+        cut.FindAll("[data-testid=he-prereq]").Should().BeEmpty("the hand-built rows are gone");
+        cut.FindAll("[data-testid=he-prereq-headline]").Should().BeEmpty("the card's state is the summary");
         cut.Find("[data-testid=he-no-results]").TextContent.Should().Contain("Resultater");
         cut.Markup.Should().NotContain("NuGet").And.NotContain("PAT");
+    }
+
+    /// <summary>2026-12-15 («too much text»): the visible prose on Oversikt in the default state stays short — the explanations are in the items'
+    /// fold-outs, tooltips and the guide. Counts every visible paragraph and line of text except headings, table cells, tags and buttons.</summary>
+    [Fact]
+    public void Oversikt_keeps_its_visible_text_within_the_budget()
+    {
+        var cut = Page();
+        var root = cut.Find("[data-testid=he-page]");
+        // Closed fold-outs are not visible: what is inside a closed <details> is not counted.
+        var prose = root.QuerySelectorAll("p, .ui-readiness-line, .ui-readiness-item > span, .ui-empty-body")
+            .Where(e => e.Closest("table") is null && e.Closest("details:not([open])") is null)
+            .Select(e => e.TextContent).ToList();
+        var words = prose.Sum(t => t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length);
+        words.Should().BeLessThanOrEqualTo(120, $"a tester reads Oversikt in about 10 seconds; visible text was: {string.Join(" | ", prose)}");
+        cut.Find("[data-testid=he-lead]").TextContent.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length.Should().BeLessThanOrEqualTo(15);
     }
 
     [Fact]
@@ -234,6 +257,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [Fact]
     public void Generate_shows_the_diff_with_the_library_collapsed_and_send_says_why_it_is_disabled()
     {
+        ReadyEnvironment();
         var cut = Page(HeadlessE2ePresentation.ReviewRoute);
         cut.FindAll("[data-testid=he-send]").Should().BeEmpty("nothing to send before generating");
         cut.Find("[data-testid=he-prepare]").Click();
@@ -255,6 +279,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [Fact]
     public void Approve_and_send_pushes_and_offers_the_prefilled_pull_request_link_with_copyable_title_and_description()
     {
+        ReadyEnvironment();
         var cut = Page(HeadlessE2ePresentation.ReviewRoute);
         cut.Find("[data-testid=he-prepare]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=he-approved-by]"));
@@ -272,9 +297,27 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.Find("[data-testid=he-sent-description-text]").TextContent.Should().Contain("Generert av BirkNext.");
     }
 
+    /// <summary>2026-12-15 (common readiness): «Godkjenn og send» is closed by the same report as Oversikt — its first blocker is the reason;
+    /// generating stays open (it only writes BirkNext's own working folder).</summary>
+    [Fact]
+    public void Approve_and_send_is_closed_by_the_readiness_reports_first_blocker()
+    {
+        var cut = Page(HeadlessE2ePresentation.ReviewRoute);
+        cut.Find("[data-testid=he-prepare]").HasAttribute("disabled").Should().BeFalse("generating is a preview, not a send");
+        cut.Find("[data-testid=he-prepare]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check]"));
+        cut.Find("[data-testid=he-send-check]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check-summary]"));
+        cut.Find("[data-testid=he-approved-by]").Input("Ajay");
+        var send = cut.Find("[data-testid=he-send]");
+        send.HasAttribute("disabled").Should().BeTrue("no QA environment is chosen in the header");
+        send.GetAttribute("title").Should().Be("Rett dette først (Oversikt): " + HeadlessE2ePresentation.EnvironmentTitle);
+    }
+
     [Fact]
     public void Hand_edits_must_be_confirmed_before_sending()
     {
+        ReadyEnvironment();
         _prepare = Prepared(new HeadlessE2eDriftView("lib/BirkNext.E2E.Runtime/E2eRunner.cs", "Endret utenfor BirkNext", true));
         var cut = Page(HeadlessE2ePresentation.ReviewRoute);
         cut.Find("[data-testid=he-prepare]").Click();
@@ -750,6 +793,8 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [Fact]
     public void The_overview_names_the_one_next_step_and_the_pipeline_step_is_confirmed_with_a_button()
     {
+        _active = _settings.Profiles[0];
+        Saved(QaTarget);
         _overview = Overview() with
         {
             NextStep = new("pipeline", "Opprett pipelinen i Azure DevOps", "Når pull requesten er godkjent: opprett pipelinen fra azure-pipelines.yml.", "Pipelinen er opprettet", "#pipeline", 5, 6)
@@ -761,11 +806,39 @@ public sealed class HeadlessE2ePageTests : BunitContext
 
         var next = cut.Find("[data-testid=he-next-step]");
         next.GetAttribute("data-key").Should().Be("pipeline");
-        next.TextContent.Should().Contain("Neste steg (5 av 6): Opprett pipelinen i Azure DevOps");
+        next.TextContent.Should().Contain("Neste: Opprett pipelinen i Azure DevOps");
+        next.TextContent.Should().NotContain("Når pull requesten er godkjent", "one line: the explanation is the button's tooltip");
+        cut.Find("[data-testid=he-next-step-action]").GetAttribute("title").Should().Contain("azure-pipelines.yml");
         cut.Find("[data-testid=he-next-step-external]").GetAttribute("href").Should().Contain("newPipeline=true");
         cut.Find("[data-testid=he-history-event][data-kind=Sendt]").TextContent.Should().Contain("birknext/headless-e2e/20261214-0930");
         cut.Find("[data-testid=he-next-step-action]").Click();
         cut.WaitForAssertion(() => _pipelineCreated.Should().BeTrue());
+    }
+
+    /// <summary>2026-12-15 (BLOCKER «Neste steg» contradicted the list): while something blocks, the next step IS the card's first blocker — no
+    /// separate box, whatever the backend said; the backend's «setup» step is never shown when nothing blocks.</summary>
+    [Fact]
+    public void Neste_steg_is_always_the_first_blocker_of_the_readiness_report_never_a_satisfied_prerequisite()
+    {
+        _overview = Overview() with { NextStep = new("flow", "Lag en testflyt", "Det finnes ingen testflyter.", "Åpne Testflyter", "/headless-e2e/flows", 2, 6) };
+        var cut = Page();
+        cut.FindAll("[data-testid=he-next-step]").Should().BeEmpty("something blocks: the card's first blocker is the next step");
+        cut.Find("[data-testid=he-readiness-card-line]").TextContent.Should().StartWith("QA-miljø for testene");
+
+        _active = _settings.Profiles[0];
+        Saved(QaTarget);
+        _overview = Overview() with
+        {
+            Prerequisites = [.. Overview().Prerequisites, new("environment", "QA-miljø for testene", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg et QA-miljø.")],
+            NextStep = new("setup", "Fullfør oppsettet", "QA-miljø for testene: Mangler.", "Åpne Target Environments", "/admin/system-settings?section=target-environments", 1, 6),
+        };
+        cut = Page();
+        cut.Find("[data-testid=he-readiness-card]").GetAttribute("data-state").Should().NotBe(nameof(ToolReadinessState.NotReady), "the active QA environment is in use");
+        cut.FindAll("[data-testid=he-next-step]").Should().BeEmpty("never a step whose prerequisite is satisfied");
+
+        var report = HeadlessE2ePresentation.Readiness(Overview().Prerequisites, HeadlessE2ePresentation.Environment(null, null));
+        HeadlessE2ePresentation.VisibleNextStep(new("flow", "Lag en testflyt", "x", "Åpne", "/x", 2, 6), report).Should().BeNull();
+        report.RunDisabledReason.Should().StartWith("QA-miljø for testene");
     }
 
     [Fact]
@@ -792,14 +865,16 @@ public sealed class HeadlessE2ePageTests : BunitContext
     public void Sjekk_oppsettet_shows_what_it_could_not_read_as_unknown_never_green_with_the_Azure_DevOps_link()
     {
         var cut = Page();
-        var markup = cut.Find("[data-testid=he-overview]").InnerHtml;
-        markup.IndexOf("he-setup-check", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("he-prereqs", StringComparison.Ordinal), "«Sjekk oppsettet» is above the prerequisites");
-        cut.Find("[data-testid=he-setup-check]").Click();
+        cut.Find("[data-testid=he-readiness-card-check-again]").TextContent.Should().Contain("Sjekk på nytt");
+        cut.Find("[data-testid=he-readiness-card-check-again]").Click();
 
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=he-check-item]").Should().HaveCount(3));
-        cut.Find("[data-testid=he-check-item][data-key=gcm]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Unknown));
-        cut.Find("[data-testid=he-check-item][data-key=gcm] a").GetAttribute("href").Should().Be("https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests");
-        cut.Find("[data-testid=he-check-item][data-key=testdata]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Problem));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-readiness-card-checked]"));
+        var items = cut.FindAll("[data-testid=he-readiness-card-items] li");
+        var gcm = items.Single(i => i.TextContent.Contains("Pålogging mot Azure DevOps"));
+        gcm.GetAttribute("data-blocking").Should().Be("false", "what BirkNext cannot read is a limit, never green");
+        gcm.QuerySelector("a")!.GetAttribute("href").Should().Be("https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests");
+        items.Single(i => i.TextContent.Contains("Test Data for godkjente testflyter")).GetAttribute("data-blocking").Should().Be("true");
+        items.Should().NotContain(i => i.TextContent.Contains("Git på denne maskinen"), "an ok check is not missing");
     }
 
     [Fact]
@@ -1044,30 +1119,28 @@ public sealed class HeadlessE2ePageTests : BunitContext
     }
 
     [Fact]
-    public void The_overview_groups_the_prerequisites_open_first_and_folds_what_is_in_order_never_greener()
+    public void The_overview_lists_blockers_first_with_their_fix_and_the_variable_names_only_in_the_fold_out()
     {
         _overview = Overview() with
         {
             Prerequisites =
             [
                 .. Overview().Prerequisites,
-                new("pipeline", "Pipeline fra azure-pipelines.yml i repoet", HeadlessE2ePrerequisiteState.Verified, "Bekreftet (1 kjøring(er) importert)", "Resultater fra pipelinen er importert."),
-                new("integration-child", "Syntetisk barn merket for integrasjonsflyter", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet.", "Åpne Test Data", HeadlessE2ePresentation.TestDataIntegrationHref),
+                new("pipeline", "Pipeline i Azure DevOps", HeadlessE2ePrerequisiteState.Verified, "Bekreftet (1 kjøring(er) importert)", "Resultater fra pipelinen er importert."),
+                new("integration-child", "Syntetisk barn for integrasjon", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet.", "Åpne Test Data", HeadlessE2ePresentation.TestDataIntegrationHref,
+                    ["IDPORTEN_TEST_CHILD_PID", "M2lbE2eTests"]),
             ],
         };
         var cut = Page();
 
-        var prereqs = cut.Find("[data-testid=he-prereqs]");
-        var open = prereqs.Children.Where(c => c.GetAttribute("data-testid") != "he-prereqs-done").SelectMany(c => c.QuerySelectorAll("[data-testid=he-prereq]")).ToList();
-        open.Select(p => p.GetAttribute("data-key")).Should().Equal("repository", "secret", "role", "integration-child");
-        open.Should().OnlyContain(p => p.GetAttribute("data-status") != nameof(CheckState.Passed), "nothing green is in the open part");
-        cut.FindAll("[data-testid=he-prereq-group]").Select(g => g.GetAttribute("data-group")).Take(3).Should().Equal("Azure DevOps", "QA og testkonto", "Integrasjonsflyter");
-        var done = cut.Find("details[data-testid=he-prereqs-done]");
-        done.HasAttribute("open").Should().BeFalse("what is in order is folded");
-        done.QuerySelector("summary")!.TextContent.Should().Contain("2 i orden");
-        done.QuerySelectorAll("[data-testid=he-prereq]").Select(p => p.GetAttribute("data-key")).Should().Equal("git", "pipeline");
-        cut.Find("[data-testid=he-prereq-headline]").TextContent.Should().Be("1 av 6 forutsetninger mangler", "the headline counts the same rows");
-        cut.Find("[data-testid=he-prereq][data-key=integration-child] a").GetAttribute("href").Should().Be(HeadlessE2ePresentation.TestDataIntegrationHref, "the fix link goes straight to where it is fixed");
+        var items = cut.FindAll("[data-testid=he-readiness-card-items] li");
+        items.TakeWhile(i => i.GetAttribute("data-blocking") == "true").Select(i => i.QuerySelector("span")!.TextContent).Should().Contain("Syntetisk barn for integrasjon");
+        items.Should().NotContain(i => i.TextContent.Contains("Pipeline i Azure DevOps"), "what is in order is not listed as missing");
+        var child = items.Single(i => i.TextContent.Contains("Syntetisk barn for integrasjon"));
+        child.QuerySelector("a.ui-readiness-fix")!.GetAttribute("href").Should().Be(HeadlessE2ePresentation.TestDataIntegrationHref, "one fix link, straight to where it is fixed");
+        var more = child.QuerySelector("details")!;
+        more.HasAttribute("open").Should().BeFalse("the explanation is folded");
+        more.QuerySelectorAll("[data-testid=he-readiness-card-code]").Select(c => c.QuerySelector("code")!.TextContent).Should().Equal("IDPORTEN_TEST_CHILD_PID", "M2lbE2eTests");
     }
 
     [Fact]
@@ -1098,37 +1171,40 @@ public sealed class HeadlessE2ePageTests : BunitContext
 
     private static readonly HeadlessE2eTargetInput QaTarget = new("m2lb-qa", "M2LB QA", "QA", "https://m2lb-qa.example.test", "https://m2lb-qa.example.test");
 
+    /// <summary>The active QA environment, saved for Headless E2E: nothing about the environment blocks.</summary>
+    private void ReadyEnvironment()
+    {
+        _active = _settings.Profiles[0];
+        Saved(QaTarget);
+    }
+
     private void Saved(HeadlessE2eTargetInput? target) =>
         _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { Target = target, RoleConfirmedByUser = true }, (string?)null));
 
+    /// <summary>2026-12-15: the separate environment/repository box is gone — «Skriver til: M2lbE2eTests (målgren develop)» is the repository fact's
+    /// fold-out, and a missing link is the fact's one fix (Git Sources with the role preselected).</summary>
     [Fact]
-    public void Oversikt_names_the_linked_repository_and_links_to_Git_Sources_to_change_it()
+    public void The_repository_is_the_repository_facts_detail_and_a_missing_link_is_its_one_fix()
     {
         _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
         {
             RepositoryUrl = "https://dev.azure.com/org/p/_git/M2lbE2eTests", RepositoryName = "M2lbE2eTests", TargetBranch = "develop", RepositoryLinked = true,
         }, (string?)null));
         var cut = Page();
+        cut.FindAll("[data-testid=he-environment], [data-testid=he-repository-text]").Should().BeEmpty("no separate box under «Neste steg»");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=he-readiness-card-tip]").Select(t => t.TextContent).Should().Contain(t => t.Contains("Skriver til: M2lbE2eTests (målgren develop)")));
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=he-repository-text]").TextContent.Should().Contain("Skriver til: M2lbE2eTests (målgren develop)"));
-        var change = cut.Find("[data-testid=he-repository-change]");
-        change.GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources#gss-test-automation");
-        change.TextContent.Trim().Should().Be("Endre i System Settings › Git Sources");
-        cut.FindAll("[data-testid=he-repository-link]").Should().BeEmpty();
-        cut.Find("[data-testid=he-environment]").QuerySelectorAll("input").Should().BeEmpty("the repository is changed in Git Sources only");
-    }
-
-    [Fact]
-    public void Without_a_linked_repository_Oversikt_offers_one_action_that_opens_Git_Sources_with_the_role_preselected()
-    {
-        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { RepositoryLinked = false }, (string?)null));
-        var cut = Page();
-
-        cut.WaitForAssertion(() => cut.Find("[data-testid=he-repository-text]").TextContent.Should().Contain("Mangler: ingen repo er koblet"));
-        var link = cut.Find("[data-testid=he-repository-link]");
-        link.GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources&role=test-automation#gss-test-automation");
-        link.TextContent.Trim().Should().Be("Koble test-automatiseringsrepoet");
-        cut.FindAll("[data-testid=he-repository-change]").Should().BeEmpty();
+        _overview = Overview() with
+        {
+            Prerequisites = [new("repository", "Repo for testautomatisering", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Ingen repo har rollen «Test automation».",
+                "Koble test-automatiseringsrepoet", "/admin/system-settings?section=git-sources&role=test-automation#gss-test-automation")],
+        };
+        cut = Page();
+        var repo = cut.FindAll("[data-testid=he-readiness-card-items] li").Single(i => i.TextContent.Contains("Repo for testautomatisering"));
+        repo.GetAttribute("data-blocking").Should().Be("true");
+        var fix = repo.QuerySelector("a.ui-readiness-fix")!;
+        fix.GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources&role=test-automation#gss-test-automation");
+        fix.TextContent.Trim().Should().Be("Koble test-automatiseringsrepoet");
     }
 
     private void WithEnvironmentRow(HeadlessE2ePrerequisiteState state) => _overview = Overview() with
@@ -1136,41 +1212,30 @@ public sealed class HeadlessE2ePageTests : BunitContext
         Prerequisites = [.. Overview().Prerequisites, new("environment", "QA-miljø for testene", state, state == HeadlessE2ePrerequisiteState.Found ? "Valgt" : "Mangler", "M2LB QA.")],
     };
 
+    private AngleSharp.Dom.IElement? EnvironmentItem(IRenderedComponent<BirkNext.Web.Pages.HeadlessE2e> cut) =>
+        cut.FindAll("[data-testid=he-readiness-card-items] li").FirstOrDefault(i => i.TextContent.Contains("QA-miljø"));
+
+    /// <summary>State 1 of 3 (user: «the QA environment FOLLOWS the active Target Environment»): nothing saved and QA active → taken into use
+    /// automatically — no button, no «ikke tatt i bruk», the prerequisite is in order.</summary>
     [Fact]
-    public void With_a_QA_environment_active_and_in_use_Oversikt_says_what_the_tests_run_against_read_only()
+    public void An_active_QA_environment_with_nothing_saved_is_taken_into_use_automatically()
     {
         _active = _settings.Profiles[0];
-        Saved(QaTarget);
-        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
+        Saved(null);
+        _api.Setup(a => a.SaveSettingsAsync(It.IsAny<HeadlessE2eSettingsUpdate>(), It.IsAny<CancellationToken>()))
+            .Callback<HeadlessE2eSettingsUpdate, CancellationToken>((u, _) => _savedUpdate = u)
+            .ReturnsAsync(() => (new HeadlessE2eSettingsView { Target = _savedUpdate!.Target, RoleConfirmedByUser = true }, (IReadOnlyList<string>)[]));
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Missing);
         var cut = Page();
 
-        var env = cut.Find("[data-testid=he-environment]");
-        env.GetAttribute("data-kind").Should().Be(nameof(HeadlessE2ePresentation.EnvironmentKind.Saved));
-        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Kjører mot: M2LB QA");
-        cut.Find("[data-testid=he-environment-change]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
-        cut.FindAll("[data-testid=he-environment-use]").Should().BeEmpty("nothing to change");
-        env.QuerySelectorAll("select, input").Should().BeEmpty("the environment is chosen in Target Environments only");
-        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().Be(nameof(CheckState.Passed));
+        _savedUpdate!.Target.Should().Be(QaTarget, "it follows the active environment without a button");
+        EnvironmentItem(cut).Should().BeNull("the environment is in order, so it is not missing");
+        cut.Markup.Should().NotContain("ikke tatt i bruk").And.NotContain("Bruk det aktive miljøet");
+        _api.Verify(a => a.SaveSettingsAsync(It.IsAny<HeadlessE2eSettingsUpdate>(), It.IsAny<CancellationToken>()), Times.Once, "once, never in a loop");
     }
 
-    [Theory]
-    [InlineData(FrontendEnvironmentType.Local)]
-    [InlineData(FrontendEnvironmentType.Test)]
-    [InlineData(null)]
-    public void With_a_non_QA_or_no_active_environment_the_environment_is_missing_and_never_guessed(FrontendEnvironmentType? type)
-    {
-        _active = type is { } t ? new FrontendAnalysisProfile { Id = "tt02", Name = "TT02", EnvironmentType = t, TargetUrl = "https://tt02.example.test", RestBaseUrl = "https://tt02.example.test/api" } : null;
-        Saved(QaTarget);
-        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
-        var cut = Page();
-
-        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Mangler: velg et QA-miljø som aktivt i Target Environments");
-        cut.FindAll("[data-testid=he-environment-use]").Should().BeEmpty("a non-QA environment is never taken into use");
-        var row = cut.Find("[data-testid=he-prereq][data-key=environment]");
-        row.GetAttribute("data-status").Should().Be(nameof(CheckState.Failed), "never greener than the active environment, whatever was saved");
-        row.QuerySelector("a")!.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
-    }
-
+    /// <summary>State 2 of 3: an EARLIER saved environment differs from the active one → «Lagret: X, aktivt nå: Y» and «Bruk det aktive miljøet»
+    /// (a limit, never green, never switched silently).</summary>
     [Fact]
     public void When_the_saved_environment_differs_from_the_active_one_Oversikt_says_both_and_switches_only_on_request()
     {
@@ -1179,30 +1244,44 @@ public sealed class HeadlessE2ePageTests : BunitContext
         WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
         var cut = Page();
 
-        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Lagret: M2LB QA, aktivt nå: M2LB QA2");
-        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().NotBe(nameof(CheckState.Passed), "never greener");
+        var item = EnvironmentItem(cut)!;
+        item.TextContent.Should().Contain("lagret: M2LB QA, aktivt nå: M2LB QA2");
+        item.GetAttribute("data-blocking").Should().Be("false", "a limit: never greener, never a blocker");
         _savedUpdate.Should().BeNull("nothing is switched silently");
 
-        cut.Find("[data-testid=he-environment-use]").Click();
+        item.QuerySelector("[data-testid=he-readiness-card-fix-action]")!.TextContent.Should().Contain("Bruk det aktive miljøet");
+        item.QuerySelector("[data-testid=he-readiness-card-fix-action]")!.Click();
         cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
         _savedUpdate!.Target.Should().Be(new HeadlessE2eTargetInput("m2lb-qa2", "M2LB QA2", "QA", "https://m2lb-qa2.example.test", "https://m2lb-qa2.example.test"));
         _savedUpdate.RoleConfirmedByUser.Should().BeTrue("only the environment changes");
     }
 
-    [Fact]
-    public void An_active_QA_environment_not_yet_in_use_is_taken_into_use_only_with_the_button()
+    /// <summary>State 3 of 3: the active environment is not QA (or none) → Mangler, and the fix opens the header context bar's environment menu,
+    /// not Target Environments; whatever was saved, never greener.</summary>
+    [Theory]
+    [InlineData(FrontendEnvironmentType.Local)]
+    [InlineData(FrontendEnvironmentType.Test)]
+    [InlineData(null)]
+    public void With_a_non_QA_or_no_active_environment_the_environment_is_missing_and_points_to_the_context_bar(FrontendEnvironmentType? type)
     {
-        _active = _settings.Profiles[0];
-        Saved(null);
-        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Missing);
+        _active = type is { } t ? new FrontendAnalysisProfile { Id = "local", Name = "Local", EnvironmentType = t, TargetUrl = "https://local.example.test", RestBaseUrl = "https://local.example.test/api" } : null;
+        Saved(QaTarget);
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
+        var requests = new ContextBarRequests();
+        var opened = 0;
+        requests.EnvironmentMenuRequested += () => { opened++; return Task.CompletedTask; };
+        Services.AddSingleton(requests);
         var cut = Page();
 
-        cut.Find("[data-testid=he-environment]").GetAttribute("data-kind").Should().Be(nameof(HeadlessE2ePresentation.EnvironmentKind.NotSaved));
-        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().Be(nameof(CheckState.Failed));
-        _savedUpdate.Should().BeNull();
-        cut.Find("[data-testid=he-environment-use]").Click();
-        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
-        _savedUpdate!.Target.Should().Be(QaTarget);
+        var item = EnvironmentItem(cut)!;
+        item.GetAttribute("data-blocking").Should().Be("true", "never greener than the active environment, whatever was saved");
+        if (type is not null) item.TextContent.Should().Contain("testmiljøet i toppen er Local");
+        item.QuerySelectorAll("a").Should().BeEmpty("the fix is the context bar's menu, not a link to Target Environments");
+        cut.Find("[data-testid=he-readiness-card-line]").TextContent.Should().StartWith("QA-miljø for testene");
+        _savedUpdate.Should().BeNull("a non-QA environment is never taken into use");
+
+        item.QuerySelector("[data-testid=he-readiness-card-fix-action]")!.Click();
+        cut.WaitForAssertion(() => opened.Should().Be(1));
     }
 
     [Theory]

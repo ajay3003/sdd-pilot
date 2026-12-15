@@ -679,54 +679,57 @@ public static class HeadlessE2ePrerequisites
         list.Add(!git.Found
             ? new("git", "Git på denne maskinen", HeadlessE2ePrerequisiteState.Missing, "Mangler", "BirkNext sender grenen med maskinens egen git.", "Installer Git for Windows (med Git Credential Manager) og start BirkNext på nytt.")
             : !git.CredentialManager && !IsLocal(s.RepositoryUrl)
-                ? new("git", "Git og Git Credential Manager på denne maskinen", HeadlessE2ePrerequisiteState.Missing, "Git Credential Manager mangler",
+                ? new("git", "Git på denne maskinen", HeadlessE2ePrerequisiteState.Missing, "Git Credential Manager mangler",
                     $"Git {git.Version} er funnet, men ingen Git Credential Manager. Uten den kan ikke git logge inn mot Azure DevOps.", "Installer Git for Windows på nytt med Git Credential Manager.")
-                : new("git", "Git og Git Credential Manager på denne maskinen", HeadlessE2ePrerequisiteState.Found, "Funnet", $"Git {git.Version}. Påloggingen er din vanlige (Git Credential Manager); BirkNext leser eller lagrer aldri passord eller token."));
+                : new("git", "Git på denne maskinen", HeadlessE2ePrerequisiteState.Found, "Funnet", $"Git {git.Version}. Påloggingen er din vanlige (Git Credential Manager); BirkNext leser eller lagrer aldri passord eller token."));
 
         // 2. The repository and write access for branches.
         var confirmed = s.FirstPushAt is { } first && s.FirstPushRepository == s.RepositoryUrl;
         list.Add(!repositoryLinked
-            ? new("repository", "Repoet for testautomatisering (Git Sources)", HeadlessE2ePrerequisiteState.Missing, "Mangler",
+            ? new("repository", "Repo for testautomatisering", HeadlessE2ePrerequisiteState.Missing, "Mangler",
                 "Ingen repo i System Settings › Git Sources har rollen «Test automation». Koble M2lbE2eTests og målgrenen der; BirkNext sender bare egne grener dit, med din git og Git Credential Manager.",
                 "Koble test-automatiseringsrepoet", BirkNext.GitSources.GitTestAutomation.LinkHref)
             : confirmed
-            ? new("repository", $"Repoet {name}: skrivetilgang for grener", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet (første push {Date(s.FirstPushAt!.Value)})",
+            ? new("repository", "Skrivetilgang til repoet", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet (første push {Date(s.FirstPushAt!.Value)})",
                 "BirkNext har sendt en gren hit. main er beskyttet av repoet; BirkNext sender aldri dit.")
-            : new("repository", $"Repoet {name}: skrivetilgang for grener", HeadlessE2ePrerequisiteState.NotConfirmed, "Opprettet – tilgang ikke bekreftet",
+            : new("repository", "Skrivetilgang til repoet", HeadlessE2ePrerequisiteState.NotConfirmed, "Opprettet – tilgang ikke bekreftet",
                 "Repoet er opprettet i Azure DevOps. Tilgangen bekreftes første gang BirkNext sender en gren («Godkjenn og send»). Logg inn med git én gang på denne maskinen først.",
                 GitSourcesText, GitSourcesHref));
 
         // 3. The test account's role for the test child.
         var roleBlocked = latest?.Flows.Any(f => f.Status == HeadlessE2eStatus.Blokkert && f.Cause == "Rolle") == true;
         list.Add(roleBlocked
-            ? new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.Missing, "Mangler (Blokkert: rolle i siste kjøring)",
+            ? new("role", "Testkontoens rolle i QA", HeadlessE2ePrerequisiteState.Missing, "Mangler (Blokkert: rolle i siste kjøring)",
                 latest!.Flows.First(f => f.Cause == "Rolle").Message, "Be om rollen i QA, og kjør pipelinen igjen.")
             : greenRun is not null
-                ? new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(greenRun.RunStartedAt ?? greenRun.ImportedAt)})", "En bestått testflyt har lest barnet som testkontoen.")
+                ? new("role", "Testkontoens rolle i QA", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(greenRun.RunStartedAt ?? greenRun.ImportedAt)})", "En bestått testflyt har lest barnet som testkontoen.")
                 : s.RoleConfirmedByUser
-                    ? new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.UserConfirmed, "Bekreftet av bruker (manuelt)",
+                    ? new("role", "Testkontoens rolle i QA", HeadlessE2ePrerequisiteState.UserConfirmed, "Bekreftet av bruker (manuelt)",
                         "Du har sagt at testkontoen ser testbarnet i QA. BirkNext har ikke sjekket det; den første grønne kjøringen i pipelinen bekrefter det.")
-                    : new("role", $"{AccountName(testAccount)} har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
+                    : new("role", "Testkontoens rolle i QA", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
                         "Testkontoen trenger en rolle i QA som kan lese testbarnet (rolle og enhet). Bekreft det på testbarnet i Test Data når rollen er gitt.", TestDataText, TestDataChildHref));
 
         // 4. The variable group with the secret, and the pipeline's access to it.
         var secretMissing = latestBlocked is { Cause: "Innlogging" } b && b.Message.Contains(HeadlessE2eNames.PasswordVariable, StringComparison.Ordinal);
-        var secretTitle = $"Variabelgruppe {s.VariableGroup} med hemmelig {HeadlessE2eNames.PasswordVariable} (Pipelines › Library), og pipelinen har tilgang til gruppen";
+        // 2026-12-15 («too much text»): a short title; the group and the variable are copyable codes, the rest is in the detail.
+        const string secretTitle = "Variabelgruppe med passord";
+        IReadOnlyList<string> secretCodes = [s.VariableGroup, HeadlessE2eNames.PasswordVariable];
         list.Add(secretMissing
-            ? new("secret", secretTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler (siste kjøring fant ikke passordet)", latestBlocked!.Message, "Legg inn E2E_TEST_PASSWORD som hemmelig verdi i gruppen, og gi pipelinen tilgang.")
+            ? new("secret", secretTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler (siste kjøring fant ikke passordet)", latestBlocked!.Message, "Legg inn E2E_TEST_PASSWORD som hemmelig verdi i gruppen, og gi pipelinen tilgang.", null, secretCodes)
             : signInRun is not null
-                ? new("secret", secretTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(signInRun.RunStartedAt ?? signInRun.ImportedAt)})", "Påloggingen kjørte i pipelinen, så passordet ble lest.")
+                ? new("secret", secretTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(signInRun.RunStartedAt ?? signInRun.ImportedAt)})", "Påloggingen kjørte i pipelinen, så passordet ble lest.", Codes: secretCodes)
                 : new("secret", secretTitle, HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
-                    "BirkNext kan ikke se Azure DevOps. Det bekreftes når en importert TRX viser at påloggingen kjørte.", "Åpne Resultater", ResultsHref));
+                    $"Gruppen {s.VariableGroup} (Pipelines › Library) med hemmelig {HeadlessE2eNames.PasswordVariable}, og pipelinen har tilgang til gruppen. BirkNext kan ikke se Azure DevOps; det bekreftes når en importert TRX viser at påloggingen kjørte.",
+                    "Åpne Resultater", ResultsHref, secretCodes));
 
         // 5. The hidden sign-in where the pipeline runs (Entra, Conditional Access).
         var signInBlocked = latestBlocked is { Cause: "Innlogging" } && !secretMissing;
         list.Add(signInBlocked
-            ? new("sign-in", "Skjult pålogging som testkontoen virker der pipelinen kjører", HeadlessE2ePrerequisiteState.Missing, "Stoppet i siste kjøring", latestBlocked!.Message,
+            ? new("sign-in", "Skjult pålogging i pipelinen", HeadlessE2ePrerequisiteState.Missing, "Stoppet i siste kjøring", latestBlocked!.Message,
                 "Les årsaken over. MFA og betinget tilgang avgjøres utenfor BirkNext.")
             : signInRun is not null
-                ? new("sign-in", "Skjult pålogging som testkontoen virker der pipelinen kjører", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(signInRun.RunStartedAt ?? signInRun.ImportedAt)})", "Testkontoen logget inn uten at noen var til stede.")
-                : new("sign-in", "Skjult pålogging som testkontoen virker der pipelinen kjører", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
+                ? new("sign-in", "Skjult pålogging i pipelinen", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(signInRun.RunStartedAt ?? signInRun.ImportedAt)})", "Testkontoen logget inn uten at noen var til stede.")
+                : new("sign-in", "Skjult pålogging i pipelinen", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
                     "Entra kan stoppe en skjult pålogging der pipelinen kjører (betinget tilgang). Det vises første gang en TRX importeres."));
 
         // 6. The QA environment: the active Target Environment (saved here when the tester uses it; Oversikt compares it with the active one).
@@ -736,8 +739,8 @@ public static class HeadlessE2ePrerequisites
 
         // 7. The pipeline itself.
         list.Add(runs.Count > 0
-            ? new("pipeline", "Pipeline fra azure-pipelines.yml i repoet", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet ({runs.Count} kjøring(er) importert)", "Resultater fra pipelinen er importert.")
-            : new("pipeline", "Pipeline fra azure-pipelines.yml i repoet", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
+            ? new("pipeline", "Pipeline i Azure DevOps", HeadlessE2ePrerequisiteState.Verified, $"Bekreftet ({runs.Count} kjøring(er) importert)", "Resultater fra pipelinen er importert.")
+            : new("pipeline", "Pipeline i Azure DevOps", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
                 "Opprett en pipeline i Azure DevOps fra azure-pipelines.yml etter første pull request, og importer TRX-artefaktet headless-e2e-trx under Resultater.", "Åpne Resultater", ResultsHref));
         if (integration is not null) list.AddRange(Integration(s, integration));
         return list;
@@ -758,51 +761,53 @@ public static class HeadlessE2ePrerequisites
         var group = s.VariableGroup;
 
         // The ID-porten TEST client (from IQR's Altinn test configuration): its values live only in the variable group.
-        var clientTitle = $"ID-porten TEST-klienten i {group} (IDPORTEN_TEST_CLIENT_ID, hemmelig IDPORTEN_TEST_CLIENT_SECRET, IDPORTEN_TEST_REDIRECT_URI, IDPORTEN_TEST_SCOPES)";
+        const string clientTitle = "ID-porten TEST-klient";
+        IReadOnlyList<string> clientCodes = [group, "IDPORTEN_TEST_CLIENT_ID", "IDPORTEN_TEST_CLIENT_SECRET", "IDPORTEN_TEST_REDIRECT_URI", "IDPORTEN_TEST_SCOPES"];
         yield return LatestBlocked("Innlogging", "IDPORTEN_TEST_")
             ? new("integration-client", clientTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler (siste nattlige kjøring)", latest!.Message,
-                "Legg verdiene fra Integration Quality Review › Altinn-testkonfigurasjon inn i variabelgruppen; hemmeligheten som hemmelig verdi.")
+                "Legg verdiene fra Integration Quality Review › Altinn-testkonfigurasjon inn i variabelgruppen; hemmeligheten som hemmelig verdi.", null, clientCodes)
             : started.run is not null
-                ? new("integration-client", clientTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", "Innsenderen logget inn i ID-porten TEST og fikk Altinn-token i pipelinen.")
+                ? new("integration-client", clientTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", "Innsenderen logget inn i ID-porten TEST og fikk Altinn-token i pipelinen.", Codes: clientCodes)
                 : new("integration-client", clientTitle, HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
                     "Bruk den samme ID-porten TEST-klienten som Integration Quality Review › Altinn-testkonfigurasjon. BirkNext ser ikke variabelgruppen; det bekreftes av første nattlige kjøring.",
-                    "Åpne Resultater", ResultsHref);
+                    "Åpne Resultater", ResultsHref, clientCodes);
 
         // The synthetic reporter.
-        var reporterTitle = setup.Reporter.Length > 0
-            ? $"Syntetisk innsender «{setup.Reporter}» (TestID, PRIV i Altinn TT02) med hemmelig IDPORTEN_TEST_REPORTER_PID i {group}"
-            : "Syntetisk innsender (TestID, PRIV i Altinn TT02)";
+        const string reporterTitle = "Syntetisk innsender";
+        IReadOnlyList<string> reporterCodes = ["IDPORTEN_TEST_REPORTER_PID", group];
         yield return setup.Reporter.Length == 0
-            ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Test Data › Altinn har ingen syntetisk innsender.", TestDataText, TestDataIntegrationHref)
+            ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Test Data › Altinn har ingen syntetisk innsender (TestID, PRIV i Altinn TT02).", TestDataText, TestDataIntegrationHref)
             : LatestBlocked("Rolle") || LatestBlocked("Innlogging", "IDPORTEN_TEST_REPORTER_PID")
                 ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Missing, "Stoppet i siste nattlige kjøring", latest!.Message,
-                    "Sjekk at innsenderen er en TestID-person med PRIV i TT02, og at identifikatoren ligger i variabelgruppen.")
+                    "Sjekk at innsenderen er en TestID-person med PRIV i TT02, og at identifikatoren ligger i variabelgruppen.", null, reporterCodes)
                 : started.run is not null
-                    ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", "Innsenderen opprettet en instans i Altinn TT02.")
+                    ? new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", $"Innsenderen «{setup.Reporter}» opprettet en instans i Altinn TT02.", Codes: reporterCodes)
                     : new("integration-reporter", reporterTitle, HeadlessE2ePrerequisiteState.NotConfirmed, "Valgt – ikke bekreftet",
-                        "Legg innsenderens identifikator som hemmelig IDPORTEN_TEST_REPORTER_PID i variabelgruppen. Det bekreftes av første nattlige kjøring.");
+                        $"Innsenderen «{setup.Reporter}» (TestID, PRIV i Altinn TT02). Legg identifikatoren som hemmelig IDPORTEN_TEST_REPORTER_PID i {group}. Det bekreftes av første nattlige kjøring.",
+                        Codes: reporterCodes);
 
         // The synthetic child, reserved for integration flows.
-        var childTitle = setup.Child.Length > 0
-            ? $"Syntetisk barn «{setup.Child}» merket for integrasjonsflyter, med hemmelig {HeadlessE2eIntegrationNames.ChildVariable} i {group}"
-            : "Syntetisk barn merket for integrasjonsflyter";
+        const string childTitle = "Syntetisk barn for integrasjon";
+        IReadOnlyList<string> childCodes = [HeadlessE2eIntegrationNames.ChildVariable, group];
         yield return setup.Child.Length == 0 || !setup.ChildMarked
             ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Missing, setup.Child.Length == 0 ? "Mangler" : "Ikke merket",
-                "Integrasjonsflyter bruker bare et eget syntetisk Test-Norge-barn som ingen annen test bruker. Et vanlig QA-barn som B022-0059 avvises.", TestDataText, TestDataIntegrationHref)
+                "Integrasjonsflyter bruker bare et eget syntetisk Test-Norge-barn som ingen annen test bruker. Et vanlig QA-barn som B022-0059 avvises.", TestDataText, TestDataIntegrationHref, childCodes)
             : LatestBlocked("Testdata")
-                ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Missing, "Avvist i siste nattlige kjøring", latest!.Message, "Rett barnet eller variabelen og kjør igjen.")
+                ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Missing, "Avvist i siste nattlige kjøring", latest!.Message, "Rett barnet eller variabelen og kjør igjen.", null, childCodes)
                 : started.run is not null && started.flow.Steps[0].Status == HeadlessE2eStatus.Bestatt
-                    ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", "Altinn godtok rapporten for barnet uten valideringsfeil.")
+                    ? new("integration-child", childTitle, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({startedAt})", "Altinn godtok rapporten for barnet uten valideringsfeil.", Codes: childCodes)
                     : new("integration-child", childTitle, HeadlessE2ePrerequisiteState.UserConfirmed, "Merket av bruker (manuelt)",
-                        $"Du har merket barnet for integrasjonsflyter. Legg identifikatoren som hemmelig {HeadlessE2eIntegrationNames.ChildVariable} i variabelgruppen; første nattlige kjøring bekrefter den.");
+                        $"Du har merket barnet «{setup.Child}» for integrasjonsflyter. Legg identifikatoren som hemmelig {HeadlessE2eIntegrationNames.ChildVariable} i variabelgruppen; første nattlige kjøring bekrefter den.",
+                        Codes: childCodes);
 
         // The Altinn app is approved for this BirkNext.
         var missingApps = setup.FlowApps.Where(a => !setup.ApprovedApps.Contains(a, StringComparer.Ordinal)).ToList();
-        var appTitle = $"Godkjent Altinn-app i TT02 ({string.Join(", ", setup.FlowApps)})";
+        const string appTitle = "Godkjent Altinn-app i TT02";
+        IReadOnlyList<string> appCodes = [.. setup.FlowApps];
         yield return missingApps.Count > 0
             ? new("integration-app", appTitle, HeadlessE2ePrerequisiteState.Missing, "Ikke godkjent",
-                $"{string.Join(", ", missingApps)} er ikke godkjent for denne BirkNext (backend AltinnTesting:ApprovedApps). Integrasjonsflyten genereres ikke.")
-            : new("integration-app", appTitle, HeadlessE2ePrerequisiteState.Found, "Godkjent i BirkNext", "Bare TT02; produksjon er alltid stengt.");
+                $"{string.Join(", ", missingApps)} er ikke godkjent for denne BirkNext (backend AltinnTesting:ApprovedApps). Integrasjonsflyten genereres ikke.", null, null, appCodes)
+            : new("integration-app", appTitle, HeadlessE2ePrerequisiteState.Found, "Godkjent i BirkNext", "Bare TT02; produksjon er alltid stengt.", Codes: appCodes);
     }
 
     private static string AccountName(string account) => account is { Length: > 0 } ? account.Split('@')[0] : "Testkontoen";

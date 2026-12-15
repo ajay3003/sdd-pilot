@@ -1,4 +1,5 @@
 using BirkNext.HeadlessE2E;
+using BirkNext.Readiness;
 using BirkNext.Ui;
 using BirkNext.Web.Models;
 
@@ -101,15 +102,18 @@ public static class HeadlessE2ePresentation
     public static HeadlessE2eSettingsUpdate UpdateFrom(HeadlessE2eSettingsView s) =>
         new(s.RepositoryUrl, s.TargetBranch, s.VariableGroup, s.TestAccount.Length > 0 ? s.TestAccount : null, s.Target, s.RoleConfirmedByUser);
 
-    // ── The QA environment (2026-12-15): the active Target Environment, never a separate choice ──
+    // ── The QA environment (2026-12-15, user: «the QA environment FOLLOWS the active Target Environment») ──
 
     public enum EnvironmentKind { NoActive, NotQa, NotSaved, Saved, Differs }
 
-    /// <summary>What Oversikt says about the QA environment: the active Target Environment is used; a non-QA one is missing; a saved one that
-    /// differs from the active one is said plainly and never switched silently.</summary>
+    /// <summary>What Oversikt knows about the QA environment: the active Target Environment (the header context bar) is used. Nothing saved and a QA
+    /// environment active → it is taken into use automatically (NotSaved is only the moment before that save, or a save that failed). A saved one
+    /// that differs from the active one is said plainly and never switched silently. A non-QA active environment is missing.</summary>
     public sealed record EnvironmentState(EnvironmentKind Kind, HeadlessE2eTargetInput? Active, string? ActiveName, string? ActiveType, HeadlessE2eTargetInput? Saved)
     {
         public bool Usable => Kind is EnvironmentKind.Saved;
+        /// <summary>Nothing saved and a usable QA environment active: Oversikt saves it without asking (it follows the active one).</summary>
+        public bool AdoptAutomatically => Kind is EnvironmentKind.NotSaved && Active is not null;
     }
 
     public static EnvironmentState Environment(FrontendAnalysisProfile? active, HeadlessE2eTargetInput? saved)
@@ -124,35 +128,113 @@ public static class HeadlessE2ePresentation
             : new(EnvironmentKind.Differs, target, active.Name, type, saved);
     }
 
-    /// <summary>The prerequisites as Oversikt shows them: the «environment» row follows the active Target Environment, never greener than the
-    /// backend's row (a saved environment is not enough when the active one is not QA or differs).</summary>
-    public static IReadOnlyList<HeadlessE2ePrerequisite> Effective(IReadOnlyList<HeadlessE2ePrerequisite> list, EnvironmentState env)
+    // ── Readiness (2026-12-15, user: «use the COMMON readiness check, like Dependency Review»): the prerequisites are facts for the shared engine ──
+
+    /// <summary>The card's fix that opens the header context bar's environment menu (not Target Environments).</summary>
+    public const string ChooseEnvironmentAction = "choose-environment";
+    /// <summary>The card's fix that takes the active environment into use when a different one was saved earlier.</summary>
+    public const string UseActiveEnvironmentAction = "use-active-environment";
+    public const string EnvironmentTitle = "QA-miljø for testene";
+
+    /// <summary>The QA environment as one fact: Missing (no active / not QA / not saved yet) → Blocker that points to the context bar; a different
+    /// saved one → Limit with «Bruk det aktive miljøet»; the active QA environment in use → Ok.</summary>
+    public static ReadinessFact EnvironmentFact(EnvironmentState env, string? saveError = null) => env.Kind switch
     {
-        HeadlessE2ePrerequisite? Row(HeadlessE2ePrerequisite p) => env.Kind switch
+        EnvironmentKind.NoActive => ReadinessFact.Blocker(ReadinessAreas.Target, EnvironmentTitle, null, new("Velg i toppen", ActionId: ChooseEnvironmentAction))
+            with { Tip = "Ingen testmiljø er valgt. Velg et QA-miljø i «Testmiljø»-menyen øverst på siden." },
+        EnvironmentKind.NotQa => ReadinessFact.Blocker(ReadinessAreas.Target, EnvironmentTitle, $"testmiljøet i toppen er {env.ActiveName}", new("Velg i toppen", ActionId: ChooseEnvironmentAction))
+            with { Tip = $"«{env.ActiveName}» ({env.ActiveType}) er ikke et QA-miljø med frontend- og API-adresse. Velg et QA-miljø i «Testmiljø»-menyen øverst på siden. Produksjon kan aldri velges." },
+        EnvironmentKind.NotSaved => ReadinessFact.Blocker(ReadinessAreas.Target, EnvironmentTitle, "ikke lagret ennå", new("Velg i toppen", ActionId: ChooseEnvironmentAction))
+            with { Tip = saveError is { Length: > 0 } ? $"«{env.ActiveName}» kunne ikke tas i bruk: {saveError}" : $"«{env.ActiveName}» tas i bruk for Headless E2E." },
+        EnvironmentKind.Differs => ReadinessFact.Limit(ReadinessAreas.Target, "Lagret QA-miljø er et annet", $"lagret: {env.Saved!.Name}, aktivt nå: {env.ActiveName}",
+                new("Bruk det aktive miljøet", ActionId: UseActiveEnvironmentAction))
+            with { Tip = "Testene kjører mot det lagrede miljøet til du velger det aktive. Lagres bare på denne maskinen." },
+        _ => ReadinessFact.Ok(ReadinessAreas.Target, EnvironmentTitle, env.ActiveName)
+            with { Tip = env.Saved is { } t ? $"Frontend {t.FrontendUrl}, API {t.ApiBaseUrl}. Produksjon kan aldri velges." : null },
+    };
+
+    /// <summary>
+    /// Oversikt's facts, in the backend's order: Missing → Blocker (with its fix); not confirmed yet or the user's word → Limit («bekreftes ved
+    /// første kjøring»); seen by BirkNext → Ok. The environment row is replaced by <see cref="EnvironmentFact"/>. «Sjekk oppsettet» adds what it
+    /// found that the prerequisites do not already say (a problem → Blocker, unknown → Limit). The explanation and the variable names are only in
+    /// the item's fold-out (Tip, Codes), never in the visible line.
+    /// </summary>
+    public static IReadOnlyList<ReadinessFact> Facts(IReadOnlyList<HeadlessE2ePrerequisite> prerequisites, EnvironmentState? env, HeadlessE2eSetupCheck? check = null,
+        string? saveError = null, HeadlessE2eSettingsView? settings = null)
+    {
+        var facts = new List<ReadinessFact>();
+        var environmentDone = false;
+        foreach (var p in prerequisites)
         {
-            EnvironmentKind.NoActive => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Mangler",
-                Detail = "Ingen Target Environment er aktiv. Velg et QA-miljø som aktivt i Target Environments.", FixText = "Åpne Target Environments", FixHref = TargetEnvironmentsSettingsHref },
-            EnvironmentKind.NotQa => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Mangler",
-                Detail = $"Det aktive miljøet «{env.ActiveName}» ({env.ActiveType}) er ikke et QA-miljø med frontend- og API-adresse. Velg et QA-miljø som aktivt i Target Environments.",
-                FixText = "Åpne Target Environments", FixHref = TargetEnvironmentsSettingsHref },
-            EnvironmentKind.NotSaved => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Ikke tatt i bruk",
-                Detail = $"«{env.ActiveName}» er aktivt, men ikke tatt i bruk for Headless E2E ennå. Trykk «Bruk det aktive miljøet» på Oversikt.", FixText = null, FixHref = null },
-            EnvironmentKind.Differs => p with { State = HeadlessE2ePrerequisiteState.NotConfirmed, StateText = "Lagret er ikke det aktive",
-                Detail = $"Lagret: {env.Saved!.Name}, aktivt nå: {env.ActiveName}. Testene kjører mot det lagrede til du velger.", FixText = null, FixHref = null },
-            _ => null,
-        };
-        return [.. list.Select(p => p.Key == "environment" && Row(p) is { } row && Rank(row.State) <= Rank(p.State) ? row : p)];
+            if (p.Key == "environment" && env is not null)
+            {
+                if (!environmentDone) facts.Add(EnvironmentFact(env, saveError));
+                environmentDone = true;
+                continue;
+            }
+            facts.Add(Fact(p, settings));
+        }
+        if (!environmentDone && env is not null) facts.Add(EnvironmentFact(env, saveError));
+        if (check is not null)
+        {
+            var known = prerequisites.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in check.Items.Where(i => !known.Contains(i.Key) && i.Key != "environment"))
+            {
+                var tip = item.FixText is { Length: > 0 } fixText && item.FixHref is null ? $"{item.Text} {fixText}" : item.Text;
+                var fix = item.FixHref is { Length: > 0 } href ? new ReadinessFix(item.FixText ?? "Rett opp", href) : null;
+                facts.Add(item.State switch
+                {
+                    HeadlessE2eCheckState.Problem => ReadinessFact.Blocker(ReadinessAreas.Configuration, item.Title, null, fix) with { Tip = tip },
+                    HeadlessE2eCheckState.Unknown => ReadinessFact.Limit(ReadinessAreas.Configuration, item.Title, null, fix) with { Tip = tip },
+                    _ => ReadinessFact.Ok(ReadinessAreas.Configuration, item.Title) with { Tip = item.Text },
+                });
+            }
+        }
+        return facts;
     }
 
-    /// <summary>Lower is worse: Missing &lt; NotConfirmed &lt; UserConfirmed &lt; Found &lt; Verified.</summary>
-    private static int Rank(HeadlessE2ePrerequisiteState state) => state switch
+    private static ReadinessFact Fact(HeadlessE2ePrerequisite p, HeadlessE2eSettingsView? settings)
     {
-        HeadlessE2ePrerequisiteState.Missing => 0,
-        HeadlessE2ePrerequisiteState.NotConfirmed => 1,
-        HeadlessE2ePrerequisiteState.UserConfirmed => 2,
-        HeadlessE2ePrerequisiteState.Found => 3,
-        _ => 4,
+        var area = AreaOf(p.Key);
+        var fix = p.FixHref is { Length: > 0 } href ? new ReadinessFix(p.FixText ?? "Rett opp", href) : null;
+        // A fix without a place (e.g. «Installer Git for Windows») is said in the fold-out.
+        var tip = string.Join(" ", new[] { p.StateText, p.Detail, fix is null ? p.FixText : null }.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.Trim().TrimEnd('.') + "."));
+        // 2026-12-15: «Skriver til: M2lbE2eTests (målgren main)» is the repository row's detail (the separate box under «Neste steg» is gone).
+        if (p.Key == "repository" && settings is { RepositoryLinked: true } s && s.RepositoryUrl.Length > 0)
+            tip = $"Skriver til: {(s.RepositoryName.Length > 0 ? s.RepositoryName : s.RepositoryUrl)} (målgren {s.TargetBranch}). {tip}";
+        var fact = p.State switch
+        {
+            HeadlessE2ePrerequisiteState.Missing => ReadinessFact.Blocker(area, p.Title, null, fix),
+            HeadlessE2ePrerequisiteState.NotConfirmed or HeadlessE2ePrerequisiteState.UserConfirmed => ReadinessFact.Limit(area, p.Title, null, fix),
+            _ => ReadinessFact.Ok(area, p.Title, p.StateText),
+        };
+        return fact with { Tip = tip, Codes = p.Codes };
+    }
+
+    /// <summary>The fact's area (the engine's free-text area): Azure DevOps, QA og testkonto, Integrasjonsflyter, Denne maskinen.</summary>
+    public static string AreaOf(string key) => key switch
+    {
+        "git" => "Denne maskinen",
+        "repository" or "secret" or "pipeline" => "Azure DevOps",
+        _ when key.StartsWith("integration-", StringComparison.Ordinal) => "Integrasjonsflyter",
+        _ => "QA og testkonto",
     };
+
+    /// <summary>The Norwegian summary when nothing blocks: Ready, or Ready with limits counted (the limits are listed in the card).</summary>
+    public static ReadinessReport Readiness(IReadOnlyList<HeadlessE2ePrerequisite> prerequisites, EnvironmentState? env, HeadlessE2eSetupCheck? check = null,
+        string? saveError = null, HeadlessE2eSettingsView? settings = null, bool loading = false)
+    {
+        var facts = Facts(prerequisites, env, check, saveError, settings);
+        var limits = facts.Count(f => f.Kind == ReadinessFactKind.Limit);
+        return ReadinessReport.Evaluate(facts, checkedAt: check?.CheckedAt, loading: loading)
+            .WithNorwegianLines("Klar: alt BirkNext kan se, er i orden",
+                $"{Plural(limits, "punkt bekreftes", "punkter bekreftes")} ved første kjøring");
+    }
+
+    /// <summary>«Neste steg» never contradicts the readiness: while something blocks, the card's first blocker IS the next step (no separate box);
+    /// otherwise the backend's step after setup (make a flow, approve, send, pipeline, results). A «setup» step with nothing blocking is not shown.</summary>
+    public static HeadlessE2eNextStep? VisibleNextStep(HeadlessE2eNextStep? backend, ReadinessReport report) =>
+        report.State is ToolReadinessState.NotReady or ToolReadinessState.Checking || backend is null || backend.Key == "setup" ? null : backend;
 
     // ── Phase 2: flow state (an approval state, not a test result) ──
 
@@ -257,54 +339,6 @@ public static class HeadlessE2ePresentation
         _ => CheckState.Warning,
     };
 
-    /// <summary>One headline for the prerequisites, from the same list the rows show (never greener than them).</summary>
-    public static string Headline(IReadOnlyList<HeadlessE2ePrerequisite> list)
-    {
-        var missing = list.Count(p => p.State == HeadlessE2ePrerequisiteState.Missing);
-        var open = list.Count(p => p.State is HeadlessE2ePrerequisiteState.NotConfirmed or HeadlessE2ePrerequisiteState.UserConfirmed);
-        if (missing > 0) return $"{missing} av {list.Count} forutsetninger mangler";
-        if (open > 0) return $"{list.Count - open} av {list.Count} forutsetninger bekreftet · {open} ikke bekreftet ennå";
-        return $"Alle {list.Count} forutsetninger er bekreftet";
-    }
-
-    // ── 2026-12-15 (layout): Oversikt groups the prerequisites, shows what is open first and folds what is in order ──
-
-    /// <summary>The groups on Oversikt, in this order.</summary>
-    public static readonly IReadOnlyList<string> PrerequisiteGroups = ["Denne maskinen", "Azure DevOps", "QA og testkonto", "Integrasjonsflyter"];
-
-    /// <summary>Which group a prerequisite belongs to (by its key from the backend).</summary>
-    public static string PrerequisiteGroup(string key) => key switch
-    {
-        "git" => "Denne maskinen",
-        "repository" or "secret" or "pipeline" => "Azure DevOps",
-        _ when key.StartsWith("integration-", StringComparison.Ordinal) => "Integrasjonsflyter",
-        _ => "QA og testkonto",
-    };
-
-    /// <summary>In order = BirkNext saw it itself (green). The user's word and «not confirmed yet» are still open.</summary>
-    public static bool InOrder(HeadlessE2ePrerequisiteState state) => state is HeadlessE2ePrerequisiteState.Verified or HeadlessE2ePrerequisiteState.Found;
-
-    /// <summary>Missing first, then not confirmed, then the user's word, then what is in order.</summary>
-    public static int Urgency(HeadlessE2ePrerequisiteState state) => state switch
-    {
-        HeadlessE2ePrerequisiteState.Missing => 0,
-        HeadlessE2ePrerequisiteState.NotConfirmed => 1,
-        HeadlessE2ePrerequisiteState.UserConfirmed => 2,
-        _ => 3,
-    };
-
-    /// <summary>The prerequisites per group (groups in their fixed order, empty groups left out), most urgent first within each group.</summary>
-    public static IReadOnlyList<(string Group, IReadOnlyList<HeadlessE2ePrerequisite> Items)> Grouped(IEnumerable<HeadlessE2ePrerequisite> list) =>
-        [.. list.GroupBy(p => PrerequisiteGroup(p.Key))
-            .OrderBy(g => GroupOrder(g.Key))
-            .Select(g => (g.Key, (IReadOnlyList<HeadlessE2ePrerequisite>)[.. g.OrderBy(p => Urgency(p.State))]))];
-
-    private static int GroupOrder(string group)
-    {
-        for (var i = 0; i < PrerequisiteGroups.Count; i++) if (PrerequisiteGroups[i] == group) return i;
-        return int.MaxValue;
-    }
-
     /// <summary>«4 testflyter: 1 godkjent, 3 utkast» from the same flows the Testflyter tab lists.</summary>
     public static string FlowsSummary(IReadOnlyList<HeadlessE2eSourceGroup> groups)
     {
@@ -317,11 +351,6 @@ public static class HeadlessE2ePresentation
         Add(HeadlessE2eFlowState.Utdatert, "utdatert");
         return $"{Plural(flows.Count, "testflyt", "testflyter")}: {string.Join(", ", parts)}";
     }
-
-    public static CheckState Overall(IReadOnlyList<HeadlessE2ePrerequisite> list) =>
-        list.Any(p => p.State == HeadlessE2ePrerequisiteState.Missing) ? CheckState.Failed
-        : list.Any(p => p.State is HeadlessE2ePrerequisiteState.NotConfirmed or HeadlessE2ePrerequisiteState.UserConfirmed) ? CheckState.Warning
-        : CheckState.Passed;
 
     /// <summary>The Target Environments that may run the tests: QA, Test and Development kinds (production, RC, local and custom are not offered).</summary>
     public static IReadOnlyList<HeadlessE2eTargetInput> Targets(IEnumerable<FrontendAnalysisProfile> profiles) =>

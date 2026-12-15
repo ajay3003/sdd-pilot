@@ -54,7 +54,10 @@ public static class HeadlessE2eIntegrationNames
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum HeadlessE2ePrerequisiteState { Missing, NotConfirmed, UserConfirmed, Found, Verified }
 
-public sealed record HeadlessE2ePrerequisite(string Key, string Title, HeadlessE2ePrerequisiteState State, string StateText, string Detail, string? FixText = null, string? FixHref = null);
+/// <param name="Title">2026-12-15 («too much text»): at most about six words; names and paths go in <see cref="Codes"/>, the explanation in Detail.</param>
+/// <param name="Codes">Technical names the fix needs (variables, groups, files), shown as copyable code on Oversikt.</param>
+public sealed record HeadlessE2ePrerequisite(string Key, string Title, HeadlessE2ePrerequisiteState State, string StateText, string Detail, string? FixText = null, string? FixHref = null,
+    IReadOnlyList<string>? Codes = null);
 
 /// <summary>A Target Environment chosen on «Oppsett» (from this browser's list; production is never sent).</summary>
 public sealed record HeadlessE2eTargetInput(string Id, string Name, string Type, string FrontendUrl, string ApiBaseUrl);

@@ -169,7 +169,11 @@ public sealed class HeadlessE2eResultsTests : IDisposable
         list.Single(p => p.Key == "repository").StateText.Should().Be("Opprettet – tilgang ikke bekreftet");
         list.Single(p => p.Key == "role").Should().Match<HeadlessE2ePrerequisite>(p => p.State == HeadlessE2ePrerequisiteState.UserConfirmed && p.StateText == "Bekreftet av bruker (manuelt)");
         var secret = list.Single(p => p.Key == "secret");
-        secret.Title.Should().Be("Variabelgruppe M2lbE2eTests med hemmelig E2E_TEST_PASSWORD (Pipelines › Library), og pipelinen har tilgang til gruppen");
+        // 2026-12-15 («too much text»): a short title; the group and the variable are copyable codes, the explanation is the detail.
+        secret.Title.Should().Be("Variabelgruppe med passord");
+        secret.Codes.Should().Equal("M2lbE2eTests", "E2E_TEST_PASSWORD");
+        secret.Detail.Should().Contain("Pipelines › Library").And.Contain("tilgang til gruppen");
+        list.Should().OnlyContain(p => p.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 6, "prerequisite titles are short");
         secret.StateText.Should().Be("Ikke bekreftet");
         list.Single(p => p.Key == "sign-in").State.Should().Be(HeadlessE2ePrerequisiteState.NotConfirmed);
         list.Single(p => p.Key == "pipeline").State.Should().Be(HeadlessE2ePrerequisiteState.NotConfirmed);

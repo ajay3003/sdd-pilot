@@ -101,11 +101,13 @@ public sealed partial class HeadlessE2eService
     private IEnumerable<HeadlessE2ePrerequisite> MorePrerequisites(HeadlessE2eState s)
     {
         foreach (var identity in IdentityViews(s).Where(i => !i.Primary))
-            yield return new($"identity-{identity.Name}", $"Identiteten «{identity.Name}» ({identity.PasswordVariable} i {s.VariableGroup})", identity.State, identity.StateText,
-                identity.Detail, identity.State == HeadlessE2ePrerequisiteState.Missing ? HeadlessE2ePrerequisites.PipelinesText : null, identity.State == HeadlessE2ePrerequisiteState.Missing ? PipelinesIdentitiesHref : null);
+            yield return new($"identity-{identity.Name}", $"Identiteten «{identity.Name}»", identity.State, identity.StateText,
+                identity.Detail, identity.State == HeadlessE2ePrerequisiteState.Missing ? HeadlessE2ePrerequisites.PipelinesText : null, identity.State == HeadlessE2ePrerequisiteState.Missing ? PipelinesIdentitiesHref : null,
+                [identity.PasswordVariable, s.VariableGroup]);
         if (Records().All(r => r.Draft.FlowId != HeadlessE2eSeedFlows.SkolenaervaerId)) yield break;
         var account = TestAccount(s) is { Length: > 0 } a ? a.Split('@')[0] : "Testkontoen";
-        var title = $"{account} har {HeadlessE2eSeedFlows.ViewReportAccess.Split(" (")[0]} for integrasjonsbarnet";
+        // 2026-12-15 («too much text»): a short title; who and what access is in the detail.
+        const string title = "ViewReport for integrasjonsbarnet";
         var flow = s.Runs.Select(r => (run: r, flow: r.Flows.FirstOrDefault(f => f.FlowId == HeadlessE2eSeedFlows.SkolenaervaerId && f.Message != HeadlessE2eResultMapper.NotInFile)))
             .FirstOrDefault(x => x.flow is not null);
         var read = flow.flow?.Steps.FirstOrDefault(st => st.Number == 6);
@@ -119,7 +121,7 @@ public sealed partial class HeadlessE2eService
                     ? new("integration-viewreport", title, HeadlessE2ePrerequisiteState.Verified, $"Bekreftet av kjøring ({Date(flow.run.RunStartedAt ?? flow.run.ImportedAt)})",
                         "Testkontoen leste rapportmåneden for barnet (readable: true).")
                     : new("integration-viewreport", title, HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet",
-                        "SkoleService vurderer ViewReport per barn. Testkontoen må ha tilgangen for integrasjonsbarnet; første nattlige kjøring bekrefter den.");
+                        $"SkoleService vurderer ViewReport per barn. {account} må ha tilgangen for integrasjonsbarnet; første nattlige kjøring bekrefter den.");
     }
 
     // ── Identities ────────────────────────────────────────────────────────────────────────────────────────────────────────────

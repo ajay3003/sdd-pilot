@@ -12,6 +12,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject IServiceProvider Services
+@using BirkNext.Readiness
 
 @*
     2026-12-14 Headless E2E (phase 1, proof of concept; design: docs/birknext-headless-e2e-design-2026-12-14.md). BirkNext generates API tests for
@@ -29,6 +30,12 @@
     ID-porten TEST variable names) are in System Settings › Azure DevOps › Pipelines; the QA environment is the active Target Environment (Oversikt shows it read-only and compares it with the saved
     one, never switching silently), and the test children are marked in Test Data. /headless-e2e/setup and ?tab=setup go to Oversikt.
     «Sjekk oppsettet» is a compact action on Oversikt above the prerequisites; each prerequisite links straight to where it is fixed.
+    2026-12-15 (user: «use the COMMON readiness check, like Dependency Review»; «too much text»): the prerequisites are facts for the shared readiness
+    engine — missing = Blocker with its fix, «bekreftes ved første kjøring» = Limit, in order = Ok — shown as the kit ReadinessPill in the title row
+    and ONE ReadinessCard on Oversikt («Sjekk oppsettet» = Sjekk på nytt). «Neste steg» never contradicts it: while something blocks, the card's
+    first blocker is the next step (no separate box). The QA environment FOLLOWS the active Target Environment (the header context bar): nothing
+    saved + QA active → taken into use automatically; a different saved one → «Bruk det aktive miljøet»; not QA → «Velg i toppen» opens the bar's
+    menu. Hard text budget: one intro line, no section leads, the explanations and variable names only in the items' fold-outs and in the guide.
 *@
 <PageTitle>Headless E2E</PageTitle>
 
@@ -43,8 +50,10 @@
     }
     else
     {
-        <PageTitleRow Title="Headless E2E" />
-        <p class="hle-lead">BirkNext lager API-tester for godkjente forretningsflyter i M2LB og legger dem i repoet M2lbE2eTests. Testene kjører i repoets egen pipeline mot QA som testkontoen — BirkNext kaller ikke QA selv.</p>
+        <PageTitleRow Title="Headless E2E">
+            <Status>@if (ShowsReadiness) { <ReadinessPill Report="@Report" Anchor="_readinessAnchor" Language="nb" OnClick="ShowOverviewAsync" TestId="he-readiness-pill" /> }</Status>
+        </PageTitleRow>
+        <p class="hle-lead" data-testid="he-lead">API-tester for godkjente M2LB-flyter, kjørt i M2lbE2eTests-pipelinen mot QA.</p>
 
         <Tabs Items="@H.Views()" Selected="@View" Label="Headless E2E" data-testid="he-views" TestIdPrefix="he-tab-" />
         <p class="hle-muted" data-testid="he-guide"><GuideLink Href="@H.GuideHref(H.GuideFor(View).Anchor)" Title="@H.GuideFor(View).Tooltip" data-testid="he-guide-link" data-anchor="@H.GuideFor(View).Anchor" /></p>
@@ -84,10 +93,13 @@
     private HeadlessE2eSendCheck? _sendCheck;
     private string? _sendCheckError;
     private string? _pipelineError;
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    /// <summary>One automatic adoption per page (nothing saved + QA active); a failed save is said in the card, never retried in a loop.</summary>
+    private bool _adoptTried;
 
     private string _view = H.OverviewView;
     // Folded parts: the state the browser reports (kit Details, @ondetailstoggle), never flipped by anything else.
-    private bool _doneOpen, _historyOpen;
+    private bool _historyOpen;
 
     private string View => _view;
 
@@ -149,8 +161,30 @@
             var (settings, e) = await Api.SettingsAsync();
             if (settings is not null) _settings = settings; else error ??= e;
         }
-        if (View == H.OverviewView) _env = H.Environment(await ActiveProfileAsync(), _settings?.Target);
+        if (View is H.OverviewView or H.ReviewView)
+        {
+            _env = H.Environment(await ActiveProfileAsync(), _settings?.Target);
+            // 2026-12-15 (user): the QA environment FOLLOWS the active Target Environment — nothing saved and a QA environment active → it is
+            // taken into use without a button; then the overview is read again, so the backend's prerequisites and «Neste steg» agree with it.
+            if (_env is { AdoptAutomatically: true, Active: { } active } && _settings is not null && !_adoptTried)
+            {
+                _adoptTried = true;
+                await AdoptEnvironmentAsync(active);
+            }
+        }
         _error = error;
+    }
+
+    /// <summary>The readiness on Oversikt and «Generer og gjennomgå», from the same facts (the pill, the card and the generate button agree).</summary>
+    private ReadinessReport Report => _overview is null ? ReadinessReport.Checking("Sjekker oppsettet …")
+        : H.Readiness(_overview.Prerequisites, _env, _setupCheck, _envMessage, _settings);
+
+    private bool ShowsReadiness => _loaded && _error is null && _overview is not null && View is H.OverviewView or H.ReviewView;
+
+    private Task ShowOverviewAsync()
+    {
+        if (View != H.OverviewView) Nav.NavigateTo("/" + H.Route);
+        return Task.CompletedTask;
     }
 
     /// <summary>The active Target Environment of this browser (read only; changed only in Target Environments).</summary>
@@ -167,30 +201,21 @@
     private RenderFragment OverviewView() => __builder =>
     {
         var overview = _overview ?? new HeadlessE2eOverview();
-        var prerequisites = _env is { } env ? H.Effective(overview.Prerequisites, env) : overview.Prerequisites;
-        @if (overview.NextStep is { } next) { @NextStepCard(next) }
-        @EnvironmentCard()
-        <section class="hle-section" aria-labelledby="he-prereq-h" data-testid="he-overview">
-            <h2 id="he-prereq-h">Forutsetninger</h2>
-            <p class="hle-muted">Det som må være på plass før testene kan kjøre. Grønt betyr at BirkNext har sett det selv (en push eller en importert kjøring); det du har bekreftet, står som «Bekreftet av bruker». Hver rad lenker dit du retter den.</p>
-            <div class="hle-row" data-testid="he-setup-check-bar">
-                <Button Size="UiSize.Sm" Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy"
-                        Title="@(_busy ? "Venter på BirkNext …" : "Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes")"
-                        data-testid="he-setup-check">Sjekk oppsettet</Button>
-                <span class="hle-muted">Sjekker git, repoet, testkontoen, Test Data og variabelnavnene. Ingenting sendes.</span>
-            </div>
+        var report = Report;
+        @if (H.VisibleNextStep(overview.NextStep, report) is { } next) { @NextStepCard(next) }
+        <ReadinessCard Report="@report" Anchor="_readinessAnchor" Language="nb" TestId="he-readiness-card" OnCheckAgain="SetupCheckAsync" OnFix="OnReadinessFixAsync"
+                       GuideHref="@H.GuideHref(H.GuideForNextStep("setup").Anchor)">
             @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-setup-check-error">@checkError</Alert> }
-            @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
-            <StatusSummary Headline="@H.Headline(prerequisites)" Status="@H.Overall(prerequisites)" HeadlineTestId="he-prereq-headline" />
-            @Prerequisites(prerequisites)
-        </section>
+            @if (_envMessage is { } envMessage) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-environment-error">@envMessage</Alert> }
+        </ReadinessCard>
 
         <section class="hle-section" aria-labelledby="he-latest-h" data-testid="he-latest">
             <h2 id="he-latest-h">Siste resultater</h2>
             @if (overview.LatestRun is { } run)
             {
                 var at = (run.RunStartedAt ?? run.ImportedAt).ToLocalTime().ToString("dd.MM.yyyy HH:mm");
-                <p class="hle-muted" data-testid="he-latest-run">Fra @run.FileName, importert @run.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"). <Button Variant="ButtonVariant.Link" Href="@($"/{H.ResultsRoute}")" Title="Åpner Resultater med stegene og kjeden for hver testflyt" data-testid="he-latest-open">Se stegene under Resultater</Button></p>
+                <p class="hle-row" data-testid="he-latest-run"><span title="@($"Importert {run.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm}")">@run.FileName</span>
+                    <Button Variant="ButtonVariant.Link" Href="@($"/{H.ResultsRoute}")" Title="Åpner Resultater med stegene og kjeden for hver testflyt" data-testid="he-latest-open">Se stegene</Button></p>
                 <Table Caption="Siste resultat per testflyt" Compact="true" Stacked="true" data-testid="he-latest-table">
                     <thead><tr><th scope="col">Testflyt</th><th scope="col">Status</th><th scope="col">Når</th></tr></thead>
                     <tbody>
@@ -207,7 +232,7 @@
             }
             else
             {
-                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen har kjørt, importer TRX-filen under Resultater." data-testid="he-no-results">
+                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Importer TRX-filen under Resultater." data-testid="he-no-results">
                     <Actions><Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Href="@($"/{H.ResultsRoute}")" Title="Åpner Resultater, der du velger TRX-filen fra pipelinen">Åpne Resultater</Button></Actions>
                 </EmptyState>
             }
@@ -225,95 +250,62 @@
         }
     };
 
-    /// <summary>The QA environment (2026-12-15): the active Target Environment, read-only here. A non-QA active environment is missing; a saved
-    /// one that differs from the active one is said plainly, and only «Bruk det aktive miljøet» changes it.</summary>
-    private RenderFragment EnvironmentCard() => __builder =>
+    /// <summary>The card's fixes done in place: «Velg i toppen» opens the header context bar's environment menu (Target Environments only where no
+    /// bar listens); «Bruk det aktive miljøet» takes the active environment into use.</summary>
+    private async Task OnReadinessFixAsync(ReadinessNeed need)
     {
-        var env = _env;
-        <div class="hle-env" data-testid="he-environment" data-kind="@(env?.Kind.ToString() ?? "Unknown")">
-            @switch (env?.Kind)
-            {
-                case H.EnvironmentKind.Saved:
-                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Kjører mot: <strong>@env.ActiveName</strong></span>
-                        <Tag Text="QA" Color="UiColor.Info" Title="Typen i Target Environments" /></p>
-                    break;
-                case H.EnvironmentKind.Differs:
-                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Lagret: <strong>@env.Saved!.Name</strong>, aktivt nå: <strong>@env.ActiveName</strong>. Testene kjører mot det lagrede til du velger.</span></p>
-                    break;
-                case H.EnvironmentKind.NotSaved:
-                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Aktivt QA-miljø: <strong>@env.ActiveName</strong> – ikke tatt i bruk for Headless E2E ennå.</span></p>
-                    break;
-                case H.EnvironmentKind.NotQa:
-                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Mangler: velg et QA-miljø som aktivt i Target Environments. Det aktive er «@env.ActiveName» (@env.ActiveType).</span></p>
-                    break;
-                default:
-                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Mangler: velg et QA-miljø som aktivt i Target Environments.</span></p>
-                    break;
-            }
-            <div class="hle-row">
-                @if (env is { Kind: H.EnvironmentKind.Differs or H.EnvironmentKind.NotSaved, Active: { } active })
-                {
-                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => UseActiveEnvironmentAsync(active)" Busy="@_busy" Disabled="@_busy"
-                            Title="@(_busy ? "Venter på BirkNext …" : $"Testene kjører mot «{active.Name}» fra nå av. Lagres bare på denne maskinen")" data-testid="he-environment-use">Bruk det aktive miljøet</Button>
-                }
-                <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@H.TargetEnvironmentsSettingsHref" Title="Velg hvilket miljø som er aktivt i System Settings › Target Environments" data-testid="he-environment-change">Endre i Target Environments</Button>
-            </div>
-            @if (_envMessage is { } envMessage) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-environment-error">@envMessage</Alert> }
-            @RepositoryLine()
-        </div>
-    };
+        if (need.FixAction == H.ChooseEnvironmentAction)
+        {
+            if (Services.GetService<ContextBarRequests>() is { HasListener: true } bar) await bar.OpenEnvironmentMenuAsync();
+            else Nav.NavigateTo(H.TargetEnvironmentsSettingsHref);
+        }
+        else if (need.FixAction == H.UseActiveEnvironmentAction && _env?.Active is { } active) await UseActiveEnvironmentAsync(active);
+    }
 
-    /// <summary>2026-12-15 (user: reuse Git Sources): which repository the tests are written to — the Git Sources link with the role «Test
-    /// automation» — and where it is changed; without a link, the one action that opens Git Sources with the form open. Never greener: the
-    /// prerequisite row says whether write access has been seen.</summary>
-    private RenderFragment RepositoryLine() => __builder =>
+    /// <summary>Saves the active QA environment as the one the tests run against (no overview read: the caller reads it once).</summary>
+    private async Task<bool> SaveEnvironmentAsync(HeadlessE2eTargetInput active)
     {
-        if (_settings is not { } s) return;
-        if (s.RepositoryLinked && s.RepositoryUrl.Length > 0)
-        {
-            <p class="hle-row" data-testid="he-repository-text"><Icon Name="IconName.Branching" /> <span>Skriver til: <strong>@(s.RepositoryName.Length > 0 ? s.RepositoryName : s.RepositoryUrl)</strong> (målgren @s.TargetBranch)</span>
-                <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@H.GitSourcesHref" Title="@($"{s.RepositoryUrl} – koblet med rollen «Test automation» i System Settings › Git Sources")" data-testid="he-repository-change">Endre i System Settings › Git Sources</Button></p>
-        }
-        else
-        {
-            <p class="hle-row" data-testid="he-repository-text"><Icon Name="IconName.Branching" /> <span>Mangler: ingen repo er koblet for testautomatisering.</span>
-                <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Link" Href="@H.LinkRepositoryHref" Title="Åpner System Settings › Git Sources med skjemaet for test-automatiseringsrepoet (M2lbE2eTests)" data-testid="he-repository-link">Koble test-automatiseringsrepoet</Button></p>
-        }
-    };
+        if (_settings is not { } settings) return false;
+        _envMessage = null;
+        var (saved, errors) = await Api.SaveSettingsAsync(H.UpdateFrom(settings) with { Target = active });
+        if (saved is null) { _envMessage = string.Join(" ", errors); return false; }
+        _settings = saved;
+        _env = H.Environment(await ActiveProfileAsync(), saved.Target);
+        return true;
+    }
+
+    /// <summary>The automatic adoption while the page loads (one overview read after it, inside the same load).</summary>
+    private async Task AdoptEnvironmentAsync(HeadlessE2eTargetInput active)
+    {
+        if (!await SaveEnvironmentAsync(active)) return;
+        var (overview, _) = await Api.OverviewAsync();
+        if (overview is not null) _overview = overview;
+    }
 
     private async Task UseActiveEnvironmentAsync(HeadlessE2eTargetInput active)
     {
-        if (_settings is not { } settings) return;
-        _busy = true; _envMessage = null;
-        try
-        {
-            var (saved, errors) = await Api.SaveSettingsAsync(H.UpdateFrom(settings) with { Target = active });
-            if (saved is null) { _envMessage = string.Join(" ", errors); return; }
-            _settings = saved;
-            _env = H.Environment(await ActiveProfileAsync(), saved.Target);
-            var (overview, _) = await Api.OverviewAsync();
-            if (overview is not null) _overview = overview;
-        }
+        _busy = true;
+        try { await AdoptEnvironmentAsync(active); }
         finally { _busy = false; }
     }
 
-    /// <summary>«Neste steg»: the one next action (setup → flow → approve → send → pipeline → results), with the place to do it, in one compact callout.</summary>
+    /// <summary>«Neste steg» after setup: one line and one button (the explanation is the button's tooltip and the guide link).</summary>
     private RenderFragment NextStepCard(HeadlessE2eNextStep next) => __builder =>
     {
-        <Callout Title="@($"Neste steg ({next.Number} av {next.Of}): {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
+        <Callout Title="@($"Neste: {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
             <ChildContent>
-                <p data-testid="he-next-step-text">@next.Text <GuideLink Href="@H.GuideHref(H.GuideForNextStep(next.Key).Anchor)" Title="@H.GuideForNextStep(next.Key).Tooltip" data-testid="he-next-step-guide" data-anchor="@H.GuideForNextStep(next.Key).Anchor" /></p>
+                <GuideLink Href="@H.GuideHref(H.GuideForNextStep(next.Key).Anchor)" Title="@H.GuideForNextStep(next.Key).Tooltip" data-testid="he-next-step-guide" data-anchor="@H.GuideForNextStep(next.Key).Anchor" />
                 @if (_pipelineError is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-pipeline-error">@error</Alert> }
             </ChildContent>
             <Actions>
                 @if (next.Key == "pipeline")
                 {
                     <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => ConfirmPipelineAsync(true)" Busy="@_busy" Disabled="@_busy"
-                            Title="@(_busy ? "Venter på BirkNext …" : "Trykk når pipelinen finnes i Azure DevOps og har tilgang til variabelgruppen. Det lagres bare på denne maskinen")" data-testid="he-next-step-action">@next.ActionText</Button>
+                            Title="@(_busy ? "Venter på BirkNext …" : next.Text)" data-testid="he-next-step-action">@next.ActionText</Button>
                 }
                 else
                 {
-                    <Button Variant="ButtonVariant.Primary" Icon="IconName.ArrowRight" Href="@next.Href" Title="@($"Gå til {next.ActionText.Replace("Åpne ", "")}")" data-testid="he-next-step-action">@next.ActionText</Button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.ArrowRight" Href="@next.Href" Title="@next.Text" data-testid="he-next-step-action">@next.ActionText</Button>
                 }
                 @if (next.ExternalHref is { Length: > 0 } external)
                 {
@@ -383,47 +375,6 @@
         </section>
     };
 
-    /// <summary>The prerequisites per group, what is open (missing, not confirmed, the user's word) first; what BirkNext saw itself is folded.</summary>
-    private RenderFragment Prerequisites(IReadOnlyList<HeadlessE2ePrerequisite> list) => __builder =>
-    {
-        var open = H.Grouped(list.Where(p => !H.InOrder(p.State)));
-        var done = H.Grouped(list.Where(p => H.InOrder(p.State)));
-        var doneCount = list.Count(p => H.InOrder(p.State));
-        <div class="hle-prereqs" data-testid="he-prereqs">
-            @foreach (var (group, items) in open) { @PrerequisiteGroup(group, items) }
-            @if (open.Count == 0 && list.Count > 0)
-            {
-                <p class="hle-muted" data-testid="he-prereqs-none-open">Ingenting mangler.</p>
-            }
-            @if (doneCount > 0)
-            {
-                <Details Summary="@($"{doneCount} i orden")" Quiet="true" Open="@_doneOpen" OpenChanged="v => _doneOpen = v"
-                         SummaryTitle="Det BirkNext har sett selv: en push, en importert kjøring eller noe funnet på denne maskinen" data-testid="he-prereqs-done">
-                    @foreach (var (group, items) in done) { @PrerequisiteGroup(group, items) }
-                </Details>
-            }
-        </div>
-    };
-
-    private RenderFragment PrerequisiteGroup(string group, IReadOnlyList<HeadlessE2ePrerequisite> items) => __builder =>
-    {
-        <CheckList Compact="true" Heading="@group" Label="@($"Forutsetninger: {group}")" data-testid="he-prereq-group" data-group="@group">
-            @foreach (var p in items)
-            {
-                <CheckRow Label="@p.Title" Detail="@p.Detail" Status="@H.CheckOf(p.State)" StatusText="@p.StateText" data-testid="he-prereq" data-key="@p.Key" data-state="@p.State"
-                          StatusTooltip="@(p.State == HeadlessE2ePrerequisiteState.UserConfirmed ? "Du har bekreftet dette; BirkNext har ikke sjekket det selv" : null)">
-                    <Actions>
-                        @if (p.FixText is { Length: > 0 } fix)
-                        {
-                            @if (p.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Title="@fix">@fix</Button> }
-                            else { <span class="hle-muted">@fix</span> }
-                        }
-                    </Actions>
-                </CheckRow>
-            }
-        </CheckList>
-    };
-
     private RenderFragment FlowResult(HeadlessE2eFlowResultView flow, bool open) => __builder =>
     {
         var segments = flow.Steps.GroupBy(s => H.TestStatusOf(s.Status)).Select(g => new StatusBarSegment(H.StatusText(g.First().Status), g.Count(), g.Key)).ToList();
@@ -473,7 +424,7 @@
     {
         @if (flow.Coverage is { } coverage)
         {
-            <p class="hle-muted" data-testid="he-flow-coverage">@coverage. Stadier uten API BirkNext kan lese, er «Ikke observerbar» og teller ikke som bestått. «Ikke implementert» er en del av kjeden som ikke er laget ennå: aldri grønn, aldri en feil, utenfor dommen.</p>
+            <p class="hle-muted" data-testid="he-flow-coverage" title="Stadier uten API BirkNext kan lese, er «Ikke observerbar» og teller ikke som bestått. «Ikke implementert» er en del av kjeden som ikke er laget ennå: aldri grønn, aldri en feil, utenfor dommen.">@coverage</p>
         }
         <StageChain Label="@($"Kjeden i {flow.Name}")" Stages="@H.Chain(flow)" ShowNames="true" data-testid="he-chain" />
         <Details Summary="@($"Stadier ({flow.Steps.Count})")" Quiet="true" Open="@open" data-testid="he-flow-stages">
@@ -528,11 +479,15 @@
 
     // ── Generer og gjennomgå ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>2026-12-15: the first blocker of the same readiness report Oversikt shows, then what only generation knows.</summary>
     private string? PrepareDisabledReason => _busy ? "Venter på git …"
         : _overview?.GenerationProblems is { Count: > 0 } ? "Rett det som står over først."
         : null;
 
+    // 2026-12-15 (common readiness): «Godkjenn og send» is closed by the same report as Oversikt's card and pill — its first blocker is the reason.
+    // Generating stays open: it only writes BirkNext's own working folder and shows the changes.
     private string? SendDisabledReason => _busy ? "Venter på git …"
+        : _overview is not null && Report.RunDisabledReason is { } blocker ? $"Rett dette først (Oversikt): {blocker}"
         : _prepared is not { State: HeadlessE2ePrepareState.Ready } ? "Generer og se gjennom endringene først."
         : _sendCheck is not { Passed: true } || _sendCheck.PreviewId != _prepared.PreviewId ? "Kjør «Sjekk før sending» og få alle punktene grønne først."
         : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
@@ -555,12 +510,11 @@
     {
         <section class="hle-section" aria-labelledby="he-review-h" data-testid="he-review">
             <h2 id="he-review-h">Generer og gjennomgå</h2>
-            <p class="hle-muted">BirkNext lager testene, viser hva som endres i M2lbE2eTests og sender dem som en egen gren når du godkjenner. main endres aldri direkte: du oppretter pull requesten selv i Azure DevOps.</p>
             @if (_settings is { } s)
             {
                 <DescriptionList WideTerms="true" data-testid="he-review-setup" Entries="@([new("Repo", s.RepositoryUrl, true), new("Målgren", s.TargetBranch, true), new("Variabelgruppe", s.VariableGroup), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" />
-                <p class="hle-muted"><a href="@H.GitSourcesHref" title="Repoet og målgrenen er koblingen med rollen «Test automation» i Git Sources" data-testid="he-review-git-sources">Endre repo og målgren i System Settings › Git Sources</a>
-                    · <a href="@H.PipelinesHref" title="Variabelgruppen og identitetene står i Azure DevOps › Pipelines" data-testid="he-review-pipelines">Endre variabelgruppen i System Settings › Azure DevOps › Pipelines</a></p>
+                <p class="hle-row"><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@H.GitSourcesHref" Title="Repoet og målgrenen er koblingen med rollen «Test automation» i System Settings › Git Sources" data-testid="he-review-git-sources">Endre repo</Button>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@H.PipelinesHref" Title="Variabelgruppen og identitetene står i System Settings › Azure DevOps › Pipelines" data-testid="he-review-pipelines">Endre variabelgruppe</Button></p>
             }
             @if (_overview?.GenerationProblems is { Count: > 0 } problems)
             {
@@ -642,16 +596,17 @@
 
         @if (prepared.Flows.Any(f => f.IsIntegration))
         {
-            <Alert Severity="AlertSeverity.Warning" Live="false" Title="Integrasjonsflyter endrer data" data-testid="he-review-integration-note">
-                Pull requests og kjøringer startet for hånd hopper over kategorien «Integrasjon» (<code>--filter "Category!=Integrasjon"</code>). Bare den nattlige kjøringen kjører dem, med ID-porten TEST-klienten, innsenderen og barnet fra variabelgruppen.
+            <Alert Severity="AlertSeverity.Warning" Live="false" Compact="true" Title="Integrasjonsflyter endrer data" data-testid="he-review-integration-note">
+                <Details Quiet="true" Summary="Mer" data-testid="he-review-integration-more">
+                    Pull requests og kjøringer startet for hånd hopper over kategorien «Integrasjon» (<CodeChip Text="@("--filter \"Category!=Integrasjon\"")" />). Bare den nattlige kjøringen kjører dem, med ID-porten TEST-klienten, innsenderen og barnet fra variabelgruppen.
+                </Details>
             </Alert>
         }
 
         <h3 class="hle-h3">Pull request</h3>
         <CopyText Label="Tittel" Text="@prepared.PullRequestTitle" CopyLabel="Kopier" CopyTooltip="Kopierer tittelen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-pr-title" />
 
-        <h3 class="hle-h3">Sjekk før sending</h3>
-        <p class="hle-muted">Før noe sendes, sjekker BirkNext at bare godkjente testflyter er med, at alle inndata kommer fra Test Data, at filene ikke har hemmeligheter eller personidentifikatorer, at låsefilen stemmer, og at testene kompilerer.</p>
+        <h3 class="hle-h3" title="Bare godkjente testflyter, inndata fra Test Data, ingen hemmeligheter eller personidentifikatorer, låsefilen stemmer, testene kompilerer">Sjekk før sending</h3>
         <ActionBar Label="Sjekk" DisabledReason="@SendCheckDisabledReason" WhyTestId="he-send-check-why">
             <Button Icon="IconName.CheckmarkCircle" OnClick="SendCheckAsync" Busy="@_busy" Disabled="@(SendCheckDisabledReason is not null)"
                     Title="@(SendCheckDisabledReason ?? "Sjekker denne forhåndsvisningen. Kompileringen kan ta et minutt. Ingenting sendes.")" data-testid="he-send-check">Sjekk før sending</Button>
@@ -721,7 +676,7 @@
         var run = _runs.FirstOrDefault(r => r.Id == _runId) ?? _runs.FirstOrDefault();
         <section class="hle-section" aria-labelledby="he-results-h" data-testid="he-results">
             <h2 id="he-results-h">Resultater</h2>
-            <p class="hle-muted">Last ned artefaktet <strong>@HeadlessE2eNames.TrxArtifact</strong> fra pipeline-kjøringen i Azure DevOps og velg TRX-filen her. BirkNext leser bare filen du velger.</p>
+            <p class="hle-row" data-testid="he-results-lead">TRX-fil fra artefaktet <CodeChip Text="@HeadlessE2eNames.TrxArtifact" Title="Pipeline-artefaktet i Azure DevOps. BirkNext leser bare filen du velger" /></p>
             <FilePicker ButtonLabel="Velg TRX-fil" Accept=".trx" MaxBytes="@(20L * 1024 * 1024)" Tooltip="Velg TRX-filen som pipelinen publiserte" Disabled="@_busy" DisabledReason="@(_busy ? "Importerer …" : null)"
                         Note="Bare filen du velger leses." TooLargeText="Filen er over 20 MB." WrongKindText="Velg en .trx-fil." NotReadText="Filen kunne ikke leses." OnPicked="ImportAsync" TestId="he-trx" />
             @if (_imported is { } imported)
@@ -731,7 +686,7 @@
 
             @if (run is null)
             {
-                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen i M2lbE2eTests har kjørt, velg TRX-filen over." data-testid="he-results-empty" />
+                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Velg TRX-filen over når pipelinen har kjørt." data-testid="he-results-empty" />
             }
             else
             {
@@ -786,7 +741,14 @@
     private async Task SetupCheckAsync()
     {
         _busy = true;
-        try { (_setupCheck, _setupCheckError) = await Api.SetupCheckAsync(); }
+        try
+        {
+            // «Sjekk på nytt» on the readiness card: the setup check, then the prerequisites and the environment once more (read-only).
+            (_setupCheck, _setupCheckError) = await Api.SetupCheckAsync();
+            var (overview, _) = await Api.OverviewAsync();
+            if (overview is not null) _overview = overview;
+            _env = H.Environment(await ActiveProfileAsync(), _settings?.Target);
+        }
         finally { _busy = false; }
     }
 }

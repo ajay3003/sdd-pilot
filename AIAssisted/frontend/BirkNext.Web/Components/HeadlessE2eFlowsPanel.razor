@@ -38,7 +38,7 @@
     else
     {
         <h2 id="he-flows-h">Testflyter</h2>
-        <p class="hlf-muted">Testflytene BirkNext lager tester for. Testflyter fra lagrede kall leser bare (ingen data endres), og inndata hentes fra Test Data, aldri skrevet inn i testen. Integrasjonsflyter (merket «Integrasjon») sender inn i Altinn TT02 og endrer data; de kjøres bare om natten. Bare godkjente testflyter genereres.</p>
+        @* 2026-12-15 («too much text»): no section lead; what a testflyt is and what changes data is in the guide (Slik gjør du) and the tags' tooltips. *@
 
         <div class="hlf-toolbar">
             <MenuButton Text="Ny testflyt" Icon="IconName.Plus" ShowChevron="true" AlignStart="true" Variant="ButtonVariant.Primary" Size="UiSize.Md" Items="@NewFlowItems" OnSelect="ChooseNew"
@@ -55,7 +55,7 @@
         <h3 class="hlf-h3">Alle testflyter (@Flows.Count)</h3>
         @if (Flows.Count == 0)
         {
-            <EmptyState Inline="true" Icon="IconName.Branching" Title="Ingen testflyter" Message="Lag en med «Ny testflyt» over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." data-testid="he-flows-empty" />
+            <EmptyState Inline="true" Icon="IconName.Branching" Title="Ingen testflyter" Message="Lag en med «Ny testflyt» over." data-testid="he-flows-empty" />
         }
         else
         {
@@ -153,7 +153,8 @@
 
     private RenderFragment FromCodeSection() => __builder =>
     {
-            <p class="hlf-muted">BirkNext leser operasjonene fra M2LB-koden du har importert under Prosjektkilder. Velg en side for å få kallene den gjør i rekkefølge, eller velg operasjoner selv. Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og årsaken står ved den. Forslaget blir et Utkast merket «Forslag fra kode».</p>
+            <p class="hlf-muted">Velg en side eller operasjoner. Bare lesing.</p>
+            <Details Quiet="true" Summary="Mer" data-testid="he-code-more"><p class="hlf-muted">BirkNext leser operasjonene fra M2LB-koden du har importert under Prosjektkilder. Velg en side for å få kallene den gjør i rekkefølge, eller velg operasjoner selv. Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og årsaken står ved den. Forslaget blir et Utkast merket «Forslag fra kode».</p></Details>
             @if (_sourceError is { } error)
             {
                 <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-source-error">@error</Alert>
@@ -313,7 +314,8 @@
 
     private RenderFragment FromPlanSection() => __builder =>
     {
-            <p class="hlf-muted">Hvert steg viser til et teknisk testtilfelle (for eksempel US51990-01): kallet, Test Data og sjekkene hentes fra testtilfellet. Testflyten legger bare til rekkefølgen, variabler mellom stegene, identitet per steg og egne sjekker. Endres testtilfellet senere, blir testflyten «Utdatert». Bare testtilfeller som er «Klar for generering» kan velges.</p>
+            <p class="hlf-muted">Hvert steg er et teknisk testtilfelle.</p>
+            <Details Quiet="true" Summary="Mer" data-testid="he-plan-more"><p class="hlf-muted">Hvert steg viser til et teknisk testtilfelle (for eksempel US51990-01): kallet, Test Data og sjekkene hentes fra testtilfellet. Testflyten legger bare til rekkefølgen, variabler mellom stegene, identitet per steg og egne sjekker. Endres testtilfellet senere, blir testflyten «Utdatert». Bare testtilfeller som er «Klar for generering» kan velges.</p></Details>
             @if (_casesError is { } error)
             {
                 <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-cases-error">@error</Alert>
@@ -343,7 +345,7 @@
                             </li>
                         }
                     </ul>
-                    <p class="hlf-muted">Stegene får testplanens rekkefølge. Leser et senere testtilfelle en verdi et tidligere svar har (for eksempel barnRegistreringId), foreslår BirkNext en variabel i stedet for Test Data; forslaget står i merknadene.</p>
+                    <Details Quiet="true" Summary="Rekkefølge og variabler" data-testid="he-plan-order-more"><p class="hlf-muted">Stegene får testplanens rekkefølge. Leser et senere testtilfelle en verdi et tidligere svar har (for eksempel barnRegistreringId), foreslår BirkNext en variabel i stedet for Test Data; forslaget står i merknadene.</p></Details>
                     <FormStack><TextInput Label="Navn på testflyten" Help="Blir navnet på testen i M2lbE2eTests, f.eks. «Skoletjeneste US 51990»" @bind-Value="_planFlowName" TestId="he-from-plan-name" /></FormStack>
                     <ActionBar Label="Lag testflyt" DisabledReason="@FromPlanDisabledReason" WhyTestId="he-from-plan-why">
                         <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="FromPlanAsync" Busy="@_busy" Disabled="@(FromPlanDisabledReason is not null)"
@@ -585,7 +587,8 @@
 
     private RenderFragment NewFlowSection() => __builder =>
     {
-            <p class="hlf-muted">Lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> mens du går gjennom testflyten i QA (med verdier på). Bare lesende kall kan være med: GET og GraphQL query. Innlogging og informasjonskapsler tas aldri med, og verdier fra svarene blir aldri fasit; testbarnet hentes fra Test Data.</p>
+            <p class="hlf-muted">Bare lesende kall (GET, GraphQL query).</p>
+            <Details Quiet="true" Summary="Mer" data-testid="he-calls-more"><p class="hlf-muted">Lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> mens du går gjennom testflyten i QA (med verdier på). Bare lesende kall kan være med: GET og GraphQL query. Innlogging og informasjonskapsler tas aldri med, og verdier fra svarene blir aldri fasit; testbarnet hentes fra Test Data.</p></Details>
             @if (_callsError is { } error)
             {
                 <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-saved-calls-error">@error</Alert>
@@ -664,13 +667,13 @@
                 <Tag Text="@($"Kilde: {flow.SourceText}")" Title="Hvor testflyten kommer fra" />
             </div>
         </div>
-        @if (flow.Description is { Length: > 0 }) { <p class="hlf-text">@flow.Description</p> }
+        @if (flow.Description is { Length: > 0 }) { <ClampText Text="@flow.Description" Lines="2" Class="hlf-text" TestId="he-flow-description" /> }
         @if (RoleIsLong(flow.RequiredRole))
         {
             <DescriptionList WideTerms="true" data-testid="he-flow-roles"
                              Entries="@([.. RoleParts(flow.RequiredRole!).Select((r, n) => new DescriptionList.Entry(n == 0 ? "Roller" : "", r))])" />
         }
-        <p class="hlf-muted" data-testid="he-flow-state-reason">@flow.StateReason</p>
+        @* 2026-12-15: the status is the badge above; its reason is the badge's tooltip (H.StateTooltip), never a sentence repeating it. *@
         @if (flow.Covers.Count > 0)
         {
             <p class="hlf-row" data-testid="he-flow-covers"><span class="hlf-label-inline">Dekker:</span>
@@ -683,8 +686,8 @@
         @if (flow.State == HeadlessE2eFlowState.Utdatert) { @(flow.OutdatedByCase ? CaseRefreshView(flow) : RefreshView(flow)) }
         @if (flow.Problems.Count > 0)
         {
-            <Alert Severity="AlertSeverity.Warning" Live="false" Title="Kan ikke godkjennes eller genereres ennå" data-testid="he-flow-problems">
-                <ul class="hlf-list">@foreach (var problem in flow.Problems) { <li>@problem</li> }</ul>
+            <Alert Severity="AlertSeverity.Warning" Live="false" Compact="true" Title="@($"Kan ikke godkjennes ennå ({flow.Problems.Count})")" data-testid="he-flow-problems">
+                <Details Quiet="true" Summary="Hvorfor" data-testid="he-flow-problems-more"><ul class="hlf-list">@foreach (var problem in flow.Problems) { <li>@problem</li> }</ul></Details>
             </Alert>
         }
         @if (flow.Notes.Count > 0)
@@ -825,12 +828,14 @@
     /// <summary>The integration chain: what changes data, how the run is followed, and each stage with its identity, wait limit and observability.</summary>
     private RenderFragment IntegrationDetail(HeadlessE2eFlowView flow) => __builder =>
     {
-        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Endrer data i TT02/QA" data-testid="he-flow-changes-data">
-            <p>@flow.ChangesDataText</p>
-            @if (flow.RunReference is { Length: > 0 } reference) { <p class="hlf-muted" data-testid="he-flow-run-reference">@reference</p> }
+        <Alert Severity="AlertSeverity.Warning" Live="false" Compact="true" Title="Endrer data i TT02/QA" data-testid="he-flow-changes-data">
+            <Details Quiet="true" Summary="Mer" data-testid="he-flow-changes-data-more">
+                <p>@flow.ChangesDataText</p>
+                @if (flow.RunReference is { Length: > 0 } reference) { <p class="hlf-muted" data-testid="he-flow-run-reference">@reference</p> }
+            </Details>
         </Alert>
         <h3 class="hlf-h3">Kjeden (@flow.Stages.Count stadier)</h3>
-        <p class="hlf-muted" data-testid="he-flow-coverage">@flow.Coverage. Et stadium uten API BirkNext kan lese, vises som «Ikke observerbar» og er aldri grønt. «Ikke implementert» er ikke laget i M2LB ennå: aldri grønt, aldri en feil, og utenfor dommen.</p>
+        <p class="hlf-muted" data-testid="he-flow-coverage" title="Et stadium uten API BirkNext kan lese, vises som «Ikke observerbar» og er aldri grønt. «Ikke implementert» er ikke laget i M2LB ennå: aldri grønt, aldri en feil, og utenfor dommen.">@flow.Coverage</p>
         <StepList Compact="true" Color="UiColor.Brand1" WhereLabel="System" ResultLabel="Venter" data-testid="he-flow-stages">
             @foreach (var stage in flow.Stages)
             {
