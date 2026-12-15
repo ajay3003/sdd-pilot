@@ -1,0 +1,14 @@
+@page "/headless-e2e/setup"
+@attribute [BirkNext.Web.Services.RedirectOnlyPage]
+@* 2026-12-15 (user-approved: remove the Headless E2E «Oppsett» tab): no page of its own any more. The repository is System Settings › Git Sources (role «Test automation»), the pipeline values Azure DevOps › Pipelines,
+   the QA environment is the active Target Environment and the test children are in Test Data; Oversikt links to each. This address only
+   redirects to Oversikt, so old bookmarks and links keep working (?tab=setup on /headless-e2e does the same). *@
+@inject NavigationManager Navigation
+
+<PageTitle>Headless E2E</PageTitle>
+
+<Spinner Label="Åpner Headless E2E › Oversikt …" data-testid="he-setup-redirect" />
+
+@code {
+    protected override void OnInitialized() => Navigation.NavigateTo("/" + BirkNext.Web.Services.HeadlessE2ePresentation.Route, replace: true);
+}

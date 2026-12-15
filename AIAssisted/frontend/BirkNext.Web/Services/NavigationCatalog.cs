@@ -237,8 +237,6 @@ public static class NavigationCatalog
                 Hint: "lag testene, se endringene og send dem som en gren til M2lbE2eTests", Aliases: ["Generate", "Godkjenn og send", "Pull request"]),
             new(HeadlessE2ePresentation.ResultsRoute, "Resultater", "nav-icon-dashboard", f => f.HeadlessE2E,
                 Hint: "importer TRX-filen fra pipelinen og se resultatet per testflyt og steg", Aliases: ["TRX", "Results", "Blokkert"]),
-            new(HeadlessE2ePresentation.SetupRoute, "Oppsett", "nav-icon-constitution-compliance", f => f.HeadlessE2E,
-                Hint: "repo, målgren, variabelgruppe, testkonto og QA-miljø", Aliases: ["Setup", "Variabelgruppe", "E2E_TEST_PASSWORD"]),
         ], "nav-icon-workflow"),
         // 2026-12-11 (user: «Move Performance Test Review to verktøy section in main menu and it should be visible to technical testers»; later
         // «fix All modules … so that menu items are under correct section (like technical and manual testing view)»): the tools a technical tester
@@ -589,7 +587,7 @@ public static class WorkspaceViews
                 ToolRoutes),
             // 2026-12-14: Headless E2E — generated API tests for approved business flows (M2lbE2eTests), its own group like its own menu section.
             new("tt-headless-e2e", "Headless E2E", "nav-icon-workflow",
-                [HeadlessE2ePresentation.Route, HeadlessE2ePresentation.FlowsRoute, HeadlessE2ePresentation.ReviewRoute, HeadlessE2ePresentation.ResultsRoute, HeadlessE2ePresentation.SetupRoute]),
+                [HeadlessE2ePresentation.Route, HeadlessE2ePresentation.FlowsRoute, HeadlessE2ePresentation.ReviewRoute, HeadlessE2ePresentation.ResultsRoute]),
             // 2026-12-11: no «Prosjektutvidelser» group any more — the Kode 6/7 checks are the Kode 6/7 API testplan in API Quality Review →
             // Automated testplans, and the Skolenærvær test pack is a tab of Integration Quality Review (both under Verktøy).
             new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),

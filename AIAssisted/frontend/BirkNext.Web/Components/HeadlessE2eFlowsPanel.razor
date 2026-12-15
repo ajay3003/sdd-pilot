@@ -9,14 +9,14 @@
 
 @*
     2026-12-14 Headless E2E phase 2 «Testflyter» (Norwegian, kit only). Setup above the action: the tester picks saved real calls (AQR › Real calls of
-    the QA environment on Oppsett), orders them and names the flow; «Foreslå testflyt» stores a draft. Below: the flows with source, status (Utkast /
+    the active QA Target Environment), orders them and names the flow; «Foreslå testflyt» stores a draft. Below: the flows with source, status (Utkast /
     Godkjent / Utdatert — never greener than the details) and last result; each flow shows its steps, variables (from step + JSON path, used where),
     checks, Test Data inputs and role, and can be edited (rename, reorder or remove steps, checks on/off, Test Data per input), approved («Godkjenn
     testflyt», only approved flows are generated) and deleted. Nothing is sent to QA from here.
     Integration flows (2026-12-14, «Skolenærvær rapport»): the chain as a kit StepList — per stage its kind, system, identity, wait limit
     («antatt» when it is BirkNext's default), what it follows and whether BirkNext can observe it («Ikke observerbar» says why) — with «Endrer
     data i TT02/QA» and an extra confirmation «Denne testflyten oppretter data» before «Godkjenn testflyt». The stages are shipped by BirkNext; an edit
-    changes only name, description and role, and the child and reporter are chosen on Oppsett.
+    changes only name, description and role, and the child and reporter are chosen in Test Data (2026-12-15: Oppsett moved).
     2026-12-15 (layout): list → detail like the testplans. The list shows only the table and one «Ny testflyt» menu (fra testplan / lagrede
     kall / koden); the chosen form opens as one card above the list. A flow opens alone with ?flow=<id> (deep link; the old #testflyt-… anchor
     still works) and «Tilbake til alle testflyter». The selection is read from the address, never toggled by an event, so switching never
@@ -695,12 +695,12 @@
         }
         @if (flow.IsIntegration) { @IntegrationDetail(flow) }
 
-        <h3 class="hlf-h3">@(flow.IsIntegration ? "Identiteter (fra Oppsett)" : "Inndata (fra Test Data)")</h3>
+        <h3 class="hlf-h3">@(flow.IsIntegration ? "Identiteter (fra Test Data)" : "Inndata (fra Test Data)")</h3>
         <DescriptionList WideTerms="true" data-testid="he-flow-inputs"
                          Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry(i.Key, i.Value ?? i.Problem ?? "Ikke valgt", i.Value is { Length: > 0 } v && !v.Contains(' '), flow.IsIntegration ? "Alias i Test Data › Altinn. Identifikatoren ligger bare i variabelgruppen" : i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre testflyt»", i.Description, true))])" />
         @if (flow.IsIntegration)
         {
-            <p class="hlf-muted"><a href="/@H.SetupRoute">Åpne Oppsett</a> for å velge barnet og innsenderen.</p>
+            <p class="hlf-muted"><a href="@H.TestDataIntegrationHref" title="Integrasjonsbarnet og barnRegistreringId velges i Test Data › Messages & XML; innsenderen er standarden i Test Data › Altinn" data-testid="he-flow-integration-link">Åpne Test Data</a> for å velge barnet. Innsenderen er standarden i Test Data › Altinn.</p>
         }
         else
         {
@@ -735,7 +735,7 @@
                         {
                             <div class="hlf-row">
                                 @if (step.Expect is { } expect) { <Tag Text="@expect" Color="UiColor.Info" Title="Steget forventer dette i stedet for et vanlig svar. Treffer det, er steget bestått; ellers feilet med forventet og faktisk" data-testid="he-step-expect" /> }
-                                @if (step.Identity is { } who) { <Tag Text="@($"Som {who}")" Title="Steget logger inn som denne identiteten (Oppsett › Identiteter)" data-testid="he-step-identity" /> }
+                                @if (step.Identity is { } who) { <Tag Text="@($"Som {who}")" Title="Steget logger inn som denne identiteten (System Settings › Azure DevOps › Pipelines › Identities)" data-testid="he-step-identity" /> }
                             </div>
                         }
                         @if (step.Case is { } stepCase)
@@ -953,7 +953,7 @@
 
             @if (flow.IsIntegration)
             {
-                <p class="hlf-muted" data-testid="he-edit-integration-note">Stadiene er levert med BirkNext og endres ikke her. Barnet og innsenderen velges under <a href="/@H.SetupRoute">Oppsett</a>.</p>
+                <p class="hlf-muted" data-testid="he-edit-integration-note">Stadiene er levert med BirkNext og endres ikke her. Barnet velges i <a href="@H.TestDataIntegrationHref">Test Data</a>; innsenderen er standarden i Test Data › Altinn.</p>
             }
             else
             {
@@ -1063,7 +1063,7 @@
                 <Select Label="Status" Help="Tom = 403 eller 404" Items="@([new Select.Item("", "403 eller 404"), new Select.Item("403", "403"), new Select.Item("404", "404")])"
                         Value="@step.ExpectStatus" ValueChanged="v => step.ExpectStatus = v" TestId="@($"he-edit-expect-status-{step.View.Key}")" />
             }
-            <Select Label="Identitet" Help="Hvem steget logger inn som. Nye identiteter legges til under Oppsett" Items="@IdentityItems"
+            <Select Label="Identitet" Help="Hvem steget logger inn som. Nye identiteter legges til under System Settings › Azure DevOps › Pipelines" Items="@IdentityItems"
                     Value="@step.Identity" ValueChanged="v => step.Identity = v" TestId="@($"he-edit-identity-{step.View.Key}")" />
         </FormStack>
         <Details Summary="Legg til sjekk" Quiet="true" data-testid="he-edit-add-check">

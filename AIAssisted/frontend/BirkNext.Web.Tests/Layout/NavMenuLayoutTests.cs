@@ -277,8 +277,9 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
     // The Technical Testing workspace (2026-12-06): home, then Finn og forstå, Planlegg og klargjør and Testplaner, as in Manual Testing.
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
-    // 2026-12-14: Headless E2E, its own section next to Manual and Technical Testing: overview, flows, generate and review, results, setup.
-    [InlineData("headless-e2e", new[] { "headless-e2e", "headless-e2e/flows", "headless-e2e/review", "headless-e2e/results", "headless-e2e/setup" })]
+    // 2026-12-14: Headless E2E, its own section next to Manual and Technical Testing: overview, flows, generate and review, results.
+    // 2026-12-15: no Oppsett item — its settings are System Settings › Git Sources and Azure DevOps › Pipelines (the old address redirects to Oversikt).
+    [InlineData("headless-e2e", new[] { "headless-e2e", "headless-e2e/flows", "headless-e2e/review", "headless-e2e/results" })]
     [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "integration-suites", "execution-results", "parquet-viewer", "integration-topology", "integration-journeys", "ui-test-automation" })]
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
     [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "infrastructure-review", "gateway-review", "resilience-review", "messaging-review", "dependency-review" })]

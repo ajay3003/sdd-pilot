@@ -2,7 +2,6 @@
 @page "/headless-e2e/flows"
 @page "/headless-e2e/review"
 @page "/headless-e2e/results"
-@page "/headless-e2e/setup"
 @using BirkNext.HeadlessE2E
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
@@ -21,13 +20,15 @@
     credential), the pull request is opened from Azure DevOps' prefilled page, and results come from the TRX file the tester chooses.
     Norwegian page. BirkNext.Ui only. Setup above the actions, results below. Hidden when Feature Visibility says so.
     Integration flows (2026-12-14): «Generer og gjennomgå» marks them (nightly only, changes data), «Resultater» shows each run as a chain (stage,
-    state, followed reference, time used) and «Oppsett» chooses the synthetic child (marked for integration flows) and reporter, lists the
+    state, followed reference, time used) and Test Data chooses the synthetic child (marked for integration flows) and reporter, lists the
     variables the nightly run needs and shows their prerequisites — never ready before an imported run proves them.
     2026-12-15 (layout): Oversikt groups the prerequisites (Denne maskinen / Azure DevOps / QA og testkonto / Integrasjonsflyter) with what is
     open first and what is in order folded («9 i orden»), one plain empty state or a compact table for the latest results, one line for the
-    testflyter (the history folded) and «Neste steg» as one compact callout. Oppsett is a column of titled cards with labels above inputs;
-    the variable table, the other identities and the integration flows are folded, and a field shows its own status (the list lives on
-    Oversikt). Every section has the same readable width.
+    testflyter (the history folded) and «Neste steg» as one compact callout. Every section has the same readable width.
+    2026-12-15 (Oppsett removed, user-approved): the repository is the Git Sources link with the role «Test automation» and the pipeline values (variable group, identities, the
+    ID-porten TEST variable names) are in System Settings › Azure DevOps › Pipelines; the QA environment is the active Target Environment (Oversikt shows it read-only and compares it with the saved
+    one, never switching silently), and the test children are marked in Test Data. /headless-e2e/setup and ?tab=setup go to Oversikt.
+    «Sjekk oppsettet» is a compact action on Oversikt above the prerequisites; each prerequisite links straight to where it is fixed.
 *@
 <PageTitle>Headless E2E</PageTitle>
 
@@ -59,7 +60,6 @@
         else if (View == H.FlowsView) { @FlowsView() }
         else if (View == H.ReviewView) { @ReviewView() }
         else if (View == H.ResultsView) { @ResultsView() }
-        else if (View == H.SetupView) { @SetupView() }
         else { @OverviewView() }
     }
 </div>
@@ -72,31 +72,22 @@
     private IReadOnlyList<HeadlessE2eRunView> _runs = [];
     private string? _runId;
     private HeadlessE2eSettingsView? _settings;
-    private IReadOnlyList<HeadlessE2eTargetInput> _targets = [];
+    private H.EnvironmentState? _env;
+    private string? _envMessage;
     private HeadlessE2ePrepareResult? _prepared;
     private HeadlessE2eSendResult? _sent;
     private HeadlessE2eImportResult? _imported;
     private string _approvedBy = "";
     private bool _confirmOverwrite;
-    // Oppsett form
-    private string _repoUrl = "", _branch = "", _group = "", _account = "", _targetId = "";
-    private bool _roleConfirmed;
-    private string _integrationChild = "", _integrationReporter = "", _integrationRegistrering = "";
-    private bool _integrationChildMarked;
-    private List<IdentityRow> _identities = [];
     private HeadlessE2eSetupCheck? _setupCheck;
     private string? _setupCheckError;
     private HeadlessE2eSendCheck? _sendCheck;
     private string? _sendCheckError;
     private string? _pipelineError;
 
-    /// <summary>A named identity on Oppsett being edited (the test account is not edited here).</summary>
-    private sealed class IdentityRow { public string Name = "", Account = ""; }
-    private IReadOnlyList<string> _settingsErrors = [];
-    private bool _settingsSaved;
     private string _view = H.OverviewView;
     // Folded parts: the state the browser reports (kit Details, @ondetailstoggle), never flipped by anything else.
-    private bool _doneOpen, _historyOpen, _identitiesOpen, _integrationOpen, _variablesOpen;
+    private bool _doneOpen, _historyOpen;
 
     private string View => _view;
 
@@ -110,6 +101,8 @@
         }
         Features.Changed += OnFeaturesChanged;
         Nav.LocationChanged += OnLocationChanged;
+        // 2026-12-15: the old «Oppsett» address (?tab=setup; /headless-e2e/setup is HeadlessE2eSetupRedirect) goes to Oversikt.
+        if (H.IsOldSetupAddress(Nav.ToBaseRelativePath(Nav.Uri))) Nav.NavigateTo("/" + H.Route, replace: true);
         _view = H.ViewOf(Nav.ToBaseRelativePath(Nav.Uri));
         if (Features.HeadlessE2E) await LoadAsync();
         _loaded = true;
@@ -119,6 +112,7 @@
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
+        if (H.IsOldSetupAddress(Nav.ToBaseRelativePath(e.Location))) { Nav.NavigateTo("/" + H.Route, replace: true); return; }
         var view = H.ViewOf(Nav.ToBaseRelativePath(e.Location));
         if (view == _view) return;
         _view = view;
@@ -135,7 +129,7 @@
     private async Task LoadAsync()
     {
         string? error = null;
-        if (View is H.OverviewView or H.ReviewView or H.SetupView)
+        if (View is H.OverviewView or H.ReviewView)
         {
             var (overview, e) = await Api.OverviewAsync();
             if (overview is not null) _overview = overview; else error = e;
@@ -150,31 +144,22 @@
             var (runs, e) = await Api.RunsAsync();
             if (runs is not null) { _runs = runs; _runId ??= runs.FirstOrDefault()?.Id; } else error = e;
         }
-        if (View is H.SetupView or H.ReviewView)
+        if (View is H.OverviewView or H.ReviewView)
         {
             var (settings, e) = await Api.SettingsAsync();
-            if (settings is not null) { _settings = settings; FillForm(settings); } else error ??= e;
-            if (View == H.SetupView) _targets = H.Targets(await ProfilesAsync());
+            if (settings is not null) _settings = settings; else error ??= e;
         }
+        if (View == H.OverviewView) _env = H.Environment(await ActiveProfileAsync(), _settings?.Target);
         _error = error;
     }
 
-    /// <summary>The Target Environments of this browser (read only; never changed here).</summary>
-    private async Task<IReadOnlyList<FrontendAnalysisProfile>> ProfilesAsync()
+    /// <summary>The active Target Environment of this browser (read only; changed only in Target Environments).</summary>
+    private async Task<FrontendAnalysisProfile?> ActiveProfileAsync()
     {
-        if (Services.GetService<IFrontendAnalysisSettingsService>() is not { } settings) return [];
+        if (Services.GetService<IFrontendAnalysisSettingsService>() is not { } settings) return null;
         try { if (!settings.IsLoaded) await settings.LoadAsync(JS); }
-        catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { return []; }
-        return settings.Settings.Profiles;
-    }
-
-    private void FillForm(HeadlessE2eSettingsView s)
-    {
-        _repoUrl = s.RepositoryUrl; _branch = s.TargetBranch; _group = s.VariableGroup; _account = s.TestAccount;
-        _targetId = s.Target?.Id ?? ""; _roleConfirmed = s.RoleConfirmedByUser;
-        _integrationChild = s.IntegrationChild; _integrationChildMarked = s.IntegrationChildMarked; _integrationReporter = s.IntegrationReporter;
-        _integrationRegistrering = s.IntegrationChildRegistrering;
-        _identities = [.. s.Identities.Where(i => !i.Primary).Select(i => new IdentityRow { Name = i.Name, Account = i.Account })];
+        catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { return null; }
+        return settings.ActiveProfile;
     }
 
     // ── Oversikt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -182,12 +167,22 @@
     private RenderFragment OverviewView() => __builder =>
     {
         var overview = _overview ?? new HeadlessE2eOverview();
+        var prerequisites = _env is { } env ? H.Effective(overview.Prerequisites, env) : overview.Prerequisites;
         @if (overview.NextStep is { } next) { @NextStepCard(next) }
+        @EnvironmentCard()
         <section class="hle-section" aria-labelledby="he-prereq-h" data-testid="he-overview">
             <h2 id="he-prereq-h">Forutsetninger</h2>
-            <p class="hle-muted">Det som må være på plass før testene kan kjøre. Grønt betyr at BirkNext har sett det selv (en push eller en importert kjøring); det du har bekreftet, står som «Bekreftet av bruker».</p>
-            <StatusSummary Headline="@H.Headline(overview.Prerequisites)" Status="@H.Overall(overview.Prerequisites)" HeadlineTestId="he-prereq-headline" />
-            @Prerequisites(overview.Prerequisites)
+            <p class="hle-muted">Det som må være på plass før testene kan kjøre. Grønt betyr at BirkNext har sett det selv (en push eller en importert kjøring); det du har bekreftet, står som «Bekreftet av bruker». Hver rad lenker dit du retter den.</p>
+            <div class="hle-row" data-testid="he-setup-check-bar">
+                <Button Size="UiSize.Sm" Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy"
+                        Title="@(_busy ? "Venter på BirkNext …" : "Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes")"
+                        data-testid="he-setup-check">Sjekk oppsettet</Button>
+                <span class="hle-muted">Sjekker git, repoet, testkontoen, Test Data og variabelnavnene. Ingenting sendes.</span>
+            </div>
+            @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-setup-check-error">@checkError</Alert> }
+            @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
+            <StatusSummary Headline="@H.Headline(prerequisites)" Status="@H.Overall(prerequisites)" HeadlineTestId="he-prereq-headline" />
+            @Prerequisites(prerequisites)
         </section>
 
         <section class="hle-section" aria-labelledby="he-latest-h" data-testid="he-latest">
@@ -229,6 +224,78 @@
             </section>
         }
     };
+
+    /// <summary>The QA environment (2026-12-15): the active Target Environment, read-only here. A non-QA active environment is missing; a saved
+    /// one that differs from the active one is said plainly, and only «Bruk det aktive miljøet» changes it.</summary>
+    private RenderFragment EnvironmentCard() => __builder =>
+    {
+        var env = _env;
+        <div class="hle-env" data-testid="he-environment" data-kind="@(env?.Kind.ToString() ?? "Unknown")">
+            @switch (env?.Kind)
+            {
+                case H.EnvironmentKind.Saved:
+                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Kjører mot: <strong>@env.ActiveName</strong></span>
+                        <Tag Text="QA" Color="UiColor.Info" Title="Typen i Target Environments" /></p>
+                    break;
+                case H.EnvironmentKind.Differs:
+                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Lagret: <strong>@env.Saved!.Name</strong>, aktivt nå: <strong>@env.ActiveName</strong>. Testene kjører mot det lagrede til du velger.</span></p>
+                    break;
+                case H.EnvironmentKind.NotSaved:
+                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Aktivt QA-miljø: <strong>@env.ActiveName</strong> – ikke tatt i bruk for Headless E2E ennå.</span></p>
+                    break;
+                case H.EnvironmentKind.NotQa:
+                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Mangler: velg et QA-miljø som aktivt i Target Environments. Det aktive er «@env.ActiveName» (@env.ActiveType).</span></p>
+                    break;
+                default:
+                    <p class="hle-row" data-testid="he-environment-text"><Icon Name="IconName.Globe" /> <span>Mangler: velg et QA-miljø som aktivt i Target Environments.</span></p>
+                    break;
+            }
+            <div class="hle-row">
+                @if (env is { Kind: H.EnvironmentKind.Differs or H.EnvironmentKind.NotSaved, Active: { } active })
+                {
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => UseActiveEnvironmentAsync(active)" Busy="@_busy" Disabled="@_busy"
+                            Title="@(_busy ? "Venter på BirkNext …" : $"Testene kjører mot «{active.Name}» fra nå av. Lagres bare på denne maskinen")" data-testid="he-environment-use">Bruk det aktive miljøet</Button>
+                }
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@H.TargetEnvironmentsSettingsHref" Title="Velg hvilket miljø som er aktivt i System Settings › Target Environments" data-testid="he-environment-change">Endre i Target Environments</Button>
+            </div>
+            @if (_envMessage is { } envMessage) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="he-environment-error">@envMessage</Alert> }
+            @RepositoryLine()
+        </div>
+    };
+
+    /// <summary>2026-12-15 (user: reuse Git Sources): which repository the tests are written to — the Git Sources link with the role «Test
+    /// automation» — and where it is changed; without a link, the one action that opens Git Sources with the form open. Never greener: the
+    /// prerequisite row says whether write access has been seen.</summary>
+    private RenderFragment RepositoryLine() => __builder =>
+    {
+        if (_settings is not { } s) return;
+        if (s.RepositoryLinked && s.RepositoryUrl.Length > 0)
+        {
+            <p class="hle-row" data-testid="he-repository-text"><Icon Name="IconName.Branching" /> <span>Skriver til: <strong>@(s.RepositoryName.Length > 0 ? s.RepositoryName : s.RepositoryUrl)</strong> (målgren @s.TargetBranch)</span>
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@H.GitSourcesHref" Title="@($"{s.RepositoryUrl} – koblet med rollen «Test automation» i System Settings › Git Sources")" data-testid="he-repository-change">Endre i System Settings › Git Sources</Button></p>
+        }
+        else
+        {
+            <p class="hle-row" data-testid="he-repository-text"><Icon Name="IconName.Branching" /> <span>Mangler: ingen repo er koblet for testautomatisering.</span>
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Link" Href="@H.LinkRepositoryHref" Title="Åpner System Settings › Git Sources med skjemaet for test-automatiseringsrepoet (M2lbE2eTests)" data-testid="he-repository-link">Koble test-automatiseringsrepoet</Button></p>
+        }
+    };
+
+    private async Task UseActiveEnvironmentAsync(HeadlessE2eTargetInput active)
+    {
+        if (_settings is not { } settings) return;
+        _busy = true; _envMessage = null;
+        try
+        {
+            var (saved, errors) = await Api.SaveSettingsAsync(H.UpdateFrom(settings) with { Target = active });
+            if (saved is null) { _envMessage = string.Join(" ", errors); return; }
+            _settings = saved;
+            _env = H.Environment(await ActiveProfileAsync(), saved.Target);
+            var (overview, _) = await Api.OverviewAsync();
+            if (overview is not null) _overview = overview;
+        }
+        finally { _busy = false; }
+    }
 
     /// <summary>«Neste steg»: the one next action (setup → flow → approve → send → pipeline → results), with the place to do it, in one compact callout.</summary>
     private RenderFragment NextStepCard(HeadlessE2eNextStep next) => __builder =>
@@ -355,17 +422,6 @@
                 </CheckRow>
             }
         </CheckList>
-    };
-
-    /// <summary>A field's own status on Oppsett (the whole list lives on Oversikt): the prerequisite's words and colour, never greener.</summary>
-    private RenderFragment FieldStatus(string key, string label) => __builder =>
-    {
-        @if ((_overview?.Prerequisites ?? []).FirstOrDefault(p => p.Key == key) is { } p)
-        {
-            <FactRow Label="@label" Class="hle-field-status" data-testid="he-prereq" data-key="@p.Key" data-state="@p.State" data-status="@H.CheckOf(p.State)">
-                <Tag Text="@p.StateText" Color="@H.Color(p.State)" Title="@($"{p.Detail}{(p.FixText is { Length: > 0 } fix ? $" {fix}" : "")}")" />
-            </FactRow>
-        }
     };
 
     private RenderFragment FlowResult(HeadlessE2eFlowResultView flow, bool open) => __builder =>
@@ -503,7 +559,8 @@
             @if (_settings is { } s)
             {
                 <DescriptionList WideTerms="true" data-testid="he-review-setup" Entries="@([new("Repo", s.RepositoryUrl, true), new("Målgren", s.TargetBranch, true), new("Variabelgruppe", s.VariableGroup), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" />
-                <p class="hle-muted"><a href="/@H.SetupRoute">Endre oppsett</a></p>
+                <p class="hle-muted"><a href="@H.GitSourcesHref" title="Repoet og målgrenen er koblingen med rollen «Test automation» i Git Sources" data-testid="he-review-git-sources">Endre repo og målgren i System Settings › Git Sources</a>
+                    · <a href="@H.PipelinesHref" title="Variabelgruppen og identitetene står i Azure DevOps › Pipelines" data-testid="he-review-pipelines">Endre variabelgruppen i System Settings › Azure DevOps › Pipelines</a></p>
             }
             @if (_overview?.GenerationProblems is { Count: > 0 } problems)
             {
@@ -707,164 +764,6 @@
         finally { _busy = false; }
     }
 
-    // ── Oppsett ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private RenderFragment SetupView() => __builder =>
-    {
-        var s = _settings ?? new HeadlessE2eSettingsView();
-        <section class="hle-section hle-setup" aria-labelledby="he-setup-h" data-testid="he-setup">
-            <h2 id="he-setup-h">Oppsett</h2>
-            <p class="hle-muted">Hvor testene skrives, og hvem de kjører som. Ingen passord eller token legges inn her: git logger inn med Git Credential Manager, og testkontoens passord ligger bare i variabelgruppen i Azure DevOps. Status for alt samlet står under <a href="/@H.Route">Oversikt</a>.</p>
-
-            <Card Title="Sjekk oppsettet" Icon="IconName.CheckmarkCircle" Compact="true" data-testid="he-setup-check-card"
-                  Description="Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes.">
-                <ChildContent>
-                    <div><Button Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Sjekker oppsettet på denne maskinen. Lagre endringer først")" data-testid="he-setup-check">Sjekk oppsettet</Button></div>
-                    @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" data-testid="he-setup-check-error">@checkError</Alert> }
-                    @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
-                </ChildContent>
-            </Card>
-
-            <Card Title="Repo" Icon="IconName.Branching" data-testid="he-setup-repo">
-                <FormStack>
-                    <TextInput Label="Repo-adresse" Help="Azure DevOps-repoet testene skrives til" Placeholder="https://dev.azure.com/…/_git/M2lbE2eTests" @bind-Value="_repoUrl" TestId="he-repo-url" />
-                    @FieldStatus("repository", "Skrivetilgang")
-                    <TextInput Label="Målgren" Help="Grenen pull requesten går mot. BirkNext sender aldri direkte hit" Placeholder="main" @bind-Value="_branch" TestId="he-target-branch" />
-                </FormStack>
-                <DescriptionList WideTerms="true" Entries="@([new("Git på denne maskinen", s.GitVersion is { } v ? $"Git {v}{(s.CredentialManagerFound ? " med Git Credential Manager" : " – Git Credential Manager ikke funnet")}" : "Ikke funnet"), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" data-testid="he-git" />
-            </Card>
-
-            <Card Title="Pipeline" Icon="IconName.Rocket" data-testid="he-setup-pipeline">
-                <FormStack>
-                    <TextInput Label="Variabelgruppe" Help="Variabelgruppen i Pipelines › Library som har den hemmelige E2E_TEST_PASSWORD" Placeholder="M2lbE2eTests" @bind-Value="_group" TestId="he-variable-group" />
-                    @FieldStatus("secret", "Passordet i gruppen")
-                </FormStack>
-                <p class="hle-muted">Legg inn <code>@HeadlessE2eNames.PasswordVariable</code> som hemmelig verdi i gruppen, og gi pipelinen tilgang til gruppen. Passordet havner aldri i koden, i testdata/qa.json eller i låsefilen.</p>
-            </Card>
-
-            <Card Title="Testkonto og miljø" Icon="IconName.Person" data-testid="he-setup-account">
-                <FormStack>
-                    <TextInput Label="Testkonto" Help="Kontoen testene logger inn som (en adresse, aldri et passord)" Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"tom = {u} (fra uinnlogget pålogging)" : "for eksempel testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
-                    @if (_targets.Count == 0)
-                    {
-                        <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="he-no-targets">Ingen QA-, test- eller dev-miljøer i Target Environments i denne nettleseren. <a href="/@NavigationCatalog.TargetEnvironmentsRoute">Åpne Target Environments</a>.</Alert>
-                    }
-                    <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, t.Name.Contains($"{t.Type}", StringComparison.OrdinalIgnoreCase) ? t.Name : $"{t.Name} ({t.Type})"))])"
-                            Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
-                    @FieldStatus("environment", "Status for miljøet")
-                </FormStack>
-                <div class="hle-switches">
-                    <Switch Label="Testflyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Alltid på: en testflyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne testflyten oppretter data»." data-testid="he-read-only" title="Låst: kan ikke slås av" />
-                    <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
-                    @FieldStatus("role", "Rollen")
-                </div>
-            </Card>
-
-            @IdentitiesSetup(s)
-
-            @IntegrationSetup(s)
-
-            <ActionBar Label="Lagre oppsett" DisabledReason="@(_busy ? "Lagrer …" : null)">
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="@(_busy ? "Lagrer …" : "Lagrer oppsettet på denne maskinen")" data-testid="he-save">Lagre</Button>
-            </ActionBar>
-            @if (_settingsErrors.Count > 0)
-            {
-                <Alert Severity="AlertSeverity.Warning" Title="Ikke lagret" data-testid="he-settings-errors"><ul class="hle-list">@foreach (var e in _settingsErrors) { <li>@e</li> }</ul></Alert>
-            }
-            else if (_settingsSaved)
-            {
-                <Alert Severity="AlertSeverity.Success" data-testid="he-settings-saved">Oppsettet er lagret.</Alert>
-            }
-        </section>
-    };
-
-    /// <summary>Integration flows (folded): the variables the nightly run reads (names only, folded, copyable), the synthetic child and reporter
-    /// (by alias) and the approved apps, each field with its own status. The whole list of prerequisites lives on Oversikt.</summary>
-    private RenderFragment IntegrationSetup(HeadlessE2eSettingsView s) => __builder =>
-    {
-        var variables = HeadlessE2eIntegrationNames.Variables;
-        <Details Summary="Integrasjonsflyter (Altinn TT02)" Icon="IconName.ArrowRightLeft" Open="@_integrationOpen" OpenChanged="v => _integrationOpen = v" Class="hle-fold"
-                 SummaryTitle="Barnet, innsenderen og variablene for de nattlige integrasjonsflytene. Bare nødvendig for «Skolenærvær rapport»" data-testid="he-integration-setup">
-            <p class="hle-muted">Integrasjonsflyter sender inn i Altinn TT02 som en syntetisk innsender og endrer data i TT02/QA. De kjøres bare om natten, med et eget syntetisk barn som ingen annen test bruker. Identifikatorene og ID-porten TEST-klienten ligger bare i variabelgruppen; her velges alias.</p>
-            @FieldStatus("integration-client", "ID-porten TEST-klienten")
-            <Details Summary="@($"Variabler i {s.VariableGroup} for den nattlige kjøringen ({variables.Count})")" Quiet="true" Open="@_variablesOpen" OpenChanged="v => _variablesOpen = v"
-                     SummaryTitle="Navnene på variablene du legger inn i variabelgruppen i Azure DevOps. Verdiene legges aldri inn i BirkNext" data-testid="he-integration-variables-fold">
-                <CopyText Label="Variabelnavn" Text="@string.Join("\n", variables.Select(v => v.Name))" CopyLabel="Kopier navnene" CopyTooltip="Kopierer navnene, ett per linje, til variabelgruppen; ingen verdier"
-                          CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-integration-variable-names" />
-                <Table Caption="Variabler for integrasjonsflyter" Compact="true" Stacked="true" Class="hle-narrow-table" data-testid="he-integration-variables">
-                    <thead><tr><th scope="col">Variabel</th><th scope="col">Hemmelig</th></tr></thead>
-                    <tbody>
-                        @foreach (var (name, secret) in variables)
-                        {
-                            <tr><th scope="row"><code>@name</code></th><td data-label="Hemmelig">@(secret ? "Ja – merk den som hemmelig" : "Nei")</td></tr>
-                        }
-                    </tbody>
-                </Table>
-                <p class="hle-muted">Bruk den samme ID-porten TEST-klienten som Integration Quality Review › Altinn-testkonfigurasjon. Verdiene legges bare i variabelgruppen, aldri i BirkNext, i koden eller i testdata/qa.json.</p>
-            </Details>
-            <FormStack>
-                <Select Label="Syntetisk barn" Help="Fra Test Data › Altinn. Et vanlig QA-barn som B022-0059 kan aldri brukes"
-                        Items="@([new Select.Item("", "Velg barn"), .. s.IntegrationChildOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
-                        Value="@_integrationChild" ValueChanged="@(v => { if (v != _integrationChild) _integrationChildMarked = false; _integrationChild = v; })" TestId="he-integration-child" />
-                <Checkbox Label="Barnet er merket for integrasjonsflyter" Checked="@_integrationChildMarked" CheckedChanged="on => _integrationChildMarked = on"
-                          Disabled="@(_integrationChild.Length == 0)" title="@(_integrationChild.Length == 0 ? "Velg barnet først" : "Ditt ord for at barnet er syntetisk og bare brukes av nattlige kjøringer")"
-                          Description="Bekreft at barnet er et syntetisk Test-Norge-barn som bare de nattlige kjøringene bruker. Et nytt barn må merkes på nytt." TestId="he-integration-child-marked" />
-                @FieldStatus("integration-child", "Barnet")
-                <TextInput Label="barnRegistreringId for barnet i M2LB QA" Help="Rapportlesingen (reportMonth) trenger den. En GUID for det syntetiske barnet; aldri et vanlig QA-barn"
-                           Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="_integrationRegistrering" TestId="he-integration-registrering" />
-                @FieldStatus("integration-viewreport", "Lesetilgang til rapporten")
-                <p class="hle-muted" data-testid="he-integration-dataset">Datasett: @s.IntegrationDataset</p>
-                <Select Label="Syntetisk innsender (ID-porten TEST)" Help="TestID-personen med PRIV i Altinn TT02, fra Test Data › Altinn"
-                        Items="@([.. s.IntegrationReporterOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
-                        Value="@_integrationReporter" ValueChanged="@(v => _integrationReporter = v)" TestId="he-integration-reporter" />
-                @FieldStatus("integration-reporter", "Innsenderen")
-            </FormStack>
-            <DescriptionList WideTerms="true" data-testid="he-integration-apps"
-                             Entries="@([new("Godkjente Altinn-apper", s.ApprovedAltinnApps.Count > 0 ? string.Join(", ", s.ApprovedAltinnApps) : "Ingen (backend AltinnTesting:ApprovedApps)", true, "Bare TT02; produksjon er alltid stengt")])" />
-            @FieldStatus("integration-app", "Appen")
-        </Details>
-    };
-
-    /// <summary>The named identities: the test account first (read here), then each other identity with its own password variable and state;
-    /// the other identities are edited in a fold.</summary>
-    private RenderFragment IdentitiesSetup(HeadlessE2eSettingsView s) => __builder =>
-    {
-        <Card Title="Identiteter" Icon="IconName.Person" data-testid="he-identities"
-              Description="Et steg kan logge inn som en annen identitet enn testkontoen, for eksempel en uten tilgang til graderte barn (Kode 6/7). Hver identitet har sitt eget passord som hemmelig variabel i variabelgruppen.">
-            <Table Caption="Identiteter" Compact="true" Stacked="true" data-testid="he-identity-table">
-                <thead><tr><th scope="col">Navn</th><th scope="col">Konto</th><th scope="col">Passord (variabel)</th><th scope="col">Tilstand</th></tr></thead>
-                <tbody>
-                    @foreach (var identity in s.Identities)
-                    {
-                        <tr data-testid="he-identity" data-name="@identity.Name" data-state="@identity.State">
-                            <th scope="row">@identity.Name @if (identity.Primary) { <Tag Text="Testkontoen" Title="Hovedidentiteten; endres under Testkonto og miljø" /> }</th>
-                            <td data-label="Konto">@(identity.Account.Length > 0 ? identity.Account : "–")</td>
-                            <td data-label="Passord (variabel)"><code>@identity.PasswordVariable</code></td>
-                            <td data-label="Tilstand"><Tag Text="@identity.StateText" Color="@H.Color(identity.State)" Title="@identity.Detail" data-testid="he-identity-state" /></td>
-                        </tr>
-                    }
-                </tbody>
-            </Table>
-            <p class="hle-muted">En identitet står som «mangler» til den er satt opp, og som bekreftet først når en kjøring har logget inn som den.</p>
-            <Details Summary="@($"Andre identiteter ({_identities.Count})")" Quiet="true" Open="@_identitiesOpen" OpenChanged="v => _identitiesOpen = v"
-                     SummaryTitle="Legg til, endre eller fjern identiteter ved siden av testkontoen. Lagre for å ta dem i bruk" data-testid="he-identities-fold">
-                @for (var i = 0; i < _identities.Count; i++)
-                {
-                    var row = _identities[i];
-                    var index = i;
-                    <div class="hle-identity-row" data-testid="he-identity-row">
-                        <FormStack Row="true" Class="hle-grow">
-                            <TextInput Label="Navn" Help="Små bokstaver, tall og bindestrek, f.eks. testbruker-begrenset" @bind-Value="row.Name" TestId="@($"he-identity-name-{index}")" />
-                            <TextInput Label="Konto" Help="Adressen identiteten logger inn med; aldri et passord" @bind-Value="row.Account" TestId="@($"he-identity-account-{index}")" />
-                        </FormStack>
-                        <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => _identities.Remove(row)" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Fjerner identiteten når du lagrer. Steg som bruker den, blir blokkert til den er satt opp igjen")" data-testid="he-identity-remove">Fjern</Button>
-                    </div>
-                }
-                <div><Button Icon="IconName.Plus" Size="UiSize.Sm" OnClick="() => _identities.Add(new IdentityRow())" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Legger til en tom rad. Lagre for å ta den i bruk")" data-testid="he-identity-add">Legg til identitet</Button></div>
-            </Details>
-        </Card>
-    };
-
     private RenderFragment CheckItems(IReadOnlyList<HeadlessE2eCheckItem> items, string label, string testId) => __builder =>
     {
         <CheckList Compact="true" Label="@label" data-testid="@testId">
@@ -888,27 +787,6 @@
     {
         _busy = true;
         try { (_setupCheck, _setupCheckError) = await Api.SetupCheckAsync(); }
-        finally { _busy = false; }
-    }
-
-    private async Task SaveAsync()
-    {
-        _busy = true; _settingsSaved = false;
-        try
-        {
-            var target = _targets.FirstOrDefault(t => t.Id == _targetId) ?? (_targetId == _settings?.Target?.Id ? _settings?.Target : null);
-            var (saved, errors) = await Api.SaveSettingsAsync(new HeadlessE2eSettingsUpdate(_repoUrl.Trim(), _branch.Trim(), _group.Trim(),
-                string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(), target, _roleConfirmed,
-                _integrationChild, _integrationChild.Length > 0 && _integrationChildMarked, string.IsNullOrWhiteSpace(_integrationReporter) ? null : _integrationReporter,
-                _integrationRegistrering.Trim(), [.. _identities.Where(i => i.Name.Trim().Length > 0).Select(i => new HeadlessE2eIdentityInput(i.Name.Trim(), i.Account.Trim()))]));
-            _settingsErrors = errors;
-            if (saved is not null)
-            {
-                _settings = saved; FillForm(saved); _settingsSaved = true;
-                var (overview, _) = await Api.OverviewAsync();
-                if (overview is not null) _overview = overview;
-            }
-        }
         finally { _busy = false; }
     }
 }

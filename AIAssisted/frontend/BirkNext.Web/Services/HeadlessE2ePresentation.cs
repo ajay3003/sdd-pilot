@@ -14,7 +14,19 @@ public static class HeadlessE2ePresentation
     public const string FlowsRoute = "headless-e2e/flows";
     public const string ReviewRoute = "headless-e2e/review";
     public const string ResultsRoute = "headless-e2e/results";
+    /// <summary>2026-12-15: the old «Oppsett» address; it redirects to Oversikt (the repository is the Git Sources link with the role «Test
+    /// automation», the variable group and identities are in System Settings › Azure DevOps › Pipelines, the QA environment is the active Target
+    /// Environment, the test children are in Test Data).</summary>
     public const string SetupRoute = "headless-e2e/setup";
+    /// <summary>System Settings › Git Sources, at the «Test automation repository» card.</summary>
+    public const string GitSourcesHref = "/admin/system-settings?section=git-sources#gss-test-automation";
+    /// <summary>Opens Git Sources with the test automation form open (no repository linked yet).</summary>
+    public const string LinkRepositoryHref = BirkNext.GitSources.GitTestAutomation.LinkHref;
+    /// <summary>System Settings › Azure DevOps › Pipelines (variable group, identities, ID-porten TEST names).</summary>
+    public const string PipelinesHref = "/admin/system-settings?section=azure-devops&tab=pipelines";
+    public const string TargetEnvironmentsSettingsHref = "/" + NavigationCatalog.TargetEnvironmentsRoute;
+    public const string TestDataChildHref = "/test-data?asset=qa-testbarn#td-headless-role";
+    public const string TestDataIntegrationHref = "/test-data?section=messages#td-headless-integration";
     public const string FeatureVisibilityHref = "/admin/system-settings?section=feature-visibility";
     public const string TargetEnvironmentsHref = "/target-environments";
     public const string TestDataHref = "/test-data";
@@ -23,7 +35,6 @@ public static class HeadlessE2ePresentation
     public const string FlowsView = "flows";
     public const string ReviewView = "review";
     public const string ResultsView = "results";
-    public const string SetupView = "setup";
 
     /// <summary>2026-12-15: one testflyt on its own (Testflyter › detail), the deep link the list, Teknisk testing and the guide use.</summary>
     public static string FlowHref(string flowId) => $"/{FlowsRoute}?flow={Uri.EscapeDataString(flowId)}";
@@ -36,7 +47,6 @@ public static class HeadlessE2ePresentation
             FlowsRoute => FlowsView,
             ReviewRoute => ReviewView,
             ResultsRoute => ResultsView,
-            SetupRoute => SetupView,
             _ => OverviewView,
         };
     }
@@ -47,7 +57,6 @@ public static class HeadlessE2ePresentation
         new(FlowsView, "Testflyter", IconName.Branching, Href: "/" + FlowsRoute, Tip: "Testflytene BirkNext genererer tester for: steg eller stadier, inndata og sjekker"),
         new(ReviewView, "Generer og gjennomgå", IconName.FileCode, Href: "/" + ReviewRoute, Tip: "Lag testene, se endringene og send dem som en gren til M2lbE2eTests"),
         new(ResultsView, "Resultater", IconName.TestFlask, Href: "/" + ResultsRoute, Tip: "Importer TRX-filen fra pipelinen og se resultatet per testflyt og steg"),
-        new(SetupView, "Oppsett", IconName.Cog, Href: "/" + SetupRoute, Tip: "Repo, målgren, variabelgruppe, testkonto og QA-miljø"),
     ];
 
     // ── «Slik gjør du» (2026-12-14): each tab and each «Neste steg» links to its part of «Slik lager du automatiserte headless-tester» ──
@@ -58,7 +67,6 @@ public static class HeadlessE2ePresentation
         FlowsView => ("headless-e2e-testflyt", "Slik lager du en testflyt fra testplan, lagrede kall, kode eller for hånd, og hva «Klar for generering» betyr"),
         ReviewView => ("headless-e2e-generer", "Slik genererer, sjekker og sender du testene, og hva den som godkjenner pull requesten ser på"),
         ResultsView => ("headless-e2e-resultater", "Slik laster du ned og importerer TRX-filen, og hva statusene betyr"),
-        SetupView => ("headless-e2e-oppsett", "Slik setter du opp git, Oppsett, variabelgruppen, pipelinen og testbrukerne, klikk for klikk"),
         _ => ("headless-e2e-innhold", "Hele veien fra tom maskin til resultater på testtilfellene, steg for steg"),
     };
 
@@ -75,10 +83,76 @@ public static class HeadlessE2ePresentation
 
     /// <summary>Every guide anchor these pages link to (HeadlessE2eGuideLinkTests checks each exists in the guide).</summary>
     public static IReadOnlyList<string> GuideAnchors =>
-        [.. new[] { OverviewView, FlowsView, ReviewView, ResultsView, SetupView }.Select(v => GuideFor(v).Anchor)
+        [.. new[] { OverviewView, FlowsView, ReviewView, ResultsView }.Select(v => GuideFor(v).Anchor)
             .Concat(new[] { "setup", "flow", "approve", "send", "pipeline", "results", "done" }.Select(k => GuideForNextStep(k).Anchor)).Distinct()];
 
     public static string GuideHref(string anchor) => UserGuideContent.Href(anchor);
+
+    /// <summary>True when <paramref name="relativePath"/> is the old «Oppsett» address (/headless-e2e/setup or ?tab=setup); it goes to Oversikt.</summary>
+    public static bool IsOldSetupAddress(string relativePath)
+    {
+        var path = relativePath.Split('?', '#')[0].Trim('/').ToLowerInvariant();
+        var query = relativePath.Contains('?') ? relativePath[(relativePath.IndexOf('?') + 1)..].Split('#')[0] : "";
+        return path == SetupRoute || query.Split('&').Any(q => q.Equals("tab=setup", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A full settings update from what is saved, so one place (System Settings, Test Data, Oversikt) changes only its own fields;
+    /// integration values null = keep, identities null = keep.</summary>
+    public static HeadlessE2eSettingsUpdate UpdateFrom(HeadlessE2eSettingsView s) =>
+        new(s.RepositoryUrl, s.TargetBranch, s.VariableGroup, s.TestAccount.Length > 0 ? s.TestAccount : null, s.Target, s.RoleConfirmedByUser);
+
+    // ── The QA environment (2026-12-15): the active Target Environment, never a separate choice ──
+
+    public enum EnvironmentKind { NoActive, NotQa, NotSaved, Saved, Differs }
+
+    /// <summary>What Oversikt says about the QA environment: the active Target Environment is used; a non-QA one is missing; a saved one that
+    /// differs from the active one is said plainly and never switched silently.</summary>
+    public sealed record EnvironmentState(EnvironmentKind Kind, HeadlessE2eTargetInput? Active, string? ActiveName, string? ActiveType, HeadlessE2eTargetInput? Saved)
+    {
+        public bool Usable => Kind is EnvironmentKind.Saved;
+    }
+
+    public static EnvironmentState Environment(FrontendAnalysisProfile? active, HeadlessE2eTargetInput? saved)
+    {
+        if (active is null) return new(EnvironmentKind.NoActive, null, null, null, saved);
+        var type = active.EnvironmentType.ToString();
+        var target = active.EnvironmentType == FrontendEnvironmentType.QA ? Targets([active]).FirstOrDefault() : null;
+        if (target is null) return new(EnvironmentKind.NotQa, null, active.Name, type, saved);
+        if (saved is null) return new(EnvironmentKind.NotSaved, target, active.Name, type, null);
+        return saved.Id == target.Id && saved.FrontendUrl == target.FrontendUrl && saved.ApiBaseUrl == target.ApiBaseUrl
+            ? new(EnvironmentKind.Saved, target, active.Name, type, saved)
+            : new(EnvironmentKind.Differs, target, active.Name, type, saved);
+    }
+
+    /// <summary>The prerequisites as Oversikt shows them: the «environment» row follows the active Target Environment, never greener than the
+    /// backend's row (a saved environment is not enough when the active one is not QA or differs).</summary>
+    public static IReadOnlyList<HeadlessE2ePrerequisite> Effective(IReadOnlyList<HeadlessE2ePrerequisite> list, EnvironmentState env)
+    {
+        HeadlessE2ePrerequisite? Row(HeadlessE2ePrerequisite p) => env.Kind switch
+        {
+            EnvironmentKind.NoActive => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Mangler",
+                Detail = "Ingen Target Environment er aktiv. Velg et QA-miljø som aktivt i Target Environments.", FixText = "Åpne Target Environments", FixHref = TargetEnvironmentsSettingsHref },
+            EnvironmentKind.NotQa => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Mangler",
+                Detail = $"Det aktive miljøet «{env.ActiveName}» ({env.ActiveType}) er ikke et QA-miljø med frontend- og API-adresse. Velg et QA-miljø som aktivt i Target Environments.",
+                FixText = "Åpne Target Environments", FixHref = TargetEnvironmentsSettingsHref },
+            EnvironmentKind.NotSaved => p with { State = HeadlessE2ePrerequisiteState.Missing, StateText = "Ikke tatt i bruk",
+                Detail = $"«{env.ActiveName}» er aktivt, men ikke tatt i bruk for Headless E2E ennå. Trykk «Bruk det aktive miljøet» på Oversikt.", FixText = null, FixHref = null },
+            EnvironmentKind.Differs => p with { State = HeadlessE2ePrerequisiteState.NotConfirmed, StateText = "Lagret er ikke det aktive",
+                Detail = $"Lagret: {env.Saved!.Name}, aktivt nå: {env.ActiveName}. Testene kjører mot det lagrede til du velger.", FixText = null, FixHref = null },
+            _ => null,
+        };
+        return [.. list.Select(p => p.Key == "environment" && Row(p) is { } row && Rank(row.State) <= Rank(p.State) ? row : p)];
+    }
+
+    /// <summary>Lower is worse: Missing &lt; NotConfirmed &lt; UserConfirmed &lt; Found &lt; Verified.</summary>
+    private static int Rank(HeadlessE2ePrerequisiteState state) => state switch
+    {
+        HeadlessE2ePrerequisiteState.Missing => 0,
+        HeadlessE2ePrerequisiteState.NotConfirmed => 1,
+        HeadlessE2ePrerequisiteState.UserConfirmed => 2,
+        HeadlessE2ePrerequisiteState.Found => 3,
+        _ => 4,
+    };
 
     // ── Phase 2: flow state (an approval state, not a test result) ──
 

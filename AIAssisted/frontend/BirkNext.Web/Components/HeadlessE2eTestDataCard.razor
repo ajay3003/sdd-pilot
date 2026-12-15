@@ -1,0 +1,163 @@
+@using BirkNext.HeadlessE2E
+@using BirkNext.Web.Services
+@using H = BirkNext.Web.Services.HeadlessE2ePresentation
+@inject IServiceProvider Services
+
+@*
+    Test Data › Headless E2E (2026-12-15, user-approved: the Headless E2E «Oppsett» tab is removed). English, like the Test Data page. Two places:
+    - Kind = Role, in the qa-testbarn item's details: the tester's confirmation «The test account sees test child B022-0059 in QA» (the user's word,
+      never a verification; the first green run confirms it).
+    - Kind = Integration, on Messages & XML: the synthetic child for integration flows (from Test Data › Altinn), its mark «Used by integration
+      flows» (the user's word; a new child must be marked again), its barnRegistreringId in M2LB QA and, read-only, the reporter in use (the default
+      from Test Data › Altinn; no separate choice).
+    Only these fields change; the rest of the Headless E2E settings are sent back as saved (same store and contract). Hidden when Feature Visibility
+    hides Headless E2E. BirkNext.Ui only.
+*@
+@if (Shown)
+{
+    @if (Kind == CardKind.Role)
+    {
+        <Card Title="Headless E2E" Icon="IconName.FileCode" Compact="true" HeadingLevel="4" Id="td-headless-role" data-testid="td-headless-role"
+              Description="Headless E2E tests sign in as the test account and read this test child in QA.">
+            @if (Body() is { } body) { @body }
+            else
+            {
+                <Checkbox Label="The test account sees test child B022-0059 in QA" Checked="@_roleConfirmed" CheckedChanged="on => _roleConfirmed = on" Disabled="@_busy"
+                          title="@(_busy ? "Saving …" : "Your word that the test account has a role in QA that can read this child (role and unit)")"
+                          Description="Confirmed by you. BirkNext does not check it itself; the first green Headless E2E run confirms it." TestId="td-headless-role-confirmed" />
+                <div class="hetd-row">
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveRoleAsync" Busy="@_busy" Disabled="@(_busy || _roleConfirmed == _settings!.RoleConfirmedByUser)"
+                            Title="@(_busy ? "Saving …" : _roleConfirmed == _settings!.RoleConfirmedByUser ? "Nothing changed" : "Saves your confirmation on this computer")" data-testid="td-headless-role-save">Save</Button>
+                    <Tag Text="@(_settings!.RoleConfirmedByUser ? "Confirmed by user" : "Not confirmed")" Color="@(_settings!.RoleConfirmedByUser ? UiColor.Info : UiColor.Warning)"
+                         Title="A confirmation is your word, never a verification" data-testid="td-headless-role-state" />
+                </div>
+                @Messages()
+            }
+        </Card>
+    }
+    else
+    {
+        <Card Title="Headless E2E integration flows" Icon="IconName.ArrowRightLeft" Id="td-headless-integration" data-testid="td-headless-integration"
+              Description="Integration flows (Skolenærvær rapport) submit to Altinn TT02 as a synthetic reporter and change data in TT02/QA. They run only at night, with their own synthetic child that no other test uses. Identifiers live only in the variable group; here you choose aliases.">
+            @if (Body() is { } body) { @body }
+            else
+            {
+                var s = _settings!;
+                <FormStack>
+                    <Select Label="Synthetic child" Help="From Test Data › Altinn. An ordinary QA child such as B022-0059 can never be used"
+                            Items="@([new Select.Item("", "Choose a child"), .. s.IntegrationChildOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
+                            Value="@_child" ValueChanged="@(v => { if (v != _child) _marked = false; _child = v; })" TestId="td-headless-child" />
+                    <Checkbox Label="Used by integration flows" Checked="@_marked" CheckedChanged="on => _marked = on" Disabled="@(_child.Length == 0 || _busy)"
+                              title="@(_child.Length == 0 ? "Choose the child first" : "Your word that the child is synthetic and used only by the nightly runs")"
+                              Description="Confirm that the child is a synthetic Test-Norge child only the nightly runs use. A new child must be marked again." TestId="td-headless-child-marked" />
+                    <TextInput Label="barnRegistreringId in M2LB QA" Help="The report read (reportMonth) needs it. The synthetic child's GUID; never an ordinary QA child"
+                               Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="_registrering" TestId="td-headless-registrering" />
+                </FormStack>
+                <DescriptionList WideTerms="true" data-testid="td-headless-reporter"
+                                 Entries="@([new("Reporter (ID-porten TEST)", s.IntegrationReporter.Length > 0 ? s.IntegrationReporter : "None in Test Data › Altinn", s.IntegrationReporter.Length > 0, "The default from Test Data › Altinn; no separate choice"),
+                                             new("Dataset", s.IntegrationDataset.Length > 0 ? s.IntegrationDataset : "–"),
+                                             new("Approved Altinn apps", s.ApprovedAltinnApps.Count > 0 ? string.Join(", ", s.ApprovedAltinnApps) : "None (backend AltinnTesting:ApprovedApps)", s.ApprovedAltinnApps.Count > 0, "TT02 only; production is always closed")])" />
+                <div class="hetd-row">
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveIntegrationAsync" Busy="@_busy" Disabled="@(_busy || !IntegrationChanged)"
+                            Title="@(_busy ? "Saving …" : !IntegrationChanged ? "Nothing changed" : "Saves the child, its mark and barnRegistreringId on this computer")" data-testid="td-headless-integration-save">Save</Button>
+                    @if (s.IntegrationChildMarked && s.IntegrationChild.Length > 0)
+                    {
+                        <Tag Text="Used by integration flows" Color="UiColor.Info" Title="@($"«{s.IntegrationChild}» is marked by you; an imported nightly run proves it")" data-testid="td-headless-child-mark" />
+                    }
+                </div>
+                @Messages()
+            }
+        </Card>
+    }
+}
+
+@code {
+    public enum CardKind { Role, Integration }
+
+    [Parameter] public CardKind Kind { get; set; } = CardKind.Integration;
+
+    // Optional services: the Test Data page is also rendered where Headless E2E is not set up (then the card is simply not there).
+    private IHeadlessE2eApiService? Api => Services.GetService<IHeadlessE2eApiService>();
+    private bool Shown => Services.GetService<FeatureVisibilityService>()?.HeadlessE2E == true && Api is not null;
+    private HeadlessE2eSettingsView? _settings;
+    private string? _error, _saved;
+    private IReadOnlyList<string> _errors = [];
+    private bool _busy, _roleConfirmed, _marked;
+    private string _child = "", _registrering = "";
+
+    private bool IntegrationChanged => _settings is { } s
+        && (_child != s.IntegrationChild || _marked != s.IntegrationChildMarked || _registrering.Trim() != s.IntegrationChildRegistrering);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Shown) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _busy = true;
+        try
+        {
+            var (settings, error) = await Api!.SettingsAsync();
+            _error = settings is null ? error ?? "No answer." : null;
+            if (settings is not null) Fill(settings);
+        }
+        finally { _busy = false; }
+    }
+
+    private void Fill(HeadlessE2eSettingsView s)
+    {
+        _settings = s;
+        _roleConfirmed = s.RoleConfirmedByUser;
+        _child = s.IntegrationChild; _marked = s.IntegrationChildMarked; _registrering = s.IntegrationChildRegistrering;
+    }
+
+    /// <summary>The loading or failed-read state, or null once the settings are read.</summary>
+    private RenderFragment? Body()
+    {
+        if (_settings is not null) return null;
+        return __builder =>
+        {
+            @if (_error is { } error)
+            {
+                <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="td-headless-error">
+                    The Headless E2E settings could not be read. (@error)
+                    <Button Size="UiSize.Sm" OnClick="LoadAsync" Disabled="@_busy" Title="@(_busy ? "Reading …" : "Read the settings again")" data-testid="td-headless-retry">Retry</Button>
+                </Alert>
+            }
+            else { <Spinner Label="Reading the Headless E2E settings …" /> }
+        };
+    }
+
+    private RenderFragment Messages() => __builder =>
+    {
+        @if (_errors.Count > 0)
+        {
+            <Alert Severity="AlertSeverity.Warning" Compact="true" Title="Not saved" data-testid="td-headless-errors">@string.Join(" ", _errors)</Alert>
+        }
+        else if (_saved is { } saved)
+        {
+            <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="td-headless-saved">@saved</Alert>
+        }
+    };
+
+    private Task SaveRoleAsync() => SaveAsync(s => H.UpdateFrom(s) with { RoleConfirmedByUser = _roleConfirmed }, "Your confirmation is saved.");
+
+    private Task SaveIntegrationAsync() => SaveAsync(s => H.UpdateFrom(s) with
+    {
+        IntegrationChild = _child, IntegrationChildMarked = _child.Length > 0 && _marked, IntegrationChildRegistrering = _registrering.Trim(),
+    }, "The integration child is saved.");
+
+    private async Task SaveAsync(Func<HeadlessE2eSettingsView, HeadlessE2eSettingsUpdate> update, string done)
+    {
+        if (_settings is not { } s || Api is not { } api) return;
+        _busy = true; _saved = null;
+        try
+        {
+            var (saved, errors) = await api.SaveSettingsAsync(update(s));
+            _errors = errors;
+            if (saved is not null) { Fill(saved); _saved = done; }
+        }
+        finally { _busy = false; }
+    }
+}

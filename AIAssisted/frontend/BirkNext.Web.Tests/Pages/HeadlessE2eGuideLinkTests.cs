@@ -29,7 +29,6 @@ public sealed class HeadlessE2eGuideLinkTests
     [InlineData(HeadlessE2ePresentation.FlowsView, "headless-e2e-testflyt")]
     [InlineData(HeadlessE2ePresentation.ReviewView, "headless-e2e-generer")]
     [InlineData(HeadlessE2ePresentation.ResultsView, "headless-e2e-resultater")]
-    [InlineData(HeadlessE2ePresentation.SetupView, "headless-e2e-oppsett")]
     public void Each_tab_links_to_its_part_of_the_chapter_with_a_tooltip(string view, string anchor)
     {
         var (a, tooltip) = HeadlessE2ePresentation.GuideFor(view);

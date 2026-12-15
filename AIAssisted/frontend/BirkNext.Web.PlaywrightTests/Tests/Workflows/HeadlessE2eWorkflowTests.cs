@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BirkNext.GitSources;
 using BirkNext.HeadlessE2E;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
@@ -11,15 +12,16 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// <summary>
 /// 2026-12-14: Headless E2E end to end in the browser, with stand-ins only. Nothing outside this machine is contacted: the repository is a LOCAL
 /// bare git repository made by the test (main refuses direct pushes, like Azure DevOps' branch policy), the QA Target Environment is a stand-in
-/// on example.test, and no TRX from a real pipeline is used. The settings are put back at the end.
+/// on example.test, and no TRX from a real pipeline is used. The settings and the Git Sources link are put back at the end.
 /// <list type="number">
 /// <item>The menu has its own section «Headless E2E»; Oversikt lists the prerequisites and none of them is green before a push or a run.</item>
 /// <item>Testflyter: «Barneprofil» with the test child from Test Data (B022-0059) and the part with no API as «Ikke dekket».</item>
-/// <item>Oppsett: no password/token field; the stand-in QA environment and the local repository are saved.</item>
+/// <item>2026-12-15 (Oppsett removed): System Settings › Git Sources links the local repository with the role «Test automation»; Azure DevOps ›
+/// Pipelines has no password field; Oversikt shows the active stand-in QA («Bruk det aktive miljøet») and the linked repository.</item>
 /// <item>Generer og gjennomgå: the files and the library as its own group; «Godkjenn og send» says why it is disabled until a name is given; the
 /// branch birknext/headless-e2e/… reaches the local repository and main is unchanged; no pull request link for a non-Azure DevOps repository.</item>
 /// <item>Resultater: the plain empty state. Stable on open; no horizontal scroll at 1440 and 390 px; screenshots of every step.</item>
-/// <item>Proof of concept (2026-12-14): Oversikt names one «Neste steg»; Oppsett's «Sjekk oppsettet» lists each check with a state and never
+/// <item>Proof of concept (2026-12-14): Oversikt names one «Neste steg»; «Sjekk oppsettet» (on Oversikt since 2026-12-15) lists each check with a state and never
 /// asks for a password; «Godkjenn og send» stays disabled with its reason until «Sjekk før sending» passed for this preview (the compile runs
 /// dotnet build on this machine, nothing is sent).</item>
 /// </list>
@@ -31,7 +33,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// Integration flows (third test, 2026-12-14): the seeded «Skolenærvær rapport» on the real backend — an «Utkast» marked «Integrasjon», its chain
 /// with identities, wait limits («antatt» and «fra Terraform»), the stages BirkNext cannot observe, the receiver «Bekreftet indirekte» and
 /// Bufdata «Ikke implementert»; «Godkjenn flyt» stays disabled with its reason (no child is
-/// marked for integration flows). Oppsett shows the integration card (variables by name, never values). Resultater shows a stand-in nightly run
+/// marked for integration flows). Test Data shows the integration card and Azure DevOps › Pipelines the ID-porten TEST names (never values). Resultater shows a stand-in nightly run
 /// (a time-out) as a chain: Altinn, ID-porten and the pipeline are never contacted, and nothing is approved or saved.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
@@ -105,11 +107,14 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
         var pageErrors = new List<string>();
         page.PageError += (_, error) => pageErrors.Add(error);
         var settingsBefore = "";
+        string? linkBefore = null;
         try
         {
             // The test child comes from Test Data (the seeded «qa-testbarn»); put it back if an earlier run removed it.
             await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/test-data/qa-testbarn/restore-missing", new() { Headers = ApiHeaders });
             settingsBefore = await (await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings", new() { Headers = ApiHeaders })).TextAsync();
+            var linkResponse = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation", new() { Headers = ApiHeaders });
+            linkBefore = linkResponse.Status == 200 ? await linkResponse.TextAsync() : null;
 
             await steps.RunAsync("The menu has its own Headless E2E section; Oversikt shows the prerequisites, none green before a push or a run", async () =>
             {
@@ -149,20 +154,59 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return count + " steps";
             });
 
-            await steps.RunAsync("Oppsett: no password field; the stand-in QA and the local repository are saved", async () =>
+            await steps.RunAsync("Git Sources: the local repository is linked with the role «Test automation»; no password or PAT field", async () =>
             {
-                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await Assertions.Expect(page.GetByTestId("he-repo-url")).ToBeVisibleAsync(new() { Timeout = 120000 });
-                (await page.Locator("[data-testid=he-page] input[type=password]").CountAsync()).Should().Be(0, "BirkNext never asks for a password, token or PAT");
-                await page.GetByTestId("he-repo-url").FillAsync(remote);
-                await page.GetByTestId("he-target").SelectOptionAsync("he-m2lb-qa");
-                await page.GetByTestId("he-save").ClickAsync();
-                await Assertions.Expect(page.GetByTestId("he-settings-saved")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-setup-1440.png"), FullPage = true });
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}{GitTestAutomation.LinkHref}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var card = page.GetByTestId("gss-test-automation");
+                await Assertions.Expect(card.GetByTestId("gss-ta-url")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(card).ToContainTextAsync(GitTestAutomation.RoleLabel);
+                await Assertions.Expect(card.GetByTestId("gss-ta-rules")).ToContainTextAsync("no personal access token");
+                (await card.Locator("input[type=password]").CountAsync()).Should().Be(0, "git signs in with Git Credential Manager; BirkNext never asks for a PAT");
+                await card.GetByTestId("gss-ta-url").FillAsync(remote);
+                await card.GetByTestId("gss-ta-branch").FillAsync("main");
+                await card.GetByTestId("gss-ta-save").ClickAsync();
+                await Assertions.Expect(card.GetByTestId("gss-ta-notice")).ToContainTextAsync("Nothing was cloned or fetched", new() { Timeout = 60000 });
+                await Assertions.Expect(card.GetByTestId("gss-ta-state")).ToHaveTextAsync("Linked");
+                await Assertions.Expect(card.GetByTestId("gss-ta-repository")).ToHaveTextAsync(remote);
+                await card.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-settings-git-sources-1440.png") });
                 return remote;
             });
 
-            await steps.RunAsync("Sjekk oppsettet: git, the repository address, the test account and QA each with a state; no password asked", async () =>
+            await steps.RunAsync("Azure DevOps › Pipelines: variable group and identities by name only, no password field", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=azure-devops&tab=pipelines", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var section = page.GetByTestId("ado-section");
+                await Assertions.Expect(section.GetByTestId("ado-pipelines-group")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(section.GetByTestId("ado-tab-pipelines")).ToHaveAttributeAsync("aria-selected", "true");
+                (await section.Locator("input[type=password]").CountAsync()).Should().Be(0, "names only; the PAT is never used for Headless E2E");
+                await Assertions.Expect(section.GetByTestId("ado-pipelines-identities")).ToContainTextAsync("E2E_TEST_PASSWORD");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-settings-ado-pipelines-1440.png"), FullPage = true });
+                return await section.GetByTestId("ado-pipelines-variable-names-text").TextContentAsync() ?? "";
+            });
+
+            await steps.RunAsync("Oversikt: the active stand-in QA is taken into use and the linked repository is named", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var env = page.GetByTestId("he-environment");
+                await Assertions.Expect(env).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(env).Not.ToHaveAttributeAsync("data-kind", "Unknown", new() { Timeout = 60000 });
+                var kind = await env.GetAttributeAsync("data-kind");
+                kind.Should().BeOneOf("NotSaved", "Differs", "Saved", "the active profile is the stand-in QA");
+                if (kind != "Saved")
+                {
+                    (await env.Locator("select, input").CountAsync()).Should().Be(0, "the environment is chosen in Target Environments only, never switched silently");
+                    await env.GetByTestId("he-environment-use").ClickAsync();
+                }
+                await Assertions.Expect(env).ToHaveAttributeAsync("data-kind", "Saved", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("he-environment-text")).ToContainTextAsync("Kjører mot: M2LB QA (stand-in)");
+                await Assertions.Expect(page.GetByTestId("he-repository-text")).ToContainTextAsync("Skriver til:");
+                await Assertions.Expect(page.GetByTestId("he-repository-change")).ToHaveAttributeAsync("href", "/admin/system-settings?section=git-sources#gss-test-automation");
+                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=repository]")).ToHaveCountAsync(1);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-overview-environment-1440.png"), FullPage = true });
+                return kind + " → Saved";
+            });
+
+            await steps.RunAsync("Sjekk oppsettet on Oversikt: git, the repository address, the test account and QA each with a state; no password asked", async () =>
             {
                 await page.GetByTestId("he-setup-check").ClickAsync();
                 var items = page.GetByTestId("he-setup-check-items");
@@ -225,6 +269,17 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await page.GetByTestId("he-results").InnerTextAsync();
             });
 
+            await steps.RunAsync("The old Oppsett address and ?tab=setup open Oversikt; the menu has no Oppsett", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/headless-e2e$"), new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e?tab=setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/headless-e2e$"), new() { Timeout = 120000 });
+                await Assertions.Expect(page.Locator("nav a[href$='headless-e2e/setup']")).ToHaveCountAsync(0);
+                return page.Url;
+            });
+
             await steps.RunAsync("No horizontal scroll at 1440 and 390 px", async () =>
             {
                 var wide = await steps.NoHorizontalScrollAsync();
@@ -243,7 +298,23 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
         }
         finally
         {
-            // Put the settings back, so the next run (and the person's own setup) starts from what was there.
+            // Put the settings and the Git Sources link back, so the next run (and the person's own setup) starts from what was there.
+            try
+            {
+                if (linkBefore is not null && JsonSerializer.Deserialize<GitSourceLink>(linkBefore, Web) is { } before)
+                    await page.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation",
+                        new() { Headers = new Dictionary<string, string>(ApiHeaders) { ["Content-Type"] = "application/json" },
+                            DataString = JsonSerializer.Serialize(new GitTestAutomationRequest(GitTestAutomation.RepositoryOf(before), before.Branch), Web) });
+                else
+                {
+                    // There was none: remove the link this test made (the link only; nothing else is touched).
+                    var made = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation", new() { Headers = ApiHeaders });
+                    if (made.Status == 200 && JsonSerializer.Deserialize<GitSourceLink>(await made.TextAsync(), Web) is { } link)
+                        await page.Context.APIRequest.DeleteAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/links/{Uri.EscapeDataString(link.Id)}?environmentId={Uri.EscapeDataString(link.EnvironmentId)}",
+                            new() { Headers = ApiHeaders });
+                }
+            }
+            catch (PlaywrightException) { }
             if (settingsBefore.Length > 0)
             {
                 try
@@ -557,21 +628,32 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await card.GetByTestId("he-approve-why").InnerTextAsync();
             });
 
-            await steps.RunAsync("Oppsett: the integration card lists the variables by name and the child cannot be marked before it is chosen", async () =>
+            await steps.RunAsync("Test Data and Azure DevOps › Pipelines: the integration child card and the ID-porten TEST names, never values", async () =>
             {
-                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                var card = page.GetByTestId("he-integration-setup");
-                await Assertions.Expect(card).Not.ToHaveAttributeAsync("open", "", new() { Timeout = 120000 });
-                await card.Locator("summary").First.ClickAsync();
-                await page.GetByTestId("he-integration-variables-fold").Locator("summary").First.ClickAsync();
-                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToBeVisibleAsync();
-                await Assertions.Expect(card.GetByTestId("he-integration-variable-names-text")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET");
-                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET", new() { Timeout = 120000 });
-                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("E2E_INTEGRATION_CHILD_PID");
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-data?section=messages#td-headless-integration", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var card = page.GetByTestId("td-headless-integration");
+                await Assertions.Expect(card).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(card.GetByTestId("td-headless-reporter")).ToBeVisibleAsync();
+                if (string.IsNullOrEmpty(await card.GetByTestId("td-headless-child").InputValueAsync()))
+                    await Assertions.Expect(card.GetByTestId("td-headless-child-marked")).ToBeDisabledAsync();
+                (await card.Locator("input[type=password]").CountAsync()).Should().Be(0);
+                await card.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-test-data-integration-1440.png") });
+                var reporter = await card.GetByTestId("td-headless-reporter").InnerTextAsync();
+
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=azure-devops&tab=pipelines#ado-pipelines-idporten", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var idporten = page.GetByTestId("ado-pipelines-idporten");
+                await Assertions.Expect(idporten).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await page.GetByTestId("ado-pipelines-idporten-fold").Locator("summary").First.ClickAsync();
+                await Assertions.Expect(idporten.GetByTestId("ado-pipelines-idporten-variables")).ToBeVisibleAsync();
+                await Assertions.Expect(idporten.GetByTestId("ado-pipelines-idporten-names-text")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET");
+                await Assertions.Expect(idporten.GetByTestId("ado-pipelines-idporten-variables")).ToContainTextAsync("E2E_INTEGRATION_CHILD_PID");
                 (await page.Locator("input[type=password]").CountAsync()).Should().Be(0);
-                await Assertions.Expect(card.Locator("[data-testid=he-prereq][data-key=integration-client]")).Not.ToHaveAttributeAsync("data-status", "Passed");
-                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-setup-1440.png"), FullPage = true });
-                return await card.GetByTestId("he-integration-apps").InnerTextAsync();
+                await idporten.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-setup-1440.png") });
+
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=integration-client]")).ToHaveCountAsync(1, new() { Timeout = 120000 });
+                await Assertions.Expect(page.Locator("[data-testid=he-prereq][data-key=integration-client]")).Not.ToHaveAttributeAsync("data-status", "Passed");
+                return reporter;
             });
 
             await steps.RunAsync("Resultater (stand-in run): the chain with the followed reference, the time used, Blokkert as orange and later stages «Ikke nådd»", async () =>

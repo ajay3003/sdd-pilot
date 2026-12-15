@@ -266,6 +266,17 @@ public partial class TestDataPage
             if (FocusAsset is { Length: > 0 and <= 64 } focus) { ClearFilters(); _query = focus; }
             await ReloadAsync(null);
             if (FocusSet is { Length: > 0 } set) { _collapsed.Remove($"set-{set}"); _focusAfterRender = $"td-group-set-{set}-toggle"; }
+            // 2026-12-15: links from Headless E2E › Oversikt land on its card: #td-headless-role opens the linked item (qa-testbarn) with its
+            // confirmation, #td-headless-integration is the card on Messages & XML.
+            if (Services.GetService(typeof(NavigationManager)) is NavigationManager nav && new Uri(nav.Uri).Fragment.TrimStart('#') is { Length: > 0 } fragment)
+            {
+                if (fragment == "td-headless-role" && _catalog?.Assets.FirstOrDefault(x => x.Alias == FocusAsset) is { } linked)
+                {
+                    await ToggleAsync(linked);
+                    _focusAfterRender = fragment;
+                }
+                else if (fragment == "td-headless-integration" && Section == MessageTab) _focusAfterRender = fragment;
+            }
             if (Services.GetService(typeof(IFrontendAnalysisContextFactory)) is IFrontendAnalysisContextFactory contexts
                 && (await contexts.GetActiveContextAsync()).ActiveProfileOrNull is { } profile)
                 _scopes = [(profile.Id, $"{profile.Name} ({profile.EnvironmentType})")];

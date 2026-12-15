@@ -1,0 +1,3 @@
+/* Test Data › Headless E2E (2026-12-15): layout only; colours and controls come from BirkNext.Ui. */
+.hetd-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+::deep .ui-card-body { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }

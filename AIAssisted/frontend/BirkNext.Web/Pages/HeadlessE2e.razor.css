@@ -1,10 +1,9 @@
 /* 2026-12-14: Headless E2E. Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone.
-   2026-12-15 (layout): every tab's sections share one readable width (64rem; Oppsett's form column 52rem), text at the kit's sizes. */
+   2026-12-15 (layout): every tab's sections share one readable width (64rem), text at the kit's sizes. Oppsett moved to System Settings. */
 .hle { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 100%; }
 .hle-lead { margin: 0; max-width: 64rem; color: var(--ui-color-neutral-text-subtle); }
 .hle-section { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; max-width: 64rem; }
 .hle-section h2 { margin: 0; font-size: 1.15rem; }
-.hle-setup { max-width: 52rem; }
 .hle-h3 { margin: var(--ui-space-2, .5rem) 0 0; font-size: 1rem; }
 .hle-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
 .hle-message { margin: 0; overflow-wrap: anywhere; }
@@ -14,11 +13,5 @@
 .hle-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; }
 .hle-prereqs { display: grid; gap: var(--ui-space-2, .5rem); min-width: 0; }
 .hle-group-flow { display: grid; gap: var(--ui-space-2, .5rem); min-width: 0; margin-bottom: var(--ui-space-3, .75rem); }
-.hle-switches { display: grid; gap: var(--ui-space-3, .75rem); justify-items: start; margin-top: var(--ui-space-4, 1rem); padding-top: var(--ui-space-3, .75rem); border-top: 1px solid var(--ui-color-neutral-border-subtle); }
-.hle-identity-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-2, .5rem); min-width: 0; margin-bottom: var(--ui-space-3, .75rem); }
-::deep .hle-grow { flex: 1 1 20rem; }
+.hle-env { display: grid; gap: var(--ui-space-2, .5rem); min-width: 0; max-width: 64rem; padding: var(--ui-space-3, .75rem); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md, .5rem); }
 ::deep .hle-flow-result { min-width: 0; }
-::deep .hle-setup .ui-card-body, ::deep .hle-fold .ui-details-body { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
-::deep .hle-setup > .ui-card { margin: 0; }
-::deep .hle-field-status { margin-top: calc(-1 * var(--ui-space-1, .25rem)); }
-::deep .hle-narrow-table { max-width: 40rem; }

@@ -288,6 +288,11 @@
                                                                     <div class="td-wide"><dt>Built-in</dt><dd data-testid="td-builtin-detail">Comes with BirkNext (@assetSet.Label). You can edit or delete it; Restore brings back a deleted item and never changes an edited one.</dd></div>
                                                                 }
                                                             </dl>
+                                                            @if (open && asset.Alias == "qa-testbarn")
+                                                            {
+                                                                @* 2026-12-15: Headless E2E's confirmation that the test account sees this child in QA (was on Headless E2E › Oppsett). *@
+                                                                <HeadlessE2eTestDataCard Kind="HeadlessE2eTestDataCard.CardKind.Role" />
+                                                            }
                                                             @if (open)
                                                             {
                                                                 @if (_detail?.Asset.Id == asset.Id && _detail.Preview is { } preview)
@@ -448,6 +453,10 @@
                 }
                 <SessionTestIdentitiesPanel OnChanged="ReloadAsync" Assets="@(_catalog?.Assets ?? [])" InitialRole="@(CreateRole?.ToLowerInvariant())" />
             </section>
+
+            @* 2026-12-15: the synthetic child Headless E2E integration flows use, its mark and barnRegistreringId (was on Headless E2E › Oppsett).
+               Hidden when Feature Visibility hides Headless E2E. *@
+            <HeadlessE2eTestDataCard Kind="HeadlessE2eTestDataCard.CardKind.Integration" />
 
             @* XML fixtures: reusable message payloads for a test pack's contract, created from the identities above (generation and validation reuse
                Schema Studio; values come from Test Data). *@

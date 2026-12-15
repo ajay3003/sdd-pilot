@@ -14,14 +14,17 @@ namespace BirkNext.Web.Tests.Pages;
 /// <summary>
 /// 2026-12-14 Headless E2E pages (Norwegian): Oversikt with prerequisites never greener than the facts (the user's word is «Bekreftet av bruker»),
 /// Flyter with inputs from Test Data, Generer og gjennomgå with the diff (library collapsed), «Godkjenn og send» disabled with its reason and the
-/// prefilled «Opprett pull request» link, Resultater with the TRX file picker and Blokkert kept apart from Feilet, Oppsett without any password or
-/// token field and never a production Target Environment; hidden in Feature Visibility = a notice only; kit components only.
+/// prefilled «Opprett pull request» link, Resultater with the TRX file picker and Blokkert kept apart from Feilet; hidden in Feature Visibility = a notice only; kit components only.
+/// 2026-12-15 (Oppsett removed): the repository is the Git Sources link with the role «Test automation», the pipeline values are System Settings ›
+/// Azure DevOps › Pipelines (AdoPipelinesSettings), the QA environment is the active
+/// Target Environment shown on Oversikt, the test children are in Test Data (HeadlessE2eTestDataCard), and /headless-e2e/setup goes to Oversikt.
 /// </summary>
 public sealed class HeadlessE2ePageTests : BunitContext
 {
     private const string PrUrl = "https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests/pullrequestcreate?sourceRef=birknext/headless-e2e/20261214-0930&targetRef=main";
     private readonly Mock<IHeadlessE2eApiService> _api = new();
     private readonly FeatureVisibilityService _features = new();
+    private FrontendAnalysisProfile? _active;
     private readonly FrontendAnalysisSettings _settings = new()
     {
         Profiles =
@@ -67,7 +70,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         Prerequisites =
         [
             new("git", "Git og Git Credential Manager på denne maskinen", HeadlessE2ePrerequisiteState.Found, "Funnet", "Git 2.47."),
-            new("repository", "Repoet M2lbE2eTests: skrivetilgang for grener", HeadlessE2ePrerequisiteState.NotConfirmed, "Opprettet – tilgang ikke bekreftet", "Bekreftes ved første push.", "Åpne Oppsett", "/headless-e2e/setup"),
+            new("repository", "Repoet M2lbE2eTests: skrivetilgang for grener", HeadlessE2ePrerequisiteState.NotConfirmed, "Opprettet – tilgang ikke bekreftet", "Bekreftes ved første push.", "Åpne System Settings › Git Sources", "/admin/system-settings?section=git-sources#gss-test-automation"),
             new("role", "testbruker01 har rolle som kan lese B022-0059", HeadlessE2ePrerequisiteState.UserConfirmed, "Bekreftet av bruker (manuelt)", "Første grønne kjøring bekrefter det."),
             new("secret", "Variabelgruppe M2lbE2eTests med hemmelig E2E_TEST_PASSWORD (Pipelines › Library), og pipelinen har tilgang til gruppen", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet", "Bekreftes av en TRX."),
         ],
@@ -153,7 +156,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
             new("git", "Git på denne maskinen", HeadlessE2eCheckState.Ok, "Git 2.47.0 er funnet."),
             new("gcm", "Pålogging mot Azure DevOps (Git Credential Manager)", HeadlessE2eCheckState.Unknown, "Kan ikke leses uten å spørre deg om pålogging.",
                 "Klon repoet én gang med git i et terminalvindu.", "https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests"),
-            new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Problem, "Test Data «us51990-barn» finnes ikke.", "Velg Test Data under Testflyter eller Oppsett.", "/headless-e2e/flows"),
+            new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Problem, "Test Data «us51990-barn» finnes ikke.", "Velg Test Data under Testflyter eller i Test Data.", "/headless-e2e/flows"),
         ], DateTimeOffset.Parse("2026-12-14T09:30:00Z")), (string?)null));
         _api.Setup(a => a.SourceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((HeadlessE2eSourceView?)_source, (string?)null));
         _api.Setup(a => a.ProposeFromCodeAsync(It.IsAny<HeadlessE2eCodeProposeRequest>(), It.IsAny<CancellationToken>()))
@@ -167,6 +170,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         var settings = new Mock<IFrontendAnalysisSettingsService>();
         settings.SetupGet(s => s.IsLoaded).Returns(true);
         settings.SetupGet(s => s.Settings).Returns(() => _settings);
+        settings.SetupGet(s => s.ActiveProfile).Returns(() => _active);
         _features.ApplyLocalFlags(new FeatureVisibilityDto());
         Services.AddSingleton(_api.Object);
         Services.AddSingleton(settings.Object);
@@ -308,20 +312,93 @@ public sealed class HeadlessE2ePageTests : BunitContext
         _importedFile.Should().BeNull();
     }
 
-    [Fact]
-    public void Setup_has_no_password_or_token_field_offers_no_production_environment_and_saves_the_choice()
+    // ── 2026-12-15: System Settings › Azure DevOps › Pipelines (was the Oppsett tab) ─────────────────────────────────────────────────────
+
+    private IRenderedComponent<BirkNext.Web.Components.AzureDevOps.AdoPipelinesSettings> SettingsCard()
     {
-        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+        var cut = Render<BirkNext.Web.Components.AzureDevOps.AdoPipelinesSettings>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-pipelines-group]"));
+        return cut;
+    }
+
+    [Fact]
+    public void Settings_have_no_password_token_or_environment_field_and_save_only_their_own_fields()
+    {
+        var target = new HeadlessE2eTargetInput("m2lb-qa", "M2LB QA", "QA", "https://m2lb-qa.example.test", "https://m2lb-qa.example.test");
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
+        {
+            TestAccountFromUnattendedLogin = "testbruker01@example.test", Target = target, RoleConfirmedByUser = true, IntegrationChild = "nattlig-barn", IntegrationChildMarked = true,
+            WorkingFolder = @"C:\App_Data\headless-e2e\repository", GitVersion = "2.47.0", CredentialManagerFound = true,
+        }, (string?)null));
+        var cut = SettingsCard();
+
         cut.FindAll("input[type=password]").Should().BeEmpty("BirkNext never takes a password or token for Headless E2E");
+        cut.FindAll("select").Should().BeEmpty("the QA environment is the active Target Environment, not a choice here");
         cut.Markup.Should().NotContain("M2LB PROD");
         cut.Find("[data-testid=he-test-account]").GetAttribute("placeholder").Should().Contain("testbruker01@example.test");
-        cut.Find("input[data-testid=he-read-only]").HasAttribute("disabled").Should().BeTrue("read-only is locked in the first version");
-        cut.Find("[data-testid=he-target]").Change("m2lb-qa");
+        cut.FindAll("[data-testid=he-repo-url], [data-testid=he-target-branch]").Should().BeEmpty("the repository is set in System Settings › Git Sources");
+        cut.Find("[data-testid=ado-pipelines-git-sources]").GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources#gss-test-automation");
+        foreach (var (id, testId) in new[] { ("ado-pipelines-variables", "ado-pipelines-group"), ("ado-pipelines-identities", "ado-pipelines-identities"), ("ado-pipelines-idporten", "ado-pipelines-idporten") })
+            cut.Find($"#{id}").GetAttribute("data-testid").Should().Be(testId, "Oversikt deep-links to each card");
+        cut.Find("[data-testid=he-variable-group]").Input("M2lbE2eTests-QA");
         cut.Find("[data-testid=he-save]").Click();
 
         cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
-        _savedUpdate!.Target.Should().Be(new HeadlessE2eTargetInput("m2lb-qa", "M2LB QA", "QA", "https://m2lb-qa.example.test", "https://m2lb-qa.example.test"));
-        cut.Find("[data-testid=he-settings-saved]");
+        _savedUpdate!.VariableGroup.Should().Be("M2lbE2eTests-QA");
+        _savedUpdate.Target.Should().Be(target, "the saved environment is sent back unchanged");
+        _savedUpdate.RepositoryUrl.Should().Be(HeadlessE2eNames.DefaultRepositoryUrl, "the repository is sent back as read (Git Sources decides it)");
+        _savedUpdate.RoleConfirmedByUser.Should().BeTrue("the Test Data confirmation is kept");
+        _savedUpdate.IntegrationChild.Should().BeNull("null keeps the integration child Test Data saved");
+        _savedUpdate.IntegrationChildMarked.Should().BeNull();
+        _savedUpdate.IntegrationReporter.Should().BeNull();
+        cut.Find("[data-testid=ado-pipelines-saved]");
+    }
+
+    [Fact]
+    public void Settings_list_the_identities_with_their_password_variable_fold_the_variable_names_and_save_the_identities()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
+        {
+            TestAccount = "testbruker01@example.test",
+            Identities =
+            [
+                new("testbruker01", "testbruker01@example.test", "E2E_TEST_PASSWORD", true, HeadlessE2ePrerequisiteState.Found, "Testkontoen", "Hovedidentiteten."),
+                new("testbruker-begrenset", "", "E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET", false, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Skriv kontoen."),
+            ],
+        }, (string?)null));
+        var cut = SettingsCard();
+
+        cut.Find("[data-testid=he-identity][data-name=testbruker-begrenset]").TextContent.Should().Contain("E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET").And.Contain("Mangler");
+        cut.Find("details[data-testid=ado-pipelines-variables-fold]").HasAttribute("open").Should().BeFalse("the variable names are folded");
+        cut.Find("details[data-testid=ado-pipelines-idporten-fold]").HasAttribute("open").Should().BeFalse("the ID-porten TEST names are folded");
+        cut.Find("details[data-testid=he-identities-fold]").HasAttribute("open").Should().BeFalse("the other identities are folded");
+        cut.Find("[data-testid=ado-pipelines-variable-names-text]").TextContent.Should().Contain("E2E_TEST_PASSWORD").And.Contain("E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET");
+        cut.Find("[data-testid=ado-pipelines-idporten-names-text]").TextContent.Should().Contain("IDPORTEN_TEST_CLIENT_SECRET").And.Contain("E2E_INTEGRATION_CHILD_PID");
+        cut.Find("[data-testid=he-identity-account-0]").Input("testbruker-begrenset@example.test");
+        cut.Find("[data-testid=he-save]").Click();
+
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.Identities.Should().Equal(new HeadlessE2eIdentityInput("testbruker-begrenset", "testbruker-begrenset@example.test"));
+    }
+
+    [Fact]
+    public void Settings_are_hidden_with_Headless_E2E_and_read_nothing()
+    {
+        _features.ApplyLocalFlags(new FeatureVisibilityDto { HeadlessE2E = false });
+        var cut = Render<BirkNext.Web.Components.AzureDevOps.AdoPipelinesSettings>();
+        cut.Find("[data-testid=ado-pipelines-hidden]").TextContent.Should().Contain("Feature Visibility");
+        cut.FindAll("[data-testid=ado-pipelines-group]").Should().BeEmpty();
+        _api.Verify(a => a.SettingsAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Settings_use_kit_components_only()
+    {
+        var cut = SettingsCard();
+        cut.FindAll("button").Should().OnlyContain(b => b.ClassList.Any(c => c.StartsWith("ui-")));
+        cut.FindAll("table").Should().OnlyContain(t => t.ClassList.Contains("ui-table"));
+        cut.FindAll("details").Should().OnlyContain(d => d.ClassList.Contains("ui-details"));
+        cut.FindAll("svg").Should().OnlyContain(s => s.ClassList.Contains("ui-icon"));
     }
 
     [Fact]
@@ -341,7 +418,6 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [InlineData("headless-e2e/flows?flow=hl-e2e%3Abarneprofil")]
     [InlineData("headless-e2e/review")]
     [InlineData("headless-e2e/results")]
-    [InlineData("headless-e2e/setup")]
     public void The_pages_use_kit_components_only(string route)
     {
         var cut = Page(route);
@@ -592,39 +668,69 @@ public sealed class HeadlessE2ePageTests : BunitContext
         flow.QuerySelector("[data-testid=he-flow-coverage]")!.TextContent.Should().StartWith("2 av 7 stadier kan observeres");
     }
 
-    [Fact]
-    public void Setup_chooses_the_child_marked_for_integration_flows_and_the_reporter_and_lists_the_variables_never_values()
-    {
-        _overview = Overview() with
-        {
-            Prerequisites =
-            [
-                .. Overview().Prerequisites,
-                new("integration-client", "ID-porten TEST-klienten i M2lbE2eTests", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet", "Bekreftes av første nattlige kjøring."),
-                new("integration-child", "Syntetisk barn merket for integrasjonsflyter", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet."),
-            ],
-        };
-        var cut = Page(HeadlessE2ePresentation.SetupRoute);
-        var setup = cut.Find("[data-testid=he-integration-setup]");
-        setup.QuerySelectorAll("[data-testid=he-prereq]").Select(p => p.GetAttribute("data-key")).Should().Equal("integration-client", "integration-child");
-        setup.QuerySelectorAll("[data-testid=he-prereq]").Should().OnlyContain(p => p.GetAttribute("data-status") != nameof(CheckState.Passed), "nothing is ready before a run proves it");
-        cut.Find("[data-testid=he-integration-variables]").TextContent.Should().Contain("IDPORTEN_TEST_CLIENT_SECRET").And.Contain("E2E_INTEGRATION_CHILD_PID");
-        cut.Find("input[data-testid=he-integration-child-marked]").HasAttribute("disabled").Should().BeTrue("choose the child first");
-        cut.FindAll("input[type=password]").Should().BeEmpty();
+    // ── 2026-12-15: Test Data › Headless E2E (was on the Oppsett tab) ─────────────────────────────────────────────────────────
 
-        cut.Find("[data-testid=he-integration-child]").Change("nattlig-barn");
-        cut.Find("input[data-testid=he-integration-child-marked]").Change(true);
-        cut.Find("[data-testid=he-save]").Click();
+    private IRenderedComponent<BirkNext.Web.Components.HeadlessE2eTestDataCard> TestDataCard(BirkNext.Web.Components.HeadlessE2eTestDataCard.CardKind kind)
+    {
+        var cut = Render<BirkNext.Web.Components.HeadlessE2eTestDataCard>(p => p.Add(c => c.Kind, kind));
+        cut.WaitForAssertion(() => cut.FindAll(".ui-spinner, [data-testid=td-headless-error]").Should().BeEmpty());
+        return cut;
+    }
+
+    [Fact]
+    public void Test_Data_marks_the_integration_child_with_its_registration_id_and_shows_the_default_reporter_read_only()
+    {
+        var cut = TestDataCard(BirkNext.Web.Components.HeadlessE2eTestDataCard.CardKind.Integration);
+        cut.Find("#td-headless-integration").GetAttribute("data-testid").Should().Be("td-headless-integration", "Oversikt deep-links to it");
+        cut.Find("input[data-testid=td-headless-child-marked]").HasAttribute("disabled").Should().BeTrue("choose the child first");
+        cut.Find("[data-testid=td-headless-reporter]").TextContent.Should().Contain("skolenaervaer-reporter-default").And.Contain("Reporter (ID-porten TEST)");
+        cut.FindAll("[data-testid=td-headless-reporter] select, [data-testid=td-headless-reporter] input").Should().BeEmpty("the reporter is not a separate choice");
+        cut.FindAll("input[type=password]").Should().BeEmpty();
+        cut.Find("[data-testid=td-headless-integration-save]").HasAttribute("disabled").Should().BeTrue("nothing changed yet");
+
+        cut.Find("[data-testid=td-headless-child]").Change("nattlig-barn");
+        cut.Find("input[data-testid=td-headless-child-marked]").Change(true);
+        cut.Find("[data-testid=td-headless-registrering]").Input("00000000-0000-4000-8000-000000000001");
+        cut.Find("[data-testid=td-headless-integration-save]").Click();
 
         cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
-        _savedUpdate!.Should().BeEquivalentTo(new { IntegrationChild = "nattlig-barn", IntegrationChildMarked = (bool?)true, IntegrationReporter = "skolenaervaer-reporter-default" });
+        _savedUpdate!.Should().BeEquivalentTo(new { IntegrationChild = "nattlig-barn", IntegrationChildMarked = (bool?)true, IntegrationChildRegistrering = "00000000-0000-4000-8000-000000000001", RoleConfirmedByUser = true });
+        _savedUpdate.IntegrationReporter.Should().BeNull("the reporter keeps what is saved (else the Test Data › Altinn default)");
+        _savedUpdate.Identities.Should().BeNull("identities are not touched from Test Data");
+    }
+
+    [Fact]
+    public void Test_Data_confirms_on_the_test_child_that_the_test_account_sees_it_and_never_calls_it_verified()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { RoleConfirmedByUser = false, VariableGroup = "M2lbE2eTests" }, (string?)null));
+        var cut = TestDataCard(BirkNext.Web.Components.HeadlessE2eTestDataCard.CardKind.Role);
+        cut.Find("#td-headless-role").GetAttribute("data-testid").Should().Be("td-headless-role");
+        cut.Find("[data-testid=td-headless-role]").TextContent.Should().Contain("The test account sees test child B022-0059 in QA");
+        cut.Find("[data-testid=td-headless-role-state]").TextContent.Should().Be("Not confirmed");
+        cut.Find("[data-testid=td-headless-role-save]").HasAttribute("disabled").Should().BeTrue("nothing changed yet");
+
+        cut.Find("input[data-testid=td-headless-role-confirmed]").Change(true);
+        cut.Find("[data-testid=td-headless-role-save]").Click();
+
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.RoleConfirmedByUser.Should().BeTrue();
+        _savedUpdate.VariableGroup.Should().Be("M2lbE2eTests", "the other settings are sent back as saved");
+        _savedUpdate.IntegrationChild.Should().BeNull();
+    }
+
+    [Fact]
+    public void The_Test_Data_cards_are_not_there_when_Headless_E2E_is_hidden()
+    {
+        _features.ApplyLocalFlags(new FeatureVisibilityDto { HeadlessE2E = false });
+        var cut = Render<BirkNext.Web.Components.HeadlessE2eTestDataCard>();
+        cut.Markup.Trim().Should().BeEmpty();
+        _api.Verify(a => a.SettingsAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
     [InlineData("headless-e2e/flows")]
     [InlineData("headless-e2e/flows?flow=hl-e2e%3Askolenaervaer-rapport")]
     [InlineData("headless-e2e/results")]
-    [InlineData("headless-e2e/setup")]
     public void Integration_views_use_kit_components_only(string route)
     {
         _flowList = [IntegrationFlow()];
@@ -685,38 +791,15 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [Fact]
     public void Sjekk_oppsettet_shows_what_it_could_not_read_as_unknown_never_green_with_the_Azure_DevOps_link()
     {
-        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+        var cut = Page();
+        var markup = cut.Find("[data-testid=he-overview]").InnerHtml;
+        markup.IndexOf("he-setup-check", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("he-prereqs", StringComparison.Ordinal), "«Sjekk oppsettet» is above the prerequisites");
         cut.Find("[data-testid=he-setup-check]").Click();
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=he-check-item]").Should().HaveCount(3));
         cut.Find("[data-testid=he-check-item][data-key=gcm]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Unknown));
         cut.Find("[data-testid=he-check-item][data-key=gcm] a").GetAttribute("href").Should().Be("https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests");
         cut.Find("[data-testid=he-check-item][data-key=testdata]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Problem));
-    }
-
-    [Fact]
-    public void Setup_lists_the_identities_with_their_password_variable_and_saves_them_with_the_childs_registration_id()
-    {
-        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
-        {
-            TestAccount = "testbruker01@example.test", IntegrationDataset = "Test Data › Altinn: syntetiske Test-Norge-barn (AltinnTestDataProvider › SyntheticChildren)",
-            Identities =
-            [
-                new("testbruker01", "testbruker01@example.test", "E2E_TEST_PASSWORD", true, HeadlessE2ePrerequisiteState.Found, "Testkontoen", "Hovedidentiteten."),
-                new("testbruker-begrenset", "", "E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET", false, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Skriv kontoen under Oppsett › Identiteter."),
-            ],
-        }, (string?)null));
-        var cut = Page(HeadlessE2ePresentation.SetupRoute);
-
-        cut.Find("[data-testid=he-identity][data-name=testbruker-begrenset]").TextContent.Should().Contain("E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET").And.Contain("Mangler");
-        cut.Find("[data-testid=he-integration-dataset]").TextContent.Should().Contain("AltinnTestDataProvider");
-        cut.Find("[data-testid=he-identity-account-0]").Input("testbruker-begrenset@example.test");
-        cut.Find("[data-testid=he-integration-registrering]").Input("00000000-0000-4000-8000-000000000001");
-        cut.Find("[data-testid=he-save]").Click();
-
-        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
-        _savedUpdate!.Identities.Should().Equal(new HeadlessE2eIdentityInput("testbruker-begrenset", "testbruker-begrenset@example.test"));
-        _savedUpdate.IntegrationChildRegistrering.Should().Be("00000000-0000-4000-8000-000000000001");
     }
 
     [Fact]
@@ -816,7 +899,6 @@ public sealed class HeadlessE2ePageTests : BunitContext
     [InlineData(HeadlessE2ePresentation.FlowsRoute, "headless-e2e-testflyt")]
     [InlineData(HeadlessE2ePresentation.ReviewRoute, "headless-e2e-generer")]
     [InlineData(HeadlessE2ePresentation.ResultsRoute, "headless-e2e-resultater")]
-    [InlineData(HeadlessE2ePresentation.SetupRoute, "headless-e2e-oppsett")]
     public void Each_tab_has_a_Slik_gjor_du_link_with_a_tooltip_to_its_part_of_the_guide(string route, string anchor)
     {
         var cut = Page(route);
@@ -970,7 +1052,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
             [
                 .. Overview().Prerequisites,
                 new("pipeline", "Pipeline fra azure-pipelines.yml i repoet", HeadlessE2ePrerequisiteState.Verified, "Bekreftet (1 kjøring(er) importert)", "Resultater fra pipelinen er importert."),
-                new("integration-child", "Syntetisk barn merket for integrasjonsflyter", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet.", "Åpne Oppsett", "/headless-e2e/setup"),
+                new("integration-child", "Syntetisk barn merket for integrasjonsflyter", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet.", "Åpne Test Data", HeadlessE2ePresentation.TestDataIntegrationHref),
             ],
         };
         var cut = Page();
@@ -985,7 +1067,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         done.QuerySelector("summary")!.TextContent.Should().Contain("2 i orden");
         done.QuerySelectorAll("[data-testid=he-prereq]").Select(p => p.GetAttribute("data-key")).Should().Equal("git", "pipeline");
         cut.Find("[data-testid=he-prereq-headline]").TextContent.Should().Be("1 av 6 forutsetninger mangler", "the headline counts the same rows");
-        cut.Find("[data-testid=he-prereq][data-key=integration-child] a").GetAttribute("href").Should().Be("/headless-e2e/setup", "the fix link is inline");
+        cut.Find("[data-testid=he-prereq][data-key=integration-child] a").GetAttribute("href").Should().Be(HeadlessE2ePresentation.TestDataIntegrationHref, "the fix link goes straight to where it is fixed");
     }
 
     [Fact]
@@ -1012,25 +1094,140 @@ public sealed class HeadlessE2ePageTests : BunitContext
         row.QuerySelector("[data-testid=he-flow-status]")!.ClassList.Should().NotContain(c => c.Contains("success"));
     }
 
-    [Fact]
-    public void Setup_is_a_column_of_cards_with_folded_advanced_parts_and_each_field_shows_its_own_status()
-    {
-        _overview = Overview() with
-        {
-            Prerequisites = [.. Overview().Prerequisites, new("environment", "QA-miljø for testene", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg QA-miljøet fra Target Environments.")],
-        };
-        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+    // ── 2026-12-15: the QA environment is the active Target Environment; old Oppsett links go to Oversikt ───────────────────────
 
-        cut.FindAll("[data-testid=he-setup] > .ui-check-list, [data-testid=he-setup] [data-testid=he-prereq-group]").Should().BeEmpty("the list of prerequisites lives on Oversikt");
-        cut.Find("[data-testid=he-setup-repo] [data-testid=he-prereq][data-key=repository]").TextContent.Should().Contain("Opprettet – tilgang ikke bekreftet");
-        cut.Find("[data-testid=he-setup-account] [data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().Be(nameof(CheckState.Failed));
-        cut.Find("details[data-testid=he-integration-setup]").HasAttribute("open").Should().BeFalse("integration flows are folded");
-        cut.Find("details[data-testid=he-integration-variables-fold]").HasAttribute("open").Should().BeFalse("the variable table is folded");
-        cut.Find("details[data-testid=he-identities-fold]").HasAttribute("open").Should().BeFalse("the other identities are folded");
-        cut.Find("[data-testid=he-integration-variable-names-text]").TextContent.Should().Contain("IDPORTEN_TEST_CLIENT_SECRET", "the names can be copied");
-        cut.FindAll("[data-testid=he-setup] .ui-form-stack").Should().NotBeEmpty("labels above inputs in a form column");
-        cut.Find("input[data-testid=he-read-only]").GetAttribute("role").Should().Be("switch");
-        var markup = cut.Find("[data-testid=he-setup]").InnerHtml;
-        markup.IndexOf("he-setup-check-card", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("he-repo-url", StringComparison.Ordinal), "«Sjekk oppsettet» is at the top");
+    private static readonly HeadlessE2eTargetInput QaTarget = new("m2lb-qa", "M2LB QA", "QA", "https://m2lb-qa.example.test", "https://m2lb-qa.example.test");
+
+    private void Saved(HeadlessE2eTargetInput? target) =>
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { Target = target, RoleConfirmedByUser = true }, (string?)null));
+
+    [Fact]
+    public void Oversikt_names_the_linked_repository_and_links_to_Git_Sources_to_change_it()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
+        {
+            RepositoryUrl = "https://dev.azure.com/org/p/_git/M2lbE2eTests", RepositoryName = "M2lbE2eTests", TargetBranch = "develop", RepositoryLinked = true,
+        }, (string?)null));
+        var cut = Page();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-repository-text]").TextContent.Should().Contain("Skriver til: M2lbE2eTests (målgren develop)"));
+        var change = cut.Find("[data-testid=he-repository-change]");
+        change.GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources#gss-test-automation");
+        change.TextContent.Trim().Should().Be("Endre i System Settings › Git Sources");
+        cut.FindAll("[data-testid=he-repository-link]").Should().BeEmpty();
+        cut.Find("[data-testid=he-environment]").QuerySelectorAll("input").Should().BeEmpty("the repository is changed in Git Sources only");
+    }
+
+    [Fact]
+    public void Without_a_linked_repository_Oversikt_offers_one_action_that_opens_Git_Sources_with_the_role_preselected()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { RepositoryLinked = false }, (string?)null));
+        var cut = Page();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-repository-text]").TextContent.Should().Contain("Mangler: ingen repo er koblet"));
+        var link = cut.Find("[data-testid=he-repository-link]");
+        link.GetAttribute("href").Should().Be("/admin/system-settings?section=git-sources&role=test-automation#gss-test-automation");
+        link.TextContent.Trim().Should().Be("Koble test-automatiseringsrepoet");
+        cut.FindAll("[data-testid=he-repository-change]").Should().BeEmpty();
+    }
+
+    private void WithEnvironmentRow(HeadlessE2ePrerequisiteState state) => _overview = Overview() with
+    {
+        Prerequisites = [.. Overview().Prerequisites, new("environment", "QA-miljø for testene", state, state == HeadlessE2ePrerequisiteState.Found ? "Valgt" : "Mangler", "M2LB QA.")],
+    };
+
+    [Fact]
+    public void With_a_QA_environment_active_and_in_use_Oversikt_says_what_the_tests_run_against_read_only()
+    {
+        _active = _settings.Profiles[0];
+        Saved(QaTarget);
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
+        var cut = Page();
+
+        var env = cut.Find("[data-testid=he-environment]");
+        env.GetAttribute("data-kind").Should().Be(nameof(HeadlessE2ePresentation.EnvironmentKind.Saved));
+        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Kjører mot: M2LB QA");
+        cut.Find("[data-testid=he-environment-change]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
+        cut.FindAll("[data-testid=he-environment-use]").Should().BeEmpty("nothing to change");
+        env.QuerySelectorAll("select, input").Should().BeEmpty("the environment is chosen in Target Environments only");
+        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().Be(nameof(CheckState.Passed));
+    }
+
+    [Theory]
+    [InlineData(FrontendEnvironmentType.Local)]
+    [InlineData(FrontendEnvironmentType.Test)]
+    [InlineData(null)]
+    public void With_a_non_QA_or_no_active_environment_the_environment_is_missing_and_never_guessed(FrontendEnvironmentType? type)
+    {
+        _active = type is { } t ? new FrontendAnalysisProfile { Id = "tt02", Name = "TT02", EnvironmentType = t, TargetUrl = "https://tt02.example.test", RestBaseUrl = "https://tt02.example.test/api" } : null;
+        Saved(QaTarget);
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
+        var cut = Page();
+
+        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Mangler: velg et QA-miljø som aktivt i Target Environments");
+        cut.FindAll("[data-testid=he-environment-use]").Should().BeEmpty("a non-QA environment is never taken into use");
+        var row = cut.Find("[data-testid=he-prereq][data-key=environment]");
+        row.GetAttribute("data-status").Should().Be(nameof(CheckState.Failed), "never greener than the active environment, whatever was saved");
+        row.QuerySelector("a")!.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
+    }
+
+    [Fact]
+    public void When_the_saved_environment_differs_from_the_active_one_Oversikt_says_both_and_switches_only_on_request()
+    {
+        _active = new FrontendAnalysisProfile { Id = "m2lb-qa2", Name = "M2LB QA2", EnvironmentType = FrontendEnvironmentType.QA, TargetUrl = "https://m2lb-qa2.example.test", RestBaseUrl = "https://m2lb-qa2.example.test/api" };
+        Saved(QaTarget);
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Found);
+        var cut = Page();
+
+        cut.Find("[data-testid=he-environment-text]").TextContent.Should().Contain("Lagret: M2LB QA, aktivt nå: M2LB QA2");
+        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().NotBe(nameof(CheckState.Passed), "never greener");
+        _savedUpdate.Should().BeNull("nothing is switched silently");
+
+        cut.Find("[data-testid=he-environment-use]").Click();
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.Target.Should().Be(new HeadlessE2eTargetInput("m2lb-qa2", "M2LB QA2", "QA", "https://m2lb-qa2.example.test", "https://m2lb-qa2.example.test"));
+        _savedUpdate.RoleConfirmedByUser.Should().BeTrue("only the environment changes");
+    }
+
+    [Fact]
+    public void An_active_QA_environment_not_yet_in_use_is_taken_into_use_only_with_the_button()
+    {
+        _active = _settings.Profiles[0];
+        Saved(null);
+        WithEnvironmentRow(HeadlessE2ePrerequisiteState.Missing);
+        var cut = Page();
+
+        cut.Find("[data-testid=he-environment]").GetAttribute("data-kind").Should().Be(nameof(HeadlessE2ePresentation.EnvironmentKind.NotSaved));
+        cut.Find("[data-testid=he-prereq][data-key=environment]").GetAttribute("data-status").Should().Be(nameof(CheckState.Failed));
+        _savedUpdate.Should().BeNull();
+        cut.Find("[data-testid=he-environment-use]").Click();
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.Target.Should().Be(QaTarget);
+    }
+
+    [Theory]
+    [InlineData("headless-e2e?tab=setup")]
+    [InlineData("headless-e2e/flows?tab=setup")]
+    public void An_old_Oppsett_link_opens_Oversikt(string route)
+    {
+        var cut = Page(route);
+        var nav = Services.GetRequiredService<NavigationManager>();
+        cut.WaitForAssertion(() => nav.ToBaseRelativePath(nav.Uri).Should().Be("headless-e2e"));
+        cut.Find("[data-testid=he-page]").GetAttribute("data-view").Should().Be(HeadlessE2ePresentation.OverviewView);
+        cut.FindAll("[data-testid=he-tab-setup]").Should().BeEmpty("there is no Oppsett tab");
+        cut.Find("[data-testid=he-views]").TextContent.Should().NotContain("Oppsett");
+    }
+
+    [Fact]
+    public void The_old_setup_address_redirects_to_Oversikt_and_is_not_a_page_to_document()
+    {
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("/headless-e2e/setup");
+        Render<BirkNext.Web.Pages.HeadlessE2eSetupRedirect>();
+        nav.ToBaseRelativePath(nav.Uri).Should().Be("headless-e2e");
+        typeof(BirkNext.Web.Pages.HeadlessE2eSetupRedirect).GetCustomAttributes(typeof(RedirectOnlyPageAttribute), false).Should().ContainSingle();
+        HeadlessE2ePresentation.IsOldSetupAddress("headless-e2e/setup").Should().BeTrue();
+        HeadlessE2ePresentation.IsOldSetupAddress("headless-e2e?x=1&tab=setup").Should().BeTrue();
+        HeadlessE2ePresentation.IsOldSetupAddress("headless-e2e/results?tab=results").Should().BeFalse();
     }
 }
