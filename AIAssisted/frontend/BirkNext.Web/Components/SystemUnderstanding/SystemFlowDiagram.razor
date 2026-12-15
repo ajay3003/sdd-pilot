@@ -4,7 +4,7 @@
 @* The system flow as a reading layout (not a free graph): the main journey as aligned stages with one connector between neighbours, return
    paths (acknowledgments) on their own dashed track below, and the supporting integrations grouped beneath with how each attaches to a
    stage. HTML text wraps instead of being clipped; under a narrow container the journey becomes a vertical list. The text alternative is
-   built from the same journey model. Nodes and connections are keyboard-selectable buttons. *@
+   built from the same journey model. Nodes and connections are keyboard-selectable kit Buttons (Plain variant: the diagram styles them; 2026-12-15). *@
 @{
     var j = Journey;
     var focus = FlowFocus is null ? null : Content.Flows.FirstOrDefault(f => f.Id == FlowFocus);
@@ -22,14 +22,14 @@
                 var badge = P.Badge(P.Classes(x.Evidence, 1)[0]);
                 var st2 = P.TwoRowStage(s.Index, j.Stages.Count);
                 <li class="sfj-cell" style="grid-column: @(2 * s.Index + 1); grid-row: 1; --row2: @st2.Row; --col2: @st2.Column">
-                    <button type="button" class="sfj-node @(x.External ? "is-external" : "") @(SelectedNode == x.Id ? "is-selected" : "") @(DimNode(x.Id) ? "is-dim" : "") @(Highlight.Contains(x.Id) ? "is-match" : "")"
-                            aria-pressed="@(SelectedNode == x.Id ? "true" : "false")" aria-label="@($"Stage {s.Index + 1}: {x.Name}. {x.Responsibility}. Evidence: {badge.Label}{(x.External ? ". External system" : "")}")"
-                            title="@x.Responsibility" data-testid="su-node-@x.Id" @onclick="() => OnSelectNode.InvokeAsync(x.Id)">
+                    <Button Variant="ButtonVariant.Plain" Class="@($"sfj-node {(x.External ? "is-external" : "")} {(SelectedNode == x.Id ? "is-selected" : "")} {(DimNode(x.Id) ? "is-dim" : "")} {(Highlight.Contains(x.Id) ? "is-match" : "")}")"
+                            Pressed="@(SelectedNode == x.Id)" AriaLabel="@($"Stage {s.Index + 1}: {x.Name}. {x.Responsibility}. Evidence: {badge.Label}{(x.External ? ". External system" : "")}")"
+                            Title="@x.Responsibility" data-testid="@($"su-node-{x.Id}")" OnClick="() => OnSelectNode.InvokeAsync(x.Id)">
                         <span class="sfj-step" aria-hidden="true">Stage @(s.Index + 1)</span>
                         <span class="sfj-name">@x.Name</span>
                         <span class="sfj-resp">@x.Responsibility</span>
-                        <span class="sfj-ev sfj-ev-@badge.Tone">@badge.Glyph @badge.Label</span>
-                    </button>
+                        <span class="sfj-ev sfj-ev-@badge.Tone"><Icon Name="@P.ToneIcon(badge.Tone)" /> @badge.Label</span>
+                    </Button>
                 </li>
                 if (s.Index < j.Connectors.Count)
                 {
@@ -39,12 +39,12 @@
                     @if (c.Edge is { } e)
                     {
                         var kind = P.Kind(e.Kind);
-                        <button type="button" class="sfj-conn @kind.Css @(SelectedEdge == e.Id ? "is-selected" : "") @(DimEdge(e.Id) ? "is-dim" : "")"
-                                aria-pressed="@(SelectedEdge == e.Id ? "true" : "false")" aria-label="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}")"
-                                title="@($"{e.Transport} · {e.DataFormat}")" data-testid="su-edge-@e.Id" @onclick="() => OnSelectEdge.InvokeAsync(e.Id)">
+                        <Button Variant="ButtonVariant.Plain" Class="@($"sfj-conn {kind.Css} {(SelectedEdge == e.Id ? "is-selected" : "")} {(DimEdge(e.Id) ? "is-dim" : "")}")"
+                                Pressed="@(SelectedEdge == e.Id)" AriaLabel="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}")"
+                                Title="@($"{e.Transport} · {e.DataFormat}")" data-testid="@($"su-edge-{e.Id}")" OnClick="() => OnSelectEdge.InvokeAsync(e.Id)">
                             <span class="sfj-conn-label">@c.Label</span><span class="sfj-continues">continues ↓</span>
                             <span class="sfj-arrow" aria-hidden="true"></span>
-                        </button>
+                        </Button>
                     }
                     else
                     {
@@ -58,12 +58,12 @@
                 var kind = P.Kind(r.Edge.Kind);
                 var rt2 = P.TwoRowReturn(r.Start, r.End, j.Stages.Count);
                 <li class="sfj-return-cell" style="grid-column: @(2 * r.Start + 1) / @(2 * r.End + 2); grid-row: @(2 + r.Track); --row2: @(rt2.Row + 4 * r.Track); --col2: @rt2.Columns">
-                    <button type="button" class="sfj-return @kind.Css @(SelectedEdge == r.Edge.Id ? "is-selected" : "") @(DimEdge(r.Edge.Id) ? "is-dim" : "")"
-                            aria-pressed="@(SelectedEdge == r.Edge.Id ? "true" : "false")" aria-label="@($"{kind.Label}: {Name(r.Edge.From)} back to {Name(r.Edge.To)}: {r.Edge.Transport}, {r.Edge.DataFormat}")"
-                            title="@($"{r.Edge.Transport} · {r.Edge.DataFormat}")" data-testid="su-edge-@r.Edge.Id" @onclick="() => OnSelectEdge.InvokeAsync(r.Edge.Id)">
+                    <Button Variant="ButtonVariant.Plain" Class="@($"sfj-return {kind.Css} {(SelectedEdge == r.Edge.Id ? "is-selected" : "")} {(DimEdge(r.Edge.Id) ? "is-dim" : "")}")"
+                            Pressed="@(SelectedEdge == r.Edge.Id)" AriaLabel="@($"{kind.Label}: {Name(r.Edge.From)} back to {Name(r.Edge.To)}: {r.Edge.Transport}, {r.Edge.DataFormat}")"
+                            Title="@($"{r.Edge.Transport} · {r.Edge.DataFormat}")" data-testid="@($"su-edge-{r.Edge.Id}")" OnClick="() => OnSelectEdge.InvokeAsync(r.Edge.Id)">
                         <span class="sfj-return-line" aria-hidden="true"></span>
                         <span class="sfj-return-label">↩ @kind.Label: @Name(r.Edge.From) → @Name(r.Edge.To) · @r.Label</span>
-                    </button>
+                    </Button>
                 </li>
             }
         </ol>
@@ -72,7 +72,7 @@
             <ul class="sfj-bypass" aria-label="Other connections between stages">
                 @foreach (var e in j.Bypasses)
                 {
-                    <li><button type="button" class="sfj-pill @P.Kind(e.Kind).Css" data-testid="su-edge-@e.Id" aria-pressed="@(SelectedEdge == e.Id ? "true" : "false")" @onclick="() => OnSelectEdge.InvokeAsync(e.Id)">@Name(e.From) → @Name(e.To) · @P.Short(e.DataFormat)</button></li>
+                    <li><Button Variant="ButtonVariant.Plain" Class="@($"sfj-bypass-link {P.Kind(e.Kind).Css}")" data-testid="@($"su-edge-{e.Id}")" Pressed="@(SelectedEdge == e.Id)" Title="@($"{e.Transport} · {e.DataFormat}")" OnClick="() => OnSelectEdge.InvokeAsync(e.Id)">@Name(e.From) → @Name(e.To) · @P.Short(e.DataFormat)</Button></li>
                 }
             </ul>
         }
@@ -94,20 +94,20 @@
                             {
                                 var m = g.Members[i];
                                 var badge = P.Badge(P.Classes(m.Evidence, 1)[0]);
-                                <button type="button" class="sfj-chip-node @(m.External ? "is-external" : "") @(SelectedNode == m.Id ? "is-selected" : "") @(DimNode(m.Id) ? "is-dim" : "") @(Highlight.Contains(m.Id) ? "is-match" : "")"
-                                        aria-pressed="@(SelectedNode == m.Id ? "true" : "false")" aria-label="@($"{m.Name}: {m.Responsibility}. Evidence: {badge.Label}")" title="@m.Responsibility"
-                                        data-testid="su-node-@m.Id" @onclick="() => OnSelectNode.InvokeAsync(m.Id)">
+                                <Button Variant="ButtonVariant.Plain" Class="@($"sfj-chip-node {(m.External ? "is-external" : "")} {(SelectedNode == m.Id ? "is-selected" : "")} {(DimNode(m.Id) ? "is-dim" : "")} {(Highlight.Contains(m.Id) ? "is-match" : "")}")"
+                                        Pressed="@(SelectedNode == m.Id)" AriaLabel="@($"{m.Name}: {m.Responsibility}. Evidence: {badge.Label}")" Title="@m.Responsibility"
+                                        data-testid="@($"su-node-{m.Id}")" OnClick="() => OnSelectNode.InvokeAsync(m.Id)">
                                     <span class="sfj-name">@m.Name</span><span class="sfj-resp">@m.Responsibility</span>
-                                </button>
+                                </Button>
                                 if (i + 1 < g.Members.Count)
                                 {
                                     var next = g.Members[i + 1];
                                     var e = g.Chain.FirstOrDefault(x => x.From == m.Id && x.To == next.Id) ?? g.Chain.FirstOrDefault(x => x.From == next.Id && x.To == m.Id);
                                     if (e is not null)
                                     {
-                                        <button type="button" class="sfj-chain-link @P.Kind(e.Kind).Css @(SelectedEdge == e.Id ? "is-selected" : "") @(DimEdge(e.Id) ? "is-dim" : "")" aria-pressed="@(SelectedEdge == e.Id ? "true" : "false")"
-                                                aria-label="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}")" title="@($"{e.Transport} · {e.DataFormat}")"
-                                                data-testid="su-edge-@e.Id" @onclick="() => OnSelectEdge.InvokeAsync(e.Id)"><span aria-hidden="true">@(e.From == m.Id ? "↓" : "↑")</span><span class="sfj-chain-label">@P.Short(e.DataFormat)</span></button>
+                                        <Button Variant="ButtonVariant.Plain" Class="@($"sfj-chain-link {P.Kind(e.Kind).Css} {(SelectedEdge == e.Id ? "is-selected" : "")} {(DimEdge(e.Id) ? "is-dim" : "")}")" Pressed="@(SelectedEdge == e.Id)"
+                                                AriaLabel="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}")" Title="@($"{e.Transport} · {e.DataFormat}")"
+                                                data-testid="@($"su-edge-{e.Id}")" OnClick="() => OnSelectEdge.InvokeAsync(e.Id)"><Icon Name="@(e.From == m.Id ? IconName.ArrowDown : IconName.ArrowUp)" /><span class="sfj-chain-label">@P.Short(e.DataFormat)</span></Button>
                                     }
                                     else { <span class="sfj-chain-gap" aria-hidden="true">·</span> }
                                 }
@@ -118,15 +118,15 @@
                             {
                                 var e = a.Edge;
                                 <li>
-                                    <button type="button" class="sfj-attach-link @P.Kind(e.Kind).Css @(SelectedEdge == e.Id ? "is-selected" : "") @(DimEdge(e.Id) ? "is-dim" : "")" aria-pressed="@(SelectedEdge == e.Id ? "true" : "false")"
-                                            aria-label="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}{(a.Reverse is null ? "" : $"; answer {Name(a.Reverse.From)} to {Name(a.Reverse.To)}")}")"
-                                            title="@($"{e.Transport} · {e.DataFormat}")" data-testid="su-edge-@e.Id" @onclick="() => OnSelectEdge.InvokeAsync(e.Id)">
+                                    <Button Variant="ButtonVariant.Plain" Class="@($"sfj-attach-link {P.Kind(e.Kind).Css} {(SelectedEdge == e.Id ? "is-selected" : "")} {(DimEdge(e.Id) ? "is-dim" : "")}")" Pressed="@(SelectedEdge == e.Id)"
+                                            AriaLabel="@($"{Name(e.From)} to {Name(e.To)}: {e.Transport}, {e.DataFormat}{(a.Reverse is null ? "" : $"; answer {Name(a.Reverse.From)} to {Name(a.Reverse.To)}")}")"
+                                            Title="@($"{e.Transport} · {e.DataFormat}")" data-testid="@($"su-edge-{e.Id}")" OnClick="() => OnSelectEdge.InvokeAsync(e.Id)">
                                         <span class="sfj-attach-dir">@Name(e.From) <span aria-hidden="true">@(a.Reverse is null ? "→" : "⇄")</span> @Name(e.To)</span>
                                         <span class="sfj-attach-what">@P.Short(e.DataFormat) · @Brief(e.Transport)</span>
-                                    </button>
+                                    </Button>
                                     @if (a.Reverse is { } back)
                                     {
-                                        <button type="button" class="sfj-attach-back" data-testid="su-edge-@back.Id" aria-pressed="@(SelectedEdge == back.Id ? "true" : "false")" @onclick="() => OnSelectEdge.InvokeAsync(back.Id)">answer: @Name(back.From) → @Name(back.To)</button>
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="sfj-attach-back" data-testid="@($"su-edge-{back.Id}")" Pressed="@(SelectedEdge == back.Id)" Title="@($"{back.Transport} · {back.DataFormat}")" OnClick="() => OnSelectEdge.InvokeAsync(back.Id)">answer: @Name(back.From) → @Name(back.To)</Button>
                                     }
                                 </li>
                             }
@@ -151,16 +151,14 @@
 
     @* The same journey as text: always in the DOM (screen readers); visible on narrow screens or on request. *@
     <div class="sfj-text" data-testid="su-flow-text">
-        <button type="button" class="sfj-text-toggle" aria-expanded="@(_textOpen ? "true" : "false")" aria-controls="sfj-list" @onclick="() => _textOpen = !_textOpen">
-            @(_textOpen ? "Hide flow as text" : "Show flow as text")
-        </button>
+        <Button Variant="ButtonVariant.Link" Class="sfj-text-toggle" aria-expanded="@(_textOpen ? "true" : "false")" aria-controls="sfj-list" OnClick="() => _textOpen = !_textOpen">@(_textOpen ? "Hide flow as text" : "Show flow as text")</Button>
         <div class="sfj-list @(_textOpen ? "" : "is-collapsed")" id="sfj-list">
             <p><strong>Main journey:</strong> @string.Join(" → ", j.Stages.Select(s => s.Component.Name))</p>
             <ol class="sfj-hops">
                 @foreach (var c in j.Connectors.Where(c => c.Edge is not null))
                 {
                     var e = c.Edge!;
-                    <li><button type="button" class="sfj-hop" @onclick="() => OnSelectNode.InvokeAsync(e.From)">@Name(e.From)</button> → <button type="button" class="sfj-hop" @onclick="() => OnSelectNode.InvokeAsync(e.To)">@Name(e.To)</button>
+                    <li><Button Variant="ButtonVariant.Link" Class="sfj-hop" Title="Show this component's details" OnClick="() => OnSelectNode.InvokeAsync(e.From)">@Name(e.From)</Button> → <Button Variant="ButtonVariant.Link" Class="sfj-hop" Title="Show this component's details" OnClick="() => OnSelectNode.InvokeAsync(e.To)">@Name(e.To)</Button>
                         <span class="sfj-hop-meta">@e.Transport · @e.DataFormat</span></li>
                 }
                 @foreach (var r in j.Returns)

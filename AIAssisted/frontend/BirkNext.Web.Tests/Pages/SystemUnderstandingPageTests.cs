@@ -253,8 +253,10 @@ public sealed class SystemUnderstandingPageTests : BunitContext
         var cut = Render(new Api(View(changes: [new("m2lb", "M2LB-applikasjonen: M2LB (7).zip", "Imported after this revision was written — the guide may need review", 12)])), "?tab=revisions");
         cut.Find("[data-testid=su-read-only]").TextContent.Should().Contain("Read only");
         cut.FindAll("[data-testid=su-edit], [data-testid=su-approve], [data-testid=su-publish]").Should().BeEmpty();
+        // 2026-12-15 (kit ExplorerPage): sources changed since the shown revision = the Stale import state; its fix opens «Gaps & evidence».
+        cut.Find("[data-testid=su-changes]").GetAttribute("data-state").Should().Be("Stale");
         cut.Find("[data-testid=su-changes]").TextContent.Should().Contain("may need review (1)");
-        cut.Find("[data-testid=su-changes]").Click();
+        cut.Find("[data-testid=su-fix]").Click();
         cut.Find("[data-testid=su-source-changes]").TextContent.Should().Contain("12 claims");
     }
 

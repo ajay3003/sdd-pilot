@@ -1,7 +1,7 @@
 @using BirkNext.SystemUnderstanding
 @using P = BirkNext.Web.Services.SystemUnderstandingPresentation
 
-@* Evidence references of one claim: classification (text + glyph), where it comes from (source role, reviewed source, file/symbol/lines,
+@* Evidence references of one claim: classification (kit Tag: text + icon), where it comes from (source role, reviewed source, file/symbol/lines,
    document) and a link to the owning BirkNext explorer when it is a safe relative route. Never source text, never markup. *@
 @if (Items.Count == 0)
 {
@@ -14,7 +14,7 @@ else
         {
             var b = P.Badge(e.Class);
             <li class="gel-item">
-                <span class="gel-badge gel-@b.Tone" title="@b.Meaning"><span aria-hidden="true">@b.Glyph</span> @b.Label</span>
+                <Tag Text="@b.Label" Color="@P.ToneColor(b.Tone)" Icon="@P.ToneIcon(b.Tone)" Title="@b.Meaning" Class="gel-class" />
                 <span class="gel-body">
                     @if (e.SourceLabel is { } label) { <span class="gel-src">@label</span> }
                     @if (e.Symbol is { } symbol) { <code class="gel-code">@symbol@(e.Lines is { } l ? $" · linje {l}" : "")</code> }

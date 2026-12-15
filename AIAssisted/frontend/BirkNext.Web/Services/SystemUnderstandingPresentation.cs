@@ -23,6 +23,26 @@ public static class SystemUnderstandingPresentation
         _ => new("Not assessed", "neutral", "–", "Nothing has assessed this."),
     };
 
+    /// <summary>2026-12-15 (kit ExplorerPage migration): the kit colour of a badge tone; the label carries the meaning, colour only supports it.</summary>
+    public static BirkNext.Ui.UiColor ToneColor(string tone) => tone switch
+    {
+        "ok" => BirkNext.Ui.UiColor.Success,
+        "info" => BirkNext.Ui.UiColor.Info,
+        "warn" => BirkNext.Ui.UiColor.Warning,
+        "bad" => BirkNext.Ui.UiColor.Danger,
+        _ => BirkNext.Ui.UiColor.Neutral,
+    };
+
+    /// <summary>The kit icon of a badge tone (replaces the text glyph on screen; <see cref="EvidenceBadge.Glyph"/> stays for plain-text output).</summary>
+    public static BirkNext.Ui.IconName ToneIcon(string tone) => tone switch
+    {
+        "ok" => BirkNext.Ui.IconName.CheckmarkCircle,
+        "info" => BirkNext.Ui.IconName.InformationSquare,
+        "warn" => BirkNext.Ui.IconName.QuestionmarkCircle,
+        "bad" => BirkNext.Ui.IconName.ExclamationmarkTriangle,
+        _ => BirkNext.Ui.IconName.Circle,
+    };
+
     /// <summary>The distinct evidence classes of an item, most significant first (open questions before confirmations), at most <paramref name="max"/>.</summary>
     public static IReadOnlyList<GuideEvidenceClass> Classes(IEnumerable<GuideEvidence> evidence, int max = 2)
     {

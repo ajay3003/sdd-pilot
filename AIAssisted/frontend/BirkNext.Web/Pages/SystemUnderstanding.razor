@@ -6,109 +6,99 @@
 @inject NavigationManager Nav
 
 @* System Understanding (Systemforståelse): how the SYSTEM UNDER TEST works — not BirkNext's own user guide. Content is a curated, versioned guide
-   whose claims point at evidence with an explicit classification; nothing here is rendered as markup, and no claim is upgraded to verified. *@
+   whose claims point at evidence with an explicit classification; nothing here is rendered as markup, and no claim is upgraded to verified.
+   2026-12-15: renders through the kit ExplorerPage. Browse-first (the tester reads the guide; editing, review and publishing are secondary
+   actions on the Revisions tab), so ExplorerPage, not ReadinessPage. One import state: no guide = NothingImported, an unreadable answer =
+   Failed, sources changed since the shown revision = Stale (the guide stays readable; the fix opens «Gaps & evidence»). The guide's name is
+   the content heading and the source badge, never the page title. *@
 <PageTitle>System Understanding</PageTitle>
 
 <div class="su" data-testid="su" aria-busy="@(_loading ? "true" : "false")">
-    @if (_loading)
-    {
-        <p class="su-muted" data-testid="su-loading">Loading the system guide…</p>
-    }
-    else if (_view?.Shown is not { } shown)
-    {
-        <header class="su-head">
-            <div class="su-eyebrow">System Understanding <BirkNext.Web.Components.HelpLink Topic="system-understanding" Text="What this page is" /></div>
-            <h1 class="su-title">System Understanding</h1>
-        </header>
-        <section class="su-empty" data-testid="su-empty">
-            <h2>No system guide available</h2>
-            <p>@(_error ?? "No guide is available for this workspace.")</p>
-            <p class="su-muted">A system guide explains the system under test: its flow, steps, rules and what to test. It is not created from an import automatically.</p>
-            <a class="su-btn" href="source-analysis">Open Source Analysis</a>
-        </section>
-    }
-    else
-    {
-        var c = Content;
-        <header class="su-head" data-testid="su-header">
-            <div class="su-head-main">
-                <div class="su-eyebrow">System Understanding · Systemforståelse <BirkNext.Web.Components.HelpLink Topic="system-understanding" Text="How to read this guide" /></div>
-                @if (_guides is { Count: > 1 } list)
-                {
-                    <label class="su-guide-pick">Guide
-                        <select @onchange="SelectGuide" data-testid="su-guide-select">
-                            @foreach (var g in list) { <option value="@g.GuideKey" selected="@(g.GuideKey == _guideKey)">@g.Title</option> }
-                        </select>
-                    </label>
-                }
-                <h1 class="su-title" data-testid="su-title">@c.Title</h1>
-                <p class="su-purpose" data-testid="su-purpose">@c.Purpose</p>
-                <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="the guide's source evidence" />
-                <div class="su-meta">
-                    <span class="su-chip su-@ReviewTone" data-testid="su-review">@_view.ReviewState</span>
-                    @if (shown.CreatedBy == "BirkNext curated seed (not reviewed)") { <SeedTag Text="Curated by BirkNext" Title="Seeded the first time the system guides are opened. You can edit it through a draft; Reset to default in System Settings → Seeded content makes BirkNext's content a new draft." data-testid="su-seed" /> }
-                    <span class="su-fact" data-testid="su-revision">Guide revision @shown.Revision · @shown.State</span>
-                    <span class="su-fact" data-testid="su-sources">@SourceSummary</span>
-                    @if (_view.SourceChanges.Count > 0)
-                    {
-                        <button type="button" class="su-chip su-warn su-chip-btn" data-testid="su-changes" @onclick='() => Tab("gaps")'>Sources changed — guide may need review (@_view.SourceChanges.Count)</button>
-                    }
-                </div>
-            </div>
-            <div class="su-head-actions">
-                <a class="su-btn su-btn-primary" href="source-analysis" data-testid="su-explore-source">Explore source evidence</a>
-                <a class="su-link" href="integration-topology">Integration Topology</a>
-            </div>
-        </header>
-
-        <div class="su-toolbar">
-            <nav class="su-tabs" role="tablist" aria-label="System Understanding sections">
-                @foreach (var (id, label) in Tabs)
-                {
-                    <button type="button" role="tab" id="su-tab-@id" aria-selected="@(_tab == id ? "true" : "false")" aria-controls="su-panel"
-                            class="su-tab @(_tab == id ? "is-active" : "")" data-testid="su-tab-@id" @onclick="() => Tab(id)">@label</button>
-                }
-            </nav>
-            <label class="su-search">
-                <span class="visually-hidden">Search the guide</span>
-                <input type="search" placeholder="Search steps, components, rules, tests…" value="@_query" @oninput="OnSearch" data-testid="su-search" />
-                @if (_search.Count > 0) { <span class="su-search-count" data-testid="su-search-count">@_search.Count matches</span> }
-            </label>
-        </div>
-
-        @if (_message is { } message) { <p class="su-note su-note-@_messageTone" role="status" data-testid="su-message">@message</p> }
-
-        <section id="su-panel" role="tabpanel" aria-labelledby="su-tab-@_tab" class="su-panel" data-testid="su-panel-@_tab">
-            @switch (_tab)
+    <ExplorerPage Title="System Understanding" Purpose="How the system under test works: flow, steps, rules and what to test."
+                  GuideHref="@UserGuideContent.Href("system-understanding")" TestIdPrefix="su" Language="en"
+                  Loading="@_loading" LoadingText="Loading the system guide …"
+                  ImportState="@ImportState" SourceName="@_view?.Title" SourceTip="The system guide this page shows"
+                  ShowImportAction="false" EmptyIcon="IconName.Layers" EmptyReason="NoGuide"
+                  EmptyTitle="No system guide available" EmptyMessage="@(_error ?? "No guide is available for this workspace.")"
+                  StateTitle="@(ImportState == ExplorerImportState.Failed ? "The system guide could not be read" : "Sources changed since this guide revision")"
+                  StateReason="@StateReason" StateTestId="@(ImportState == ExplorerImportState.Failed ? "su-error" : "su-changes")"
+                  FixText="@(ImportState == ExplorerImportState.Failed ? "Try again" : "See what changed")" OnFix="FixAsync"
+                  TabItems="@SectionTabs" SelectedTab="@_tab" SelectedTabChanged="Tab" TabsLabel="System Understanding sections">
+        <EmptyContent><span>A system guide is not created from an import automatically.</span></EmptyContent>
+        <EmptyActions>
+            <Button Href="source-analysis" Icon="IconName.MagnifyingGlass" data-testid="su-open-source-analysis">Open Source Analysis</Button>
+        </EmptyActions>
+        <Scope>
+            @if (_guides is { Count: > 1 } list)
             {
-                case "overview":
-                    @Overview(c)
-                    break;
-                case "steps":
-                    @Steps(c)
-                    break;
-                case "data":
-                    @Data(c)
-                    break;
-                case "rules":
-                    @Rules(c)
-                    break;
-                case "tests":
-                    @Tests(c)
-                    break;
-                case "gaps":
-                    @Gaps(c)
-                    break;
-                default:
-                    @Revisions()
-                    break;
+                <Select Label="Guide" Value="@_guideKey" ValueChanged="SelectGuideAsync" TestId="su-guide-select" Help="The system guide to read"
+                        Items="@([.. list.Select(g => new Select.Item(g.GuideKey, g.Title))])" />
             }
-        </section>
-    }
+        </Scope>
+        <SourceLine>
+            @if (_view?.Shown is { } line)
+            {
+                <span class="su-meta">
+                    <Tag Text="@_view.ReviewState" Color="@(ReviewTone == "ok" ? UiColor.Success : UiColor.Warning)" Title="The review state of the guide" data-testid="su-review" />
+                    @if (line.CreatedBy == "BirkNext curated seed (not reviewed)") { <SeedTag Text="Curated by BirkNext" Title="Seeded the first time the system guides are opened. You can edit it through a draft; Reset to default in System Settings → Seeded content makes BirkNext's content a new draft." data-testid="su-seed" /> }
+                    <span class="su-fact" data-testid="su-revision">Guide revision @line.Revision · @line.State</span>
+                    <span class="su-fact" data-testid="su-sources">@SourceSummary</span>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="source-analysis" Title="The source evidence behind the guide" data-testid="su-explore-source">Explore source evidence</Button>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="integration-topology" Title="How the systems connect">Integration Topology</Button>
+                </span>
+            }
+        </SourceLine>
+        <Notices>
+            <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="the guide's source evidence" />
+            @if (_message is { } message)
+            {
+                <Alert Severity="@MessageSeverity" Compact="true" data-testid="su-message">@message</Alert>
+            }
+        </Notices>
+        <Toolbar>
+            <div class="su-toolbar">
+                <SearchInput Label="Search the guide" Placeholder="Search steps, components, rules, tests …" Value="@_query" ValueChanged="OnSearch" Class="su-search" data-testid="su-search" />
+                @if (_search.Count > 0) { <span class="su-search-count" data-testid="su-search-count">@_search.Count matches</span> }
+            </div>
+        </Toolbar>
+        <ChildContent>
+            @{ var c = Content; }
+            <div class="su-guide-head">
+                <h2 class="su-title" data-testid="su-title">@c.Title</h2>
+                <p class="su-purpose" data-testid="su-purpose">@c.Purpose</p>
+            </div>
+            <section id="su-panel" role="tabpanel" aria-label="@SectionLabel" class="su-panel" data-testid="su-panel-@_tab">
+                @switch (_tab)
+                {
+                    case "overview":
+                        @Overview(c)
+                        break;
+                    case "steps":
+                        @Steps(c)
+                        break;
+                    case "data":
+                        @Data(c)
+                        break;
+                    case "rules":
+                        @Rules(c)
+                        break;
+                    case "tests":
+                        @Tests(c)
+                        break;
+                    case "gaps":
+                        @Gaps(c)
+                        break;
+                    default:
+                        @Revisions()
+                        break;
+                }
+            </section>
+        </ChildContent>
+    </ExplorerPage>
 </div>
 
 @code {
-    private static readonly (string Id, string Label)[] Tabs =
+    private static readonly (string Id, string Label)[] Sections =
         [("overview", "Overview & flow"), ("steps", "Step by step"), ("data", "Data & contracts"), ("rules", "Business rules"), ("tests", "What to test"), ("gaps", "Gaps & evidence"), ("revisions", "Revisions")];
 
     [SupplyParameterFromQuery(Name = "guide")] public string? GuideQuery { get; set; }
@@ -146,6 +136,32 @@
     /// <summary>The content being read (published revision, else the latest draft) or, while editing, the working copy.</summary>
     private SystemGuideContent Content => _editing && _work is not null ? _work : _view?.Shown?.Content ?? new();
 
+    private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabItem> SectionTabs = [.. Sections.Select(s => new BirkNext.Ui.Tabs.TabItem(s.Id, s.Label))];
+
+    private string SectionLabel => Sections.Where(s => s.Id == _tab).Select(s => s.Label).FirstOrDefault() ?? "Revisions";
+
+    /// <summary>The one import state of the explorer: no guide, an unreadable answer, sources changed since the shown revision, or readable.</summary>
+    private ExplorerImportState ImportState =>
+        _view?.Shown is null ? (_error is not null && _api is not null && _guides is not { Count: 0 } ? ExplorerImportState.Failed : ExplorerImportState.NothingImported)
+        : _view.SourceChanges.Count > 0 ? ExplorerImportState.Stale : ExplorerImportState.Imported;
+
+    private string? StateReason => ImportState switch
+    {
+        ExplorerImportState.Failed => _error,
+        ExplorerImportState.Stale => $"{_view!.SourceChanges.Count} {(_view.SourceChanges.Count == 1 ? "source" : "sources")} changed after this revision was written: the guide may need review ({_view.SourceChanges.Count}).",
+        _ => null,
+    };
+
+    private AlertSeverity MessageSeverity => _messageTone switch { "ok" => AlertSeverity.Success, "bad" => AlertSeverity.Danger, _ => AlertSeverity.Info };
+
+    private async Task FixAsync()
+    {
+        if (ImportState == ExplorerImportState.Stale) { Tab("gaps"); return; }
+        _loading = true;
+        _error = null;
+        await OnInitializedAsync();
+    }
+
     private string ReviewTone => _view?.ReviewState.StartsWith("Published", StringComparison.Ordinal) == true ? "ok" : "warn";
 
     private string SourceSummary
@@ -167,7 +183,7 @@
         _error = error;
         _guideKey = guides?.FirstOrDefault(g => g.GuideKey == GuideQuery)?.GuideKey ?? guides?.FirstOrDefault()?.GuideKey;
         if (_guideKey is not null) await LoadAsync();
-        _tab = Tabs.Any(t => t.Id == TabQuery) ? TabQuery! : "overview";
+        _tab = Sections.Any(t => t.Id == TabQuery) ? TabQuery! : "overview";
         _openStep = StepQuery;
         if (_openStep is not null && TabQuery is null) _tab = "steps";
         _loading = false;
@@ -185,9 +201,9 @@
         _search = P.Search(Content, _query);
     }
 
-    private async Task SelectGuide(ChangeEventArgs e)
+    private async Task SelectGuideAsync(string key)
     {
-        _guideKey = e.Value?.ToString();
+        _guideKey = key;
         _editing = false; _selectedNode = _selectedEdge = _flowFocus = null;
         await LoadAsync();
         Sync();
@@ -202,9 +218,9 @@
         Nav.NavigateTo(uri, new NavigationOptions { ReplaceHistoryEntry = false });
     }
 
-    private void OnSearch(ChangeEventArgs e)
+    private void OnSearch(string value)
     {
-        _query = e.Value?.ToString() ?? "";
+        _query = value ?? "";
         _search = P.Search(Content, _query);
     }
 
@@ -348,11 +364,20 @@
 
     // Scenarios chosen for Test Plan Suggestions: a reference (guide + scenario ids) passed in the link, never stored here and never an approval.
     private readonly List<string> _prepare = [];
-    private void TogglePrepare(string id, ChangeEventArgs e) { _prepare.Remove(id); if (e.Value is true) _prepare.Add(id); }
+    private void TogglePrepare(string id, bool selected) { _prepare.Remove(id); if (selected) _prepare.Add(id); }
     private string PrepareLink(IEnumerable<string> ids) => BirkNext.Web.Services.TestPlanSuggestionsPresentation.PrepareLink(_guideKey ?? "", ids);
     private void OpenScenario(string id) { _openScenarios.Add(id); Tab("tests"); }
 
     // ── Overview & flow ─────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>An evidence class as a kit Tag: text + icon (never colour alone), its meaning as the tooltip.</summary>
+    private RenderFragment EvidenceTag(P.EvidenceBadge b, string? prefix = null) => __builder =>
+    {
+        <Tag Text="@(prefix is null ? b.Label : $"{prefix}: {b.Label}")" Color="@P.ToneColor(b.Tone)" Icon="@P.ToneIcon(b.Tone)" Title="@b.Meaning" />
+    };
+
+    private static UiColor RevisionColor(GuideRevisionState state) =>
+        state == GuideRevisionState.Published ? UiColor.Success : state == GuideRevisionState.Superseded ? UiColor.Neutral : UiColor.Warning;
 
     private RenderFragment Overview(SystemGuideContent c) => __builder =>
     {
@@ -367,18 +392,18 @@
             @if (c.Overview.Dependencies.Count > 0)
             {
                 <div class="su-deps"><span class="su-ipo-k">Depends on</span>
-                    <ul>@foreach (var d in c.Overview.Dependencies) { <li>@d</li> }</ul></div>
+                    @foreach (var d in c.Overview.Dependencies) { <Tag Text="@d" Variant="TagVariant.Outline" /> }</div>
             }
         </div>
         <section class="su-flow-card" aria-labelledby="su-flow-h">
             <div class="su-flow-head">
                 <h2 class="su-h2" id="su-flow-h">How information moves</h2>
-                <div class="su-flow-chips" role="group" aria-label="Highlight a flow">
+                <div class="su-flow-filters" role="group" aria-label="Highlight a flow">
                     @foreach (var f in c.Flows)
                     {
                         var flowId = f.Id;
-                        <button type="button" class="su-flow-chip @P.Kind(f.Kind).Css @(_flowFocus == f.Id ? "is-active" : "")" aria-pressed="@(_flowFocus == f.Id ? "true" : "false")"
-                                data-testid="su-flow-chip-@f.Id" @onclick="() => Focus(flowId)">@f.Title</button>
+                        <Chip Text="@f.Title" Selected="@(_flowFocus == f.Id)" OnClick="() => Focus(flowId)" Title="Highlight this flow in the diagram"
+                              Class="@P.Kind(f.Kind).Css" data-testid="@($"su-flow-chip-{f.Id}")" />
                     }
                 </div>
             </div>
@@ -405,10 +430,10 @@
         <article class="su-detail" data-testid="su-node-detail" aria-live="polite">
             <header class="su-detail-head">
                 <div>
-                    <h3 class="su-h3">@n.Name @if (n.External) { <span class="su-tag">External</span> }</h3>
-                    <p class="su-detail-lead">@(n.Description ?? n.Responsibility)</p>
+                    <h3 class="su-h3">@n.Name @if (n.External) { <Tag Text="External" Variant="TagVariant.Outline" Title="A system outside the one under test" /> }</h3>
+                    <span class="su-detail-lead">@(n.Description ?? n.Responsibility)</span>
                 </div>
-                <button type="button" class="su-close" aria-label="Close details" @onclick="() => SelectNode(n.Id)">×</button>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="Close details" Title="Close details" OnClick="() => SelectNode(n.Id)" />
             </header>
             <dl class="su-dl">
                 @if (n.Inputs.Count > 0) { <dt>In</dt><dd>@string.Join(" · ", n.Inputs)</dd> }
@@ -421,7 +446,7 @@
             @if (steps.Count > 0)
             {
                 <div class="su-related"><span class="su-ipo-k">Steps here</span>
-                    @foreach (var s in steps) { var stepId = s.Id; <button type="button" class="su-pill" @onclick="() => GoToStep(stepId)">@s.Id · @s.Title</button> }</div>
+                    @foreach (var s in steps) { var stepId = s.Id; <Chip Kind="ChipKind.Action" Text="@($"{s.Id} · {s.Title}")" OnClick="() => GoToStep(stepId)" Title="Open this step" /> }</div>
             }
             <h4 class="su-h4">Evidence</h4>
             <BirkNext.Web.Components.SystemUnderstanding.GuideEvidenceList Items="n.Evidence" />
@@ -434,10 +459,10 @@
         <article class="su-detail" data-testid="su-edge-detail" aria-live="polite">
             <header class="su-detail-head">
                 <div>
-                    <h3 class="su-h3">@Name(e.From) → @Name(e.To) <span class="su-tag @kind.Css">@kind.Label</span></h3>
-                    @if (e.Description is { } desc) { <p class="su-detail-lead">@desc</p> }
+                    <h3 class="su-h3">@Name(e.From) → @Name(e.To) <Tag Text="@kind.Label" Class="@kind.Css" /></h3>
+                    @if (e.Description is { } desc) { <span class="su-detail-lead">@desc</span> }
                 </div>
-                <button type="button" class="su-close" aria-label="Close details" @onclick="() => SelectEdge(e.Id)">×</button>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="Close details" Title="Close details" OnClick="() => SelectEdge(e.Id)" />
             </header>
             <dl class="su-dl">
                 <dt>Transport</dt><dd data-testid="su-edge-transport">@e.Transport</dd>
@@ -456,16 +481,16 @@
     {
         var ordered = c.Steps.OrderBy(s => s.Order).ToList();
         <div class="su-steps" data-testid="su-steps">
-            <nav class="su-stages" aria-label="Stages">
-                <button type="button" class="su-stage @(_stageFilter is null ? "is-active" : "")" aria-pressed="@(_stageFilter is null ? "true" : "false")" @onclick="() => _stageFilter = null">All stages <span class="su-count">@ordered.Count</span></button>
+            <div class="su-stages" role="group" aria-label="Stages">
+                <Chip Text="All stages" Count="@ordered.Count" Selected="@(_stageFilter is null)" OnClick="() => _stageFilter = null" Title="Show the steps of every stage" />
                 @foreach (var st in c.Stages)
                 {
                     var stageId = st.Id;
-                    <button type="button" class="su-stage @(_stageFilter == st.Id ? "is-active" : "")" aria-pressed="@(_stageFilter == st.Id ? "true" : "false")"
-                            data-testid="su-stage-@st.Id" @onclick="() => _stageFilter = stageId">@st.Title <span class="su-count">@ordered.Count(s => s.Stage == stageId)</span></button>
+                    <Chip Text="@st.Title" Count="@ordered.Count(s => s.Stage == stageId)" Selected="@(_stageFilter == st.Id)" OnClick="() => _stageFilter = stageId"
+                          Title="Show only this stage's steps" data-testid="@($"su-stage-{st.Id}")" />
                 }
-            </nav>
-            @if (_editing) { <p class="su-note su-note-info">Editing the draft: change what happens or how to check it, or mark a step unresolved. Save from the Revisions tab.</p> }
+            </div>
+            @if (_editing) { <Alert Severity="AlertSeverity.Info" Compact="true" Live="false">Editing the draft: change a step or mark it unresolved. Save from the Revisions tab.</Alert> }
             @foreach (var stage in c.Stages.Where(st => _stageFilter is null || st.Id == _stageFilter))
             {
                 var inStage = ordered.Where(s => s.Stage == stage.Id && Matches(_search.Steps, s.Id)).ToList();
@@ -479,27 +504,27 @@
                             var open = _openStep == s.Id;
                             var index = ordered.IndexOf(s);
                             <li class="su-step @(open ? "is-open" : "")" data-testid="su-step-@s.Id">
-                                <button type="button" class="su-step-head" aria-expanded="@(open ? "true" : "false")" aria-controls="su-step-body-@s.Id" @onclick="() => OpenStep(stepId)">
+                                <Button Variant="ButtonVariant.Plain" Class="su-step-head" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"su-step-body-{s.Id}")" OnClick="() => OpenStep(stepId)">
                                     <span class="su-step-no" aria-hidden="true">@s.Id</span>
                                     <span class="su-step-main">
                                         <span class="su-step-title">@s.Title</span>
                                         <span class="su-step-sum">@s.Summary</span>
                                     </span>
                                     <span class="su-step-side">
-                                        <span class="su-tag">@Name(s.ComponentId)</span>
-                                        @foreach (var cls in P.Classes(s.Evidence)) { var b = P.Badge(cls); <span class="su-ev su-ev-@b.Tone" title="@b.Meaning"><span aria-hidden="true">@b.Glyph</span> @b.Label</span> }
+                                        <Tag Text="@Name(s.ComponentId)" Variant="TagVariant.Outline" Title="The component this step runs in" />
+                                        @foreach (var cls in P.Classes(s.Evidence)) { @EvidenceTag(P.Badge(cls)) }
                                     </span>
-                                </button>
+                                </Button>
                                 @if (open)
                                 {
                                     <div class="su-step-body" id="su-step-body-@s.Id">
                                         @if (_editing)
                                         {
-                                            <label class="su-edit">What happens
-                                                <textarea rows="3" value="@s.Summary" @onchange="e => EditStep(stepId, x => x with { Summary = e.Value?.ToString() ?? string.Empty })" data-testid="su-edit-summary"></textarea></label>
-                                            <label class="su-edit">How the tester can check it
-                                                <textarea rows="2" value="@s.HowToVerify" @onchange="e => EditStep(stepId, x => x with { HowToVerify = e.Value?.ToString() })" data-testid="su-edit-verify"></textarea></label>
-                                            <button type="button" class="su-btn" @onclick="() => MarkUnresolved(stepId)" data-testid="su-mark-unresolved">Mark as needing clarification</button>
+                                            <TextArea Label="What happens" Rows="3" Value="@s.Summary" Immediate="false" TestId="su-edit-summary"
+                                                      ValueChanged="(string v) => EditStep(stepId, x => x with { Summary = v })" />
+                                            <TextArea Label="How the tester can check it" Rows="2" Value="@s.HowToVerify" Immediate="false" TestId="su-edit-verify"
+                                                      ValueChanged="(string v) => EditStep(stepId, x => x with { HowToVerify = v })" />
+                                            <Button Size="UiSize.Sm" OnClick="() => MarkUnresolved(stepId)" Title="Adds a «Needs clarification» evidence note to the step" data-testid="su-mark-unresolved">Mark as needing clarification</Button>
                                         }
                                         <dl class="su-dl su-dl-cols">
                                             @if (s.Trigger is { } t) { <dt>Trigger</dt><dd>@t</dd> }
@@ -517,18 +542,18 @@
                                         @if (s.HowToVerify is { } v && !_editing)
                                         {
                                             <h4 class="su-h4">How the tester can check it</h4>
-                                            <p class="su-verify" data-testid="su-step-verify">@v</p>
+                                            <div class="su-verify" data-testid="su-step-verify">@v</div>
                                         }
                                         @if (s.TestScenarioIds.Count > 0)
                                         {
                                             <div class="su-related"><span class="su-ipo-k">Test guidance</span>
-                                                @foreach (var id in s.TestScenarioIds) { var scenarioId = id; <button type="button" class="su-pill" @onclick="() => OpenScenario(scenarioId)">@(c.Scenarios.FirstOrDefault(x => x.Id == id)?.Title ?? id)</button> }</div>
+                                                @foreach (var id in s.TestScenarioIds) { var scenarioId = id; <Chip Kind="ChipKind.Action" Text="@(c.Scenarios.FirstOrDefault(x => x.Id == id)?.Title ?? id)" OnClick="() => OpenScenario(scenarioId)" Title="Open this test situation" /> }</div>
                                         }
                                         <h4 class="su-h4">Evidence</h4>
                                         <BirkNext.Web.Components.SystemUnderstanding.GuideEvidenceList Items="s.Evidence" />
                                         <div class="su-step-nav">
-                                            @if (index > 0) { var prev = ordered[index - 1].Id; <button type="button" class="su-link-btn" @onclick="() => GoToStep(prev)" data-testid="su-step-prev">← @ordered[index - 1].Title</button> }
-                                            @if (index < ordered.Count - 1) { var next = ordered[index + 1].Id; <button type="button" class="su-link-btn su-next" @onclick="() => GoToStep(next)" data-testid="su-step-next">@ordered[index + 1].Title →</button> }
+                                            @if (index > 0) { var prev = ordered[index - 1].Id; <Button Variant="ButtonVariant.Link" Icon="IconName.ArrowLeft" OnClick="() => GoToStep(prev)" Title="Previous step" data-testid="su-step-prev">@ordered[index - 1].Title</Button> }
+                                            @if (index < ordered.Count - 1) { var next = ordered[index + 1].Id; <span class="su-next"><Button Variant="ButtonVariant.Link" IconAfter="IconName.ArrowRight" OnClick="() => GoToStep(next)" Title="Go to the following step" data-testid="su-step-next">@ordered[index + 1].Title</Button></span> }
                                         </div>
                                     </div>
                                 }
@@ -545,7 +570,7 @@
     private RenderFragment Data(SystemGuideContent c) => __builder =>
     {
         <div class="su-data" data-testid="su-data">
-            <p class="su-muted">What moves between components, in which format and under which contract. Version facts are kept per source snapshot: a version seen in source does not say what is deployed.</p>
+            <p class="su-muted">What moves between components, in which format and under which contract. A version seen in source does not say what is deployed.</p>
             <ul class="su-transfers">
                 @foreach (var t in c.Transfers)
                 {
@@ -554,7 +579,7 @@
                     <li class="su-transfer" data-testid="su-transfer-@t.EdgeId">
                         <div class="su-transfer-route">
                             <strong>@t.From</strong><span class="su-arrow" aria-hidden="true">→</span><strong>@t.To</strong>
-                            @if (edge is not null) { <span class="su-tag @P.Kind(edge.Kind).Css">@P.Kind(edge.Kind).Label</span> }
+                            @if (edge is not null) { <Tag Text="@P.Kind(edge.Kind).Label" Class="@P.Kind(edge.Kind).Css" /> }
                         </div>
                         <div class="su-transfer-facts">
                             <span><span class="su-ipo-k">Transport</span>@t.Transport</span>
@@ -564,15 +589,15 @@
                         @if (t.Versions.Count > 0)
                         {
                             <ul class="su-versions" aria-label="Version facts per source">
-                                @foreach (var v in t.Versions) { var vb = P.Badge(v.Class); <li><span class="su-ev su-ev-@vb.Tone"><span aria-hidden="true">@vb.Glyph</span> @vb.Label</span> <span class="su-muted">@v.SourceLabel:</span> @v.Fact</li> }
+                                @foreach (var v in t.Versions) { <li>@EvidenceTag(P.Badge(v.Class)) <span class="su-muted">@v.SourceLabel:</span> @v.Fact</li> }
                             </ul>
                             @if (t.Versions.Select(v => v.Fact).Distinct().Count() > 1)
                             {
-                                <p class="su-note su-note-warn" data-testid="su-version-mismatch">Version mismatch across source snapshots. Deployment compatibility: not verified.</p>
+                                <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" data-testid="su-version-mismatch">Version mismatch across source snapshots. Deployment compatibility: not verified.</Alert>
                             }
                         }
                         <div class="su-transfer-foot">
-                            <span class="su-ev su-ev-@b.Tone"><span aria-hidden="true">@b.Glyph</span> @b.Label</span>
+                            @EvidenceTag(b)
                             <span class="su-muted">@t.Verification</span>
                             @if (SafeLink(t.Link) is { } link) { <a href="@link" class="su-link">Open contract</a> }
                         </div>
@@ -588,11 +613,11 @@
     {
         <div class="su-rules" data-testid="su-rules">
             <div class="su-stages" role="group" aria-label="Rule categories">
-                <button type="button" class="su-stage @(_ruleCategory is null ? "is-active" : "")" aria-pressed="@(_ruleCategory is null ? "true" : "false")" @onclick="() => _ruleCategory = null">All</button>
+                <Chip Text="All" Selected="@(_ruleCategory is null)" OnClick="() => _ruleCategory = null" Title="Show the rules of every category" />
                 @foreach (var cat in c.Rules.Select(r => r.Category).Distinct())
                 {
                     var category = cat;
-                    <button type="button" class="su-stage @(_ruleCategory == cat ? "is-active" : "")" aria-pressed="@(_ruleCategory == cat ? "true" : "false")" @onclick="() => _ruleCategory = category">@cat</button>
+                    <Chip Text="@cat" Selected="@(_ruleCategory == cat)" OnClick="() => _ruleCategory = category" Title="Show only this category" />
                 }
             </div>
             <ul class="su-cards">
@@ -600,17 +625,16 @@
                 {
                     var ruleId = r.Id;
                     var open = _openRules.Contains(r.Id);
-                    var impl = P.Badge(r.Implementation); var ver = P.Badge(r.Verification);
                     <li class="su-card @(open ? "is-open" : "")" data-testid="su-rule-@r.Id">
-                        <button type="button" class="su-card-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleRule(ruleId)">
+                        <Button Variant="ButtonVariant.Plain" Class="su-card-head" aria-expanded="@(open ? "true" : "false")" OnClick="() => ToggleRule(ruleId)">
                             <span class="su-card-cat">@r.Category</span>
                             <span class="su-card-title">@r.Title</span>
                             <span class="su-card-sum">@r.Summary</span>
-                            <span class="su-card-badges">
-                                <span class="su-ev su-ev-@impl.Tone" title="@impl.Meaning"><span aria-hidden="true">@impl.Glyph</span> Implementation: @impl.Label</span>
-                                <span class="su-ev su-ev-@ver.Tone" title="@ver.Meaning"><span aria-hidden="true">@ver.Glyph</span> Verification: @ver.Label</span>
+                            <span class="su-card-marks">
+                                @EvidenceTag(P.Badge(r.Implementation), "Implementation")
+                                @EvidenceTag(P.Badge(r.Verification), "Verification")
                             </span>
-                        </button>
+                        </Button>
                         @if (open)
                         {
                             <div class="su-card-body">
@@ -634,13 +658,16 @@
     private RenderFragment Tests(SystemGuideContent c) => __builder =>
     {
         <div class="su-tests" data-testid="su-tests">
-            <p class="su-note su-note-info" data-testid="su-guidance-note">Test guidance, not test coverage. Explore the test situations this guide describes: why they matter, the expected behaviour, the business rules behind them and their source evidence. To prepare tests, select scenarios and continue in <a href="test-plan-suggestions">Test Plan Suggestions</a> — test plans, suites and Test Case drafts are made there. A suggested scenario is not a test definition, and an existing test definition is not an executed or verified result.</p>
+            <Alert Severity="AlertSeverity.Info" Compact="true" Live="false" data-testid="su-guidance-note">Test guidance, not test coverage. Explore the test situations here; plans, suites and
+                Test Case drafts are made there: <a href="test-plan-suggestions">Test Plan Suggestions</a>.</Alert>
             @if (!_editing)
             {
                 <div class="su-prepare-bar" data-testid="su-prepare-bar">
                     <span><strong>@_prepare.Count</strong> selected for test preparation</span>
-                    <a class="su-btn @(_prepare.Count > 0 ? "su-btn-primary" : null)" aria-disabled="@(_prepare.Count == 0 ? "true" : null)" href="@(_prepare.Count > 0 ? PrepareLink(_prepare) : null)" data-testid="su-prepare-selected">Prepare in Test Plan Suggestions</a>
-                    <span class="su-muted">Opens the scenarios as Test Case drafts to review. Nothing is approved by this.</span>
+                    <Button Variant="@(_prepare.Count > 0 ? ButtonVariant.Primary : ButtonVariant.Secondary)" Href="@(_prepare.Count > 0 ? PrepareLink(_prepare) : null)"
+                            Disabled="@(_prepare.Count == 0)" DisabledReason="Select at least one scenario first." aria-disabled="@(_prepare.Count == 0 ? "true" : null)"
+                            Title="Opens the scenarios as Test Case drafts to review. Nothing is approved by this." data-testid="su-prepare-selected">Prepare in Test Plan Suggestions</Button>
+                    <span class="su-muted">Nothing is approved by this.</span>
                 </div>
             }
             <ul class="su-cards">
@@ -652,13 +679,13 @@
                     <li class="su-card @(open ? "is-open" : "")" data-testid="su-scenario-@s.Id">
                         @if (!_editing)
                         {
-                            <label class="su-card-pick"><input type="checkbox" checked="@_prepare.Contains(s.Id)" @onchange="e => TogglePrepare(scenarioId, e)" aria-label="Select @s.Title for test preparation" data-testid="su-pick-@s.Id" /></label>
+                            <div class="su-card-pick"><Checkbox Checked="@_prepare.Contains(s.Id)" CheckedChanged="(bool v) => TogglePrepare(scenarioId, v)" AriaLabel="@($"Select {s.Title} for test preparation")" TestId="@($"su-pick-{s.Id}")" /></div>
                         }
-                        <button type="button" class="su-card-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleScenario(scenarioId)">
+                        <Button Variant="ButtonVariant.Plain" Class="su-card-head" aria-expanded="@(open ? "true" : "false")" OnClick="() => ToggleScenario(scenarioId)">
                             <span class="su-card-title">@s.Title</span>
                             <span class="su-card-sum">@s.Objective</span>
-                            <span class="su-card-badges"><span class="su-ev su-ev-@state.Tone">@state.Label</span></span>
-                        </button>
+                            <span class="su-card-marks"><Tag Text="@state.Label" Color="@P.ToneColor(state.Tone)" Title="The guide's own state of this test situation" /></span>
+                        </Button>
                         @if (open)
                         {
                             <div class="su-card-body">
@@ -669,23 +696,23 @@
                                     @if (s.ObservableEvidence is { } obs) { <dt>Observe</dt><dd>@obs</dd> }
                                     @if (s.FailureCases.Count > 0) { <dt>Failure cases</dt><dd>@string.Join(" · ", s.FailureCases)</dd> }
                                     @if (s.ExistingTests.Count > 0) { <dt>Existing definitions</dt><dd>@string.Join(" · ", s.ExistingTests) <span class="su-muted">(defined, not executed here)</span></dd> }
-                                    @if (s.FollowUp is { } fu) { <dt>Next step</dt><dd>@fu</dd> }
+                                    @if (s.FollowUp is { } fu) { <dt>Follow-up</dt><dd>@fu</dd> }
                                 </dl>
                                 @if (s.StepIds.Count > 0)
                                 {
                                     <div class="su-related"><span class="su-ipo-k">Steps</span>
-                                        @foreach (var id in s.StepIds) { var stepId = id; <button type="button" class="su-pill" @onclick="() => GoToStep(stepId)">@id · @(c.Steps.FirstOrDefault(x => x.Id == id)?.Title)</button> }</div>
+                                        @foreach (var id in s.StepIds) { var stepId = id; <Chip Kind="ChipKind.Action" Text="@($"{id} · {c.Steps.FirstOrDefault(x => x.Id == id)?.Title}")" OnClick="() => GoToStep(stepId)" Title="Open this step" /> }</div>
                                 }
                                 @if (!_editing)
                                 {
-                                    <a class="su-btn" href="@PrepareLink([s.Id])" data-testid="su-prepare-@s.Id">Prepare in Test Plan Suggestions</a>
+                                    <Button Size="UiSize.Sm" Href="@PrepareLink([s.Id])" Title="Opens this scenario as a Test Case draft to review" data-testid="@($"su-prepare-{s.Id}")">Prepare in Test Plan Suggestions</Button>
                                 }
                             </div>
                         }
                     </li>
                 }
             </ul>
-            <p class="su-muted">Prepare data in <a href="test-data">Test Data</a>, build runnable tests in <a href="integration-suites">Integration Suites</a> and review results in <a href="execution-results">Test Execution &amp; Evidence</a>.</p>
+            <p class="su-muted">Next: <a href="test-data">Test Data</a> · <a href="integration-suites">Integration Suites</a> · <a href="execution-results">Test Execution &amp; Evidence</a>.</p>
         </div>
     };
 
@@ -707,8 +734,7 @@
                 <ul class="su-gap-list">
                     @foreach (var g in c.Gaps)
                     {
-                        var b = P.Badge(g.Class);
-                        <li class="su-gap" data-testid="su-gap-@g.Id"><span class="su-ev su-ev-@b.Tone"><span aria-hidden="true">@b.Glyph</span> @b.Label</span>
+                        <li class="su-gap" data-testid="su-gap-@g.Id">@EvidenceTag(P.Badge(g.Class))
                             <strong>@g.Title</strong><span>@g.Detail</span>@if (g.Owner is { } o) { <span class="su-muted">Owner: @o</span> }</li>
                     }
                 </ul>
@@ -728,13 +754,16 @@
             <section class="su-block">
                 <h2 class="su-h2">Evidence classes</h2>
                 <ul class="su-legend-list">
-                    @foreach (var cls in Enum.GetValues<GuideEvidenceClass>()) { var b = P.Badge(cls); <li><span class="su-ev su-ev-@b.Tone"><span aria-hidden="true">@b.Glyph</span> @b.Label</span> @b.Meaning</li> }
+                    @foreach (var cls in Enum.GetValues<GuideEvidenceClass>()) { var b = P.Badge(cls); <li>@EvidenceTag(b) <span>@b.Meaning</span></li> }
                 </ul>
             </section>
         </div>
     };
 
     // ── Revisions and review ────────────────────────────────────────────────────────────────────────────────────
+
+    private readonly Dictionary<Guid, bool> _openCandidates = [];
+    private bool CandidateOpen(Guid id, bool defaultOpen) => _openCandidates.TryGetValue(id, out var open) ? open : defaultOpen;
 
     private RenderFragment Revisions() => __builder =>
     {
@@ -746,13 +775,12 @@
                     <h2 class="su-h2">Review</h2>
                     @if (_editing)
                     {
-                        <label class="su-edit">Purpose
-                            <textarea rows="2" value="@_work!.Purpose" @onchange="e => _work = _work! with { Purpose = e.Value?.ToString() ?? string.Empty }" data-testid="su-edit-purpose"></textarea></label>
-                        <label class="su-edit">Change summary
-                            <input type="text" @bind="_changeSummary" data-testid="su-change-summary" /></label>
+                        <TextArea Label="Purpose" Rows="2" Value="@_work!.Purpose" Immediate="false" TestId="su-edit-purpose"
+                                  ValueChanged="(string v) => _work = _work! with { Purpose = v }" />
+                        <TextInput Label="Change summary" Value="@_changeSummary" ValueChanged="(string v) => _changeSummary = v" TestId="su-change-summary" />
                         <div class="su-actions">
-                            <button type="button" class="su-btn su-btn-primary" disabled="@_busy" @onclick="SaveDraftAsync" data-testid="su-save-draft">Save draft</button>
-                            <button type="button" class="su-btn" @onclick="CancelEditing">Cancel</button>
+                            <Button Variant="ButtonVariant.Primary" Busy="@_busy" OnClick="SaveDraftAsync" Title="Saves the draft revision; nothing is published" data-testid="su-save-draft">Save draft</Button>
+                            <Button OnClick="CancelEditing">Cancel</Button>
                         </div>
                     }
                     else
@@ -760,32 +788,31 @@
                         <div class="su-actions">
                             @if (draft is null || draft.State == GuideRevisionState.Draft)
                             {
-                                <button type="button" class="su-btn" @onclick="StartEditing" data-testid="su-edit">@(draft is null ? "Start a new draft" : "Edit draft")</button>
+                                <Button OnClick="StartEditing" Title="Published revisions never change: an edit opens a draft revision" data-testid="su-edit">@(draft is null ? "Start a new draft" : "Edit draft")</Button>
                             }
                             @if (draft is { State: GuideRevisionState.Draft })
                             {
                                 var rev = draft.Revision;
-                                <button type="button" class="su-btn su-btn-primary" disabled="@_busy" @onclick='() => TransitionAsync(rev, "submit")' data-testid="su-submit">Submit revision @rev for review</button>
+                                <Button Variant="ButtonVariant.Primary" Busy="@_busy" OnClick='() => TransitionAsync(rev, "submit")' data-testid="su-submit">Submit revision @rev for review</Button>
                             }
                             @if (draft is { State: GuideRevisionState.InReview })
                             {
                                 var rev = draft.Revision;
-                                <button type="button" class="su-btn su-btn-primary" disabled="@_busy" @onclick='() => TransitionAsync(rev, "approve")' data-testid="su-approve">Approve revision @rev</button>
-                                <button type="button" class="su-btn" disabled="@_busy" @onclick='() => TransitionAsync(rev, "return-to-draft")' data-testid="su-return">Return to draft</button>
+                                <Button Variant="ButtonVariant.Primary" Busy="@_busy" OnClick='() => TransitionAsync(rev, "approve")' data-testid="su-approve">Approve revision @rev</Button>
+                                <Button Busy="@_busy" OnClick='() => TransitionAsync(rev, "return-to-draft")' data-testid="su-return">Return to draft</Button>
                             }
                             @if (draft is { State: GuideRevisionState.Approved })
                             {
                                 var rev = draft.Revision;
-                                <button type="button" class="su-btn su-btn-primary" disabled="@_busy" @onclick='() => TransitionAsync(rev, "publish")' data-testid="su-publish">Publish revision @rev</button>
+                                <Button Variant="ButtonVariant.Primary" Busy="@_busy" OnClick='() => TransitionAsync(rev, "publish")' Title="The previous published revision stays as superseded history" data-testid="su-publish">Publish revision @rev</Button>
                             }
                         </div>
-                        <p class="su-muted">Published revisions are never changed. An edit opens a new draft revision; publishing it keeps the previous one as superseded history.</p>
                     }
                 </section>
             }
             else
             {
-                <p class="su-note su-note-info" data-testid="su-read-only">Read only. Changing, approving or publishing a guide needs the configuration-write permission.</p>
+                <Alert Severity="AlertSeverity.Info" Compact="true" Live="false" data-testid="su-read-only">Read only. Changing, approving or publishing a guide needs the configuration-write permission.</Alert>
             }
             <h2 class="su-h2">Revision history</h2>
             @if (_jobs.Count > 0)
@@ -797,7 +824,7 @@
                         {
                             <li data-testid="su-job-@job.Id" data-status="@job.Status"><strong>@JobLabel(job.Status)</strong> · @(job.SnapshotLabel ?? job.SnapshotId.ToString()) · forsøk @job.Attempts
                                 @if (job.LastError is { } jobError) { <span class="su-warn-text">@jobError</span> }
-                                @if (_view.CanEdit && job.Status is "Failed" or "Stale") { <button type="button" class="su-btn su-btn-small" disabled="@_busy" @onclick="() => RetryGenerationAsync(job.Id)" data-testid="su-job-retry-@job.Id">Prøv igjen</button> }
+                                @if (_view.CanEdit && job.Status is "Failed" or "Stale") { <Button Size="UiSize.Sm" Busy="@_busy" OnClick="() => RetryGenerationAsync(job.Id)" data-testid="@($"su-job-retry-{job.Id}")">Prøv igjen</Button> }
                             </li>
                         }
                     </ul>
@@ -807,27 +834,31 @@
             {
                 <section class="su-block" data-testid="su-generated-candidates">
                     <h2 class="su-h2">Kildebaserte forslag – krever gjennomgang</h2>
-                    <p class="su-muted">Forslagene er generert fra importerte kilder (spesifikasjon, krav og integrasjonsflyter). Hver endring vurderes for seg; ingenting endrer gjeldende veiledning før du legger de godtatte endringene inn i et utkast, og utkastet godkjennes som vanlig.</p>
+                    <p class="su-muted">Generert fra importerte kilder. Vurder hver endring; ingenting endres før godtatte endringer legges i et utkast som godkjennes.</p>
                     @foreach (var candidate in _candidates)
                     {
                         var decisions = (candidate.Decisions ?? []).GroupBy(d => d.ChangeId).ToDictionary(g => g.Key, g => g.Last());
                         var stale = candidate.Status == "Stale";
-                        <details data-testid="su-candidate-@candidate.Id" open="@(candidate.Status == "NeedsReview" && candidate == _candidates[0])">
-                            <summary>@candidate.CreatedAt.ToString("yyyy-MM-dd HH:mm") · @candidate.Changes.Count endringer · @(stale ? "Utdatert — en nyere kildeversjon har eget forslag" : decisions.Count >= candidate.Changes.Count && candidate.Changes.Count > 0 ? "Alle endringer vurdert" : "Uavklart gjennomgang")</summary>
-                            <p class="su-muted">Kildeversjon: @(candidate.SourceLabel ?? candidate.SourceSnapshotId.ToString()) · Generator @candidate.GeneratorVersion</p>
+                        var candidateId = candidate.Id;
+                        var defaultOpen = candidate.Status == "NeedsReview" && candidate == _candidates[0];
+                        var summary = $"{candidate.CreatedAt:yyyy-MM-dd HH:mm} · {candidate.Changes.Count} endringer · " + (stale ? "Utdatert — en nyere kildeversjon har eget forslag"
+                            : decisions.Count >= candidate.Changes.Count && candidate.Changes.Count > 0 ? "Alle endringer vurdert" : "Uavklart gjennomgang");
+                        <Details Summary="@summary" Open="@CandidateOpen(candidateId, defaultOpen)"
+                                 OpenChanged="(bool o) => _openCandidates[candidateId] = o" data-testid="@($"su-candidate-{candidate.Id}")">
+                            <span class="su-muted su-block-line">Kildeversjon: @(candidate.SourceLabel ?? candidate.SourceSnapshotId.ToString()) · Generator @candidate.GeneratorVersion</span>
                             @if (candidate.SupportingEvidence is { Count: > 0 } supporting)
                             {
-                                <p class="su-muted su-small" data-testid="su-candidate-supporting">Støttende bevis (ikke kopiert inn): @string.Join(" ", supporting)</p>
+                                <span class="su-muted su-small su-block-line" data-testid="su-candidate-supporting">Støttende bevis (ikke kopiert inn): @string.Join(" ", supporting)</span>
                             }
                             @if (_view.CanEdit && _view.Draft is null && !stale)
                             {
-                                <button type="button" class="su-btn" disabled="@_busy" @onclick="() => ReviewCandidateAsync(candidate.Id)" data-testid="su-candidate-review-@candidate.Id">Åpne som utkast for gjennomgang (alle endringer)</button>
+                                <Button Busy="@_busy" OnClick="() => ReviewCandidateAsync(candidateId)" data-testid="@($"su-candidate-review-{candidate.Id}")">Åpne som utkast for gjennomgang (alle endringer)</Button>
                             }
                             @if (_view.CanEdit && !stale && decisions.Values.Any(d => d.Decision is "Accepted" or "Edited" or "NeedsClarification"))
                             {
-                                <button type="button" class="su-btn" disabled="@_busy" @onclick="() => ApplyCandidateAsync(candidate)" data-testid="su-candidate-apply-@candidate.Id">@(_view.Draft is null ? "Legg godtatte endringer i nytt utkast" : "Legg inn i utkastet")</button>
+                                <Button Busy="@_busy" OnClick="() => ApplyCandidateAsync(candidate)" data-testid="@($"su-candidate-apply-{candidate.Id}")">@(_view.Draft is null ? "Legg godtatte endringer i nytt utkast" : "Legg inn i utkastet")</Button>
                             }
-                            @if (candidate.Changes.Count == 0) { <p>Ingen nye scenarioer eller endrede forventede resultater ble oppdaget.</p> }
+                            @if (candidate.Changes.Count == 0) { <span class="su-block-line">Ingen nye scenarioer eller endrede forventede resultater ble oppdaget.</span> }
                             <ul class="su-bullets su-changes">
                                 @foreach (var change in candidate.Changes)
                                 {
@@ -837,26 +868,28 @@
                                         @if (change.PreviousExpected is not null) { <span>Før: @change.PreviousExpected</span> }
                                         @if (change.ProposedExpected is not null) { <span>Forslag: @change.ProposedExpected</span> }
                                         @foreach (var ev in change.ProposedEvidence) { <small>@ev.SourceLabel · @ev.File@(ev.Lines is null ? "" : $" · linje {ev.Lines}")</small> }
-                                        @if (decided is not null) { <span class="su-chip" data-testid="su-change-decision">@DecisionLabel(decided.Decision) av @decided.By@(decided.Rationale is { } r ? $": {r}" : "")</span> }
+                                        @if (decided is not null) { <Tag Text="@($"{DecisionLabel(decided.Decision)} av {decided.By}{(decided.Rationale is { } r ? $": {r}" : "")}")" Wrap="true" data-testid="su-change-decision" /> }
                                         @if (_view.CanEdit && !stale && change.ChangeId is { } changeId)
                                         {
                                             <div class="su-decide">
-                                                <button type="button" class="su-btn su-btn-small" disabled="@_busy" @onclick='() => DecideAsync(candidate, change, "Accepted")' data-testid="su-change-accept">Godta</button>
-                                                <button type="button" class="su-btn su-btn-small su-btn-quiet" disabled="@_busy" @onclick='() => DecideAsync(candidate, change, "Deferred")'>Utsett</button>
-                                                <input class="su-input" placeholder="Begrunnelse" value="@_rationale.GetValueOrDefault(changeId)" @onchange="e => _rationale[changeId] = e.Value?.ToString() ?? string.Empty" aria-label="Begrunnelse" />
-                                                <button type="button" class="su-btn su-btn-small su-btn-quiet" disabled="@_busy" @onclick='() => DecideAsync(candidate, change, "Rejected")'>Avvis</button>
-                                                <button type="button" class="su-btn su-btn-small su-btn-quiet" disabled="@_busy" @onclick='() => DecideAsync(candidate, change, "NeedsClarification")'>Trenger avklaring</button>
+                                                <Button Size="UiSize.Sm" Busy="@_busy" OnClick='() => DecideAsync(candidate, change, "Accepted")' data-testid="su-change-accept">Godta</Button>
+                                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Busy="@_busy" OnClick='() => DecideAsync(candidate, change, "Deferred")'>Utsett</Button>
+                                                <TextInput Placeholder="Begrunnelse" AriaLabel="Begrunnelse" Value="@_rationale.GetValueOrDefault(changeId)" Class="su-input"
+                                                           ValueChanged="(string v) => _rationale[changeId] = v" />
+                                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Busy="@_busy" OnClick='() => DecideAsync(candidate, change, "Rejected")' Title="Skriv en begrunnelse først">Avvis</Button>
+                                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Busy="@_busy" OnClick='() => DecideAsync(candidate, change, "NeedsClarification")' Title="Skriv en begrunnelse først">Trenger avklaring</Button>
                                                 @if (change.Kind is not "EvidenceRemoved" and not "LinkedToSource")
                                                 {
-                                                    <input class="su-input" placeholder="Eget forventet resultat" value="@_edited.GetValueOrDefault(changeId)" @onchange="e => _edited[changeId] = e.Value?.ToString() ?? string.Empty" aria-label="Eget forventet resultat" />
-                                                    <button type="button" class="su-btn su-btn-small su-btn-quiet" disabled="@_busy" @onclick='() => DecideAsync(candidate, change, "Edited")'>Bruk min tekst</button>
+                                                    <TextInput Placeholder="Eget forventet resultat" AriaLabel="Eget forventet resultat" Value="@_edited.GetValueOrDefault(changeId)" Class="su-input"
+                                                               ValueChanged="(string v) => _edited[changeId] = v" />
+                                                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Busy="@_busy" OnClick='() => DecideAsync(candidate, change, "Edited")'>Bruk min tekst</Button>
                                                 }
                                             </div>
                                         }
                                     </li>
                                 }
                             </ul>
-                        </details>
+                        </Details>
                     }
                 </section>
             }
@@ -864,7 +897,7 @@
                 @foreach (var r in _view.Revisions)
                 {
                     <li data-testid="su-rev-@r.Revision"><strong>Revision @r.Revision</strong>
-                        <span class="su-chip su-@(r.State == GuideRevisionState.Published ? "ok" : r.State == GuideRevisionState.Superseded ? "neutral" : "warn")">@r.State</span>
+                        <Tag Text="@r.State.ToString()" Color="@RevisionColor(r.State)" />
                         <span class="su-muted">@r.CreatedBy · @r.CreatedAt.ToString("yyyy-MM-dd HH:mm")@(r.ApprovedBy is { } a ? $" · approved by {a}" : "")@(r.PublishedAt is { } p ? $" · published {p:yyyy-MM-dd}" : "")</span>
                         @if (r.ChangeSummary is { } cs) { <span class="su-hist-sum">@cs</span> }
                         <code class="su-sha" title="Content fingerprint">@(r.ContentFingerprint.Length >= 12 ? r.ContentFingerprint[..12] : r.ContentFingerprint)</code></li>
