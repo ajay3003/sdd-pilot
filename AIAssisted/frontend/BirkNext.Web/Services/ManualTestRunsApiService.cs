@@ -49,16 +49,28 @@ public interface IManualTestRunsApiService
         Task.FromResult<(TestEnvironmentBinding?, string?)>((null, "Environment bindings are not available in this host."));
 }
 
-public sealed class ManualTestRunsApiService(HttpClient http) : IManualTestRunsApiService
+public sealed class ManualTestRunsApiService(HttpClient http, InFlightReads? inFlight = null) : IManualTestRunsApiService
 {
     private const string Base = "api/manual-test-runs";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private static string P(string projectKey) => $"projectKey={Uri.EscapeDataString(projectKey)}";
 
+    /// <summary>2026-12-15 (request burst): pages that ask at the same time share one request (<see cref="InFlightReads"/>); a later read asks again.
+    /// A caller that stops waiting gets «off», as a cancelled request of its own gave.</summary>
     public async Task<bool> AvailabilityAsync(CancellationToken ct = default)
     {
-        var (a, _) = await Send<ManualExecutionAvailability>(() => http.GetAsync($"{Base}/availability", ct), ct);
-        return a?.Enabled ?? false;
+        if (inFlight is null)
+        {
+            var (own, _) = await Send<ManualExecutionAvailability>(() => http.GetAsync($"{Base}/availability", ct), ct);
+            return own?.Enabled ?? false;
+        }
+        try
+        {
+            var (a, _) = await inFlight.Share("GET " + Base + "/availability",
+                () => Send<ManualExecutionAvailability>(() => http.GetAsync($"{Base}/availability", CancellationToken.None), CancellationToken.None)).WaitAsync(ct);
+            return a?.Enabled ?? false;
+        }
+        catch (OperationCanceledException) { return false; }
     }
 
     public Task<(TestEnvironmentBinding?, string?)> BindEnvironmentAsync(string environmentId, BindTestEnvironmentRequest request, CancellationToken ct = default) =>

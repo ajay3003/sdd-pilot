@@ -266,7 +266,7 @@ public interface ITestPlanSuggestionsApiService
     const string NotAvailable = "Project test planning is not available in this host.";
 }
 
-public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscoveryCache? lastDiscoveries = null) : ITestPlanSuggestionsApiService
+public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscoveryCache? lastDiscoveries = null, InFlightReads? inFlight = null) : ITestPlanSuggestionsApiService
 {
     private const string Base = "api/test-plan-suggestions";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
@@ -347,13 +347,28 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
     public Task<(ScenarioBrowserPresentation.QueryResponse?, string?)> QueryDiscoveryAsync(ScenarioBrowserPresentation.QueryRequest request, CancellationToken ct = default) =>
         Send<ScenarioBrowserPresentation.QueryResponse>(() => http.PostAsJsonAsync($"{Base}/discover/query", request, Json, ct), ct);
 
-    private async Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
+    /// <summary>2026-12-15 (request burst): the dashboard's discovery check and its manual E2E population ask for the same stored discovery at
+    /// the same time; identical reads under way share one request (<see cref="InFlightReads"/>).</summary>
+    private Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
     {
+        // compact=true: stories and existing tests are sent once and expanded here (ScenarioDiscoveryWire; ~half the bytes on M2LB).
+        var url = $"{Base}/discover/last?projectKey={Uri.EscapeDataString(projectKey)}{(snapshotId is { } id ? $"&snapshotId={id}" : "")}{(scope is { } sc ? $"&scope={Uri.EscapeDataString(sc)}" : "")}{(focus is null ? "" : $"&focus={focus}")}&compact=true";
         var key = LastDiscoveryCache.KeyOf(projectKey, snapshotId, focus is null ? scope : $"{scope}|focus:{focus}");
+        return inFlight is null ? LastCoreAsync(url, key, ct) : Joined(inFlight.Share("GET " + url, () => LastCoreAsync(url, key, CancellationToken.None)), ct);
+    }
+
+    /// <summary>A caller that stops waiting gets what a cancelled request of its own gave; the shared request goes on for the others.</summary>
+    private static async Task<(T?, string?)> Joined<T>(Task<(T?, string?)> shared, CancellationToken ct)
+    {
+        try { return await shared.WaitAsync(ct); }
+        catch (OperationCanceledException) { return (default, "Test Plan Suggestions is not reachable."); }
+    }
+
+    private async Task<(ScenarioDiscoveryResult?, string?)> LastCoreAsync(string url, string key, CancellationToken ct)
+    {
         try
         {
-            // compact=true: stories and existing tests are sent once and expanded here (ScenarioDiscoveryWire; ~half the bytes on M2LB).
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"{Base}/discover/last?projectKey={Uri.EscapeDataString(projectKey)}{(snapshotId is { } id ? $"&snapshotId={id}" : "")}{(scope is { } sc ? $"&scope={Uri.EscapeDataString(sc)}" : "")}{(focus is null ? "" : $"&focus={focus}")}&compact=true");
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
             // Revalidate the result already parsed in this session: 304 = byte-identical, reuse it (see LastDiscoveryCache).
             ScenarioDiscoveryResult? cached = null;
             if (lastDiscoveries is not null && lastDiscoveries.TryGet(key, out var etag, out var held))
@@ -579,8 +594,13 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
     public Task<(List<ApiTestPlanView>?, string?)> ApiTestPlansAsync(string? projectKey, CancellationToken ct = default) =>
         Send<List<ApiTestPlanView>>(() => http.GetAsync($"{Base}/api-test-plans" + (string.IsNullOrWhiteSpace(projectKey) ? "" : $"?projectKey={Uri.EscapeDataString(projectKey)}"), ct), ct);
 
-    public Task<(E2EPlanCounts?, string?)> E2EPlanCountsAsync(string projectKey, CancellationToken ct = default) =>
-        Send<E2EPlanCounts>(() => http.GetAsync($"{Base}/project/e2e-plan-counts?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+    /// <summary>2026-12-15 (request burst): identical reads under way share one request (<see cref="InFlightReads"/>); none is kept after it answered.</summary>
+    public Task<(E2EPlanCounts?, string?)> E2EPlanCountsAsync(string projectKey, CancellationToken ct = default)
+    {
+        var url = $"{Base}/project/e2e-plan-counts?projectKey={Uri.EscapeDataString(projectKey)}";
+        return inFlight is null ? Send<E2EPlanCounts>(() => http.GetAsync(url, ct), ct)
+            : Joined(inFlight.Share("GET " + url, () => Send<E2EPlanCounts>(() => http.GetAsync(url, CancellationToken.None), CancellationToken.None)), ct);
+    }
 
     public Task<(List<FindingOriginLink>?, string?)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
         Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);

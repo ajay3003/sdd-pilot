@@ -62,6 +62,8 @@ builder.Services.AddHttpClient<IBuildInfoApiService, BuildInfoApiService>(client
 builder.Services.AddHttpClient<ISystemUnderstandingApiService, SystemUnderstandingApiService>(client => client.BaseAddress = backendBase);
 // One parsed last discovery per project and snapshot for the session, revalidated by ETag (LastDiscoveryCache).
 builder.Services.AddSingleton<LastDiscoveryCache>();
+// 2026-12-15 (request burst): identical reads under way share one request; nothing is kept after it answered (InFlightReads).
+builder.Services.AddSingleton<InFlightReads>();
 builder.Services.AddHttpClient<ITestPlanSuggestionsApiService, TestPlanSuggestionsApiService>(client => client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IDeveloperTestReviewApiService, DeveloperTestReviewApiService>(client => client.BaseAddress = backendBase);
 // Phase 2 / D3: «Prepare test from finding» (one read of the application's plans and prepared links per page, shared by every finding row).
