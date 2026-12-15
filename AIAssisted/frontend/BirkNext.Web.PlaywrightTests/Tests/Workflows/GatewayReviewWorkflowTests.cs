@@ -80,30 +80,35 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
                 await Assertions.Expect(link).ToBeVisibleAsync(new() { Timeout = 120000 });
                 await link.ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/gateway-review$"), new() { Timeout = 60000 });
-                await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Gateway Review · Shop Proxy (YARP)", new() { Timeout = 240000 });
+                // 2026-12-15 (ui-rules.md rule 5): a generic title; the detected gateway is an evidence badge.
+                await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Gateway Review", new() { Timeout = 240000 });
+                await Assertions.Expect(page.GetByTestId("gw-evidence")).ToContainTextAsync("YARP", new() { Timeout = 240000 });
                 await Assertions.Expect(page.GetByTestId("gw-readiness-card")).ToBeVisibleAsync();
                 return await page.Locator("h1").InnerTextAsync();
             });
 
-            await steps.RunAsync("Routes: Local and Qa, production never shown, findings with file and line", async () =>
+            await steps.RunAsync("Routes: Local and QA, production never shown, findings with their source", async () =>
             {
                 await Assertions.Expect(page.GetByTestId("gw-route").First).ToBeVisibleAsync(new() { Timeout = 120000 });
                 var routes = await page.GetByTestId("gw-route").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-route'))");
                 routes.Should().BeEquivalentTo(["orders", "people", "health"]);
                 (await page.ContentAsync()).Should().NotContain(GatewayJourneyData.ProductionOnlyRoute, "production is never shown");
                 await Assertions.Expect(page.GetByTestId("gw-hidden-envs")).ToContainTextAsync("1 environment not shown");
-                await page.Locator("[data-testid=gw-route][data-route=orders] summary").ClickAsync();
+                // 2026-12-15 (ReviewPage redesign): a route is a card; its source is folded under «Where this comes from».
+                await page.Locator("[data-testid=gw-route][data-route=orders] [data-testid=gw-route-source] summary").ClickAsync();
                 await Assertions.Expect(page.Locator("[data-testid=gw-route][data-route=orders] .ui-source-ref").First).ToContainTextAsync("appsettings");
-                await page.GetByTestId("gw-env").GetByText("Qa").ClickAsync();
-                await Assertions.Expect(page.Locator("[data-testid=gw-finding][data-rule=http-destination]")).ToBeVisibleAsync(new() { Timeout = 30000 });
-                return $"routes {string.Join(", ", routes)}; Qa shows the http destination finding";
+                // The «Environment filter» is the kit EnvironmentPicker (a menu; QA upper case).
+                await page.GetByTestId("gw-env-trigger").ClickAsync();
+                await page.GetByTestId("gw-env-option").Filter(new() { HasText = "QA" }).ClickAsync();
+                await Assertions.Expect(page.Locator("[data-testid=gw-finding][data-finding^=http-destination]").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+                return $"routes {string.Join(", ", routes)}; QA shows the http destination finding";
             });
 
             await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Gateway Review routes")).ToString());
 
             await steps.RunAsync("Checks against the stand-in: setup above Run, results below, safe GET only", async () =>
             {
-                await page.GetByTestId("gw-views").GetByText("Checks").ClickAsync();
+                await page.GetByTestId("gw-extras").GetByText("Checks").ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("gateway-review\\?view=checks"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("gw-base-url")).ToContainTextAsync(_gateway.Url);
                 var run = page.GetByTestId("gw-run");
@@ -130,7 +135,7 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
 
             await steps.RunAsync("Record in Proxy røyktest", async () =>
             {
-                await page.GetByTestId("gw-views").GetByText("Testplans").ClickAsync();
+                await page.GetByTestId("gw-extras").GetByText("Testplans").ClickAsync();
                 var plan = page.Locator("[data-testid=gwt-plan]", new() { HasText = "Proxy røyktest" });
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(plan.Locator("[data-testid=gwt-case]", new() { HasText = "GW-01" })).ToHaveAttributeAsync("data-now", "Passed", new() { Timeout = 60000 });

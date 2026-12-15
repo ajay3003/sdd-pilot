@@ -18,11 +18,11 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | | Pages and tabs |
 |---|---|
 | On the template (`yes`) | 22 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review on ReviewPage) |
-| Needs it, engine today (tool pages) | 9 tool pages: Gateway, Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
+| Needs it, engine today (tool pages) | 8 tool pages: Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 80 rows; 20 files on the G6c baseline (9 tool pages + 11 of part B; was 38 before part A) |
+| In all | 80 rows; 19 files on the G6c baseline (8 tool pages + 11 of part B; was 38 before part A) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -49,7 +49,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | Page / tab | Source | Action | Readiness today | Template | Migrated by |
 |---|---|---|---|---|---|
-| Gateway Review | `Pages/GatewayReview.razor` | Run | engine | needed (ReviewPage) | Gateway redesign job |
+| Gateway Review | `Pages/GatewayReview.razor` | Run checks | engine | yes (ReviewPage) | done (Gateway redesign job; review-inventory.md) |
 | Infrastructure Review | `Pages/InfrastructureReview.razor` | Run checks | engine | needed (ReviewPage) | Infrastructure redesign job |
 | Messaging Review | `Pages/MessagingReview.razor` | Run | engine | needed (ReviewPage) | Messaging redesign job |
 | Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | needed (ReviewPage) | Tool-pages job |
