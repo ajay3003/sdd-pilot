@@ -34,6 +34,28 @@
         <Button Href="/user-guide#mt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">15 Etter ny import</Button>
     </p>
 
+    <Card id="prosjekt-og-testmiljo" Title="Prosjekt og testmiljø i toppen" HeadingLevel="3" Icon="IconName.Globe" Color="UiColor.Brand1" Class="ug-howto-card" data-testid="guide-context-bar">
+        <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Se hva du jobber med" Where="Toppen av vinduet, på alle sider" Result="«Prosjekt: M2LB» og «Testmiljø: QA».">
+                Prosjektet og testmiljøet velges ett sted for hele BirkNext. Sidene viser dem ikke på nytt; de bruker det som står i toppen.
+            </Step>
+            <Step Title="Bytt prosjekt" Where="«Prosjekt»" Result="Siden lastes én gang med det nye prosjektet.">
+                Listen har prosjektene du har importert. «Administrer prosjekter» nederst åpner Prosjektkilder. Har du ulagrede endringer, spør BirkNext først.
+            </Step>
+            <Step Title="Bytt testmiljø" Where="«Testmiljø»" Result="Siden lastes én gang med det nye miljøet.">
+                Menyen viser bare det aktive prosjektets egne miljøer av typen lokal, utvikling, test og QA, fra Target Environments. Produksjon og ukjente miljøer vises aldri.
+                Et miljø uten frontend-adresse er grået ut, og grunnen står ved det. «Administrer testmiljøer» åpner System Settings → Target Environments.
+            </Step>
+            <Step Title="Når ingenting er valgt">
+                Da står «Testmiljø: ikke valgt» i varselfarge. En side som trenger et bestemt miljø (for eksempel QA i Headless E2E), sier det selv og blir aldri grønnere enn miljøet tillater.
+            </Step>
+            <Step Title="Filtre på sidene er noe annet">
+                Noen sider ser på andre miljøer med vilje, for eksempel «Environment filter» i Gateway, Infrastructure, Pipeline og Resilience Review, og «Analysed source (filter)» i Messaging Review.
+                De endrer bare hva siden viser, ikke valget i toppen. I System Settings og i brukerveiledningen er linjen i toppen dempet.
+            </Step>
+        </StepList>
+    </Card>
+
     <Card id="mt-import" Title="1 · Importer prosjektet" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
         <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Prosjektkilder" Where="Sidemenyen → «Prosjektkilder», eller lenken «Importer eller administrer prosjekter» over en liste" WhereHref="/project-import">
@@ -49,7 +71,7 @@
             </Step>
             <Step Title="Sjekk at riktig prosjekt er åpent">
                 Prosjektet du jobber med, er det som står under «Gjeldende import». En tidligere import står under «Tidligere importerte pakker og kilder»: «Vis denne pakken» åpner den.
-                På hver side bytter du prosjekt med listen «Prosjekt» øverst.
+                På hver side bytter du prosjekt med «Prosjekt» i toppen av vinduet (se <a href="/user-guide#prosjekt-og-testmiljo">Prosjekt og testmiljø i toppen</a>).
             </Step>
         </StepList>
     </Card>
@@ -140,8 +162,9 @@
 
     <Card id="mt-environment" Title="6 · Velg testmiljø" HeadingLevel="3" Icon="IconName.Globe" Color="UiColor.Neutral" Class="ug-howto-card">
         <StepList Color="UiColor.Neutral" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Velg hvor du tester" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments">
-                Gjør miljøet du tester i (for eksempel QA) til det aktive.
+            <Step Title="Velg hvor du tester" Where="Toppen av vinduet → «Testmiljø»" Result="«Testmiljø: QA» i toppen, på alle sider.">
+                Velg miljøet du tester i (for eksempel QA). Menyen viser bare prosjektets egne miljøer for lokal, utvikling, test og QA — aldri produksjon.
+                Et nytt miljø legger du til under «Administrer testmiljøer» nederst i menyen (System Settings → Target Environments).
             </Step>
             <Step Title="Knytt det til prosjektet">
                 Resultater lagres bare for et miljø som er knyttet til prosjektet. Hvis en side sier «Testmiljøet hører til et annet prosjekt», trykker du «Velg eller knytt testmiljø» og knytter det.
@@ -382,8 +405,9 @@
 
     <Card id="tt-environment" Title="5 · Sett opp testmiljø og innlogging" HeadingLevel="3" Icon="IconName.ShieldLock" Color="UiColor.Neutral" Class="ug-howto-card">
         <StepList Color="UiColor.Neutral" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Velg Target Environment" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments">
-                Adresse, REST- og GraphQL-endepunkter, og knytt miljøet til prosjektet (som i arbeidsflyt 6 i Manual Testing).
+            <Step Title="Velg testmiljøet i toppen" Where="Toppen av vinduet → «Testmiljø»">
+                Det valgte miljøet gjelder alle verktøy. Adresse, REST- og GraphQL-endepunkter og koblingen til prosjektet settes opp under
+                <a href="/admin/system-settings?section=target-environments">System Settings → Target Environments</a> (som i arbeidsflyt 6 i Manual Testing).
             </Step>
             <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication», og valget «Authentication» i hvert verktøy">
                 Alle verktøy logger inn på samme måte, gjennom én felles innloggingsmotor: <strong>Attended</strong> (din egen innloggede økt gjennom Local HTTPS proxy),
