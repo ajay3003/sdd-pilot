@@ -18,207 +18,188 @@
 @implements IDisposable
 
 <PageTitle>BirkNext — Project Dashboard</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Project Dashboard" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
 
-@if (ResetNotice is { } notice)
-{
-    <div class="notification @(notice.Warn ? "notification-warning" : "notification-success")" role="status" data-testid="reset-notice">
-        <strong>@notice.Title</strong> @notice.Text
-    </div>
-}
-
-    <PageHeader Title="Project Dashboard" Description="Overview of project evidence, specification quality, traceability, reviews and verification. Shows what is available, what has been assessed and what still requires attention.">
-        <BirkNext.Web.Components.HelpLink Topic="project-quality" Text="How to read this page" />
+@* 2026-12-15 (DashboardPage job; user: «dashboards … should have a common template in BirkNext.ui»): the Project Dashboard renders through the
+   kit DashboardPage. Title row with Export HTML; one purpose line and the guide link; the current project (application, packages, review
+   readiness) as the page's notice; the quality summary as kit Metric tiles; the review status and charts; «Needs attention» (at most five, «Show
+   all» opens the full list with the area filter and the details); the sections as kit DashboardSection cards; the detailed analysis folded.
+   The Target Environment is the header ContextBar's, so it is not repeated here. Every number comes from the same presentation as before. *@
+<DashboardPage Title="Project Dashboard" Language="en" TestIdPrefix="db" Class="db-page"
+               Purpose="What the project's evidence covers, what was reviewed and what needs attention."
+               GuideHref="@UserGuideContent.Href("project-quality")" GuideText="How to read this page"
+               Loading="@(_workspace is null)" SkeletonTiles="6"
+               Kpis="@(ShowKpis ? KpiRow : null)" Attention="@AttentionItems" AttentionAllHref="@AttentionAllHref">
+    <TitleActions>
         @if (_hasAnySnapshot)
         {
-            <button type="button" class="btn-secondary db-export-btn" @onclick="ExportHtml">Export HTML</button>
+            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" Title="Download this session's review results as one HTML file"
+                    OnClick="ExportHtml" data-testid="db-export">Export HTML</Button>
         }
-    </PageHeader>
-    <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="Project Dashboard" />
-    @if (_workflowReadiness is { } focusReadiness) { <WorkspaceFocusPanel Capabilities="focusReadiness.Capabilities" Compact="true" /> }
+    </TitleActions>
+    <Notices>
+        <BirkNext.Web.Components.OpenSpecFormatNotice Area="Project Dashboard" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
+        @if (ResetNotice is { } notice)
+        {
+            <Alert Severity="@(notice.Warn ? AlertSeverity.Warning : AlertSeverity.Success)" Title="@notice.Title" data-testid="reset-notice">@notice.Text</Alert>
+        }
+        <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="Project Dashboard" />
+        @if (_workflowReadiness is { } focusReadiness) { <WorkspaceFocusPanel Capabilities="focusReadiness.Capabilities" Compact="true" /> }
 
-    @* ══ 1 · Workspace summary ═══════════════════════════════════════════════════
-       Driven only by the current-workspace read model (ICurrentWorkspaceProjection), the same one Recommended Workflow reads. *@
-    <section class="db-workspace-panel" aria-labelledby="db-workspace-heading" data-testid="db-workspace-panel">
-        <h2 id="db-workspace-heading" class="db-visually-hidden">Current project</h2>
-        @if (_workspace is null)
+        @* The current project: driven only by the current-workspace read model (ICurrentWorkspaceProjection), the same one Recommended Workflow reads. *@
+        @if (_workspace is { } workspace)
         {
-            <InlineLoading Text="Loading project…" Class="db-workspace-message" />
-        }
-        else if (_workspace.State == CurrentWorkspaceState.NoWorkspace)
-        {
-            <div class="db-workspace-empty">
-                <p class="db-workspace-message" data-testid="db-workspace-empty">No project imported yet. Import your project ZIP (documents and source in one upload) or open a Demo Project to begin. New to BirkNext? The <a href="user-guide">User Guide</a> walks through the first steps.</p>
-                <div class="db-workspace-actions">
-                    <a href="project-import" class="db-btn-primary" data-testid="db-import-project">Open Prosjektkilder</a>
-                    <a href="demo-projects" class="db-btn-secondary">Open Demo Projects</a>
-                </div>
-            </div>
-        }
-        else
-        {
-            @if (_workspace.IsImportedProject && _workspace.State == CurrentWorkspaceState.Loaded)
-            {
-                @* A small confirmation that the project is loaded — never a quality result. *@
-                <p class="db-import-success" role="status" data-testid="db-import-success">
-                    <span aria-hidden="true">✓ </span>Project imported.
-                    @(_anythingReviewed ? " Review results below come from this session." : " Nothing has been reviewed or tested yet: importing is not a quality result.")
-                </p>
-            }
-            <div class="db-workspace-info">
-                <div class="db-workspace-identity">
-                    @if (_workspace.IsImportedProject && _application is { } application)
-                    {
-                        @* The logical application (stable identity), never the package imported last; the documents shown are its primary package's. *@
-                        <span class="db-workspace-label">Target application</span>
-                        <span class="db-workspace-project" data-testid="db-workspace-name" data-application="@application.Id">@application.Name</span>
-                        <span class="db-muted" data-testid="db-workspace-packages">@_applicationPackages imported evidence package@(_applicationPackages == 1 ? "" : "s")@(_workspace.ProjectName is { } shown && shown != application.Name ? $" · documents from {shown}" : "")</span>
-                    }
-                    else
-                    {
-                        <span class="db-workspace-label">@(_workspace.IsImportedProject ? "Imported project" : _workspace.ProjectLoaded ? "Project" : "Workspace")</span>
-                        <span class="db-workspace-project" data-testid="db-workspace-name">@(_workspace.ProjectName ?? _workspace.WorkspaceName)</span>
-                    }
-                </div>
-                @if (_workspace.State == CurrentWorkspaceState.Error)
+            <Card Compact="true" Class="db-workspace" aria-label="Current project" data-testid="db-workspace-panel">
+                @if (workspace.State == CurrentWorkspaceState.NoWorkspace)
                 {
-                    <span class="db-workspace-count" data-testid="db-workspace-roles">Failed to load the project's documents</span>
-                }
-                else if (_workspace.ProjectLoaded && !_workspace.ProjectInCatalog)
-                {
-                    <span class="db-workspace-count" data-testid="db-workspace-roles">Documents unavailable — the project is no longer in the catalog</span>
+                    <EmptyState Icon="IconName.FileImport" Compact="true" Title="No project imported yet" data-testid="db-workspace-empty">
+                        <ChildContent>
+                            <span class="db-muted">Import your project ZIP or open a Demo Project. New here? See the <a href="user-guide">User Guide</a>.</span>
+                        </ChildContent>
+                        <Actions>
+                            <Button Href="project-import" Size="UiSize.Sm" data-testid="db-import-project">Open Prosjektkilder</Button>
+                            <Button Href="demo-projects" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Open Demo Projects</Button>
+                        </Actions>
+                    </EmptyState>
                 }
                 else
                 {
-                    <span class="db-workspace-count" data-testid="db-workspace-roles">@DashboardPresentation.WorkspaceSummary(_workspace)</span>
-                }
-                <span class="db-workspace-env is-@DashboardPresentation.Tone(_environment.Status)" data-testid="db-test-environment">@_environment.Text</span>
-            </div>
-            <div class="db-workspace-meta">
-                @if (_workspace.ModuleLabel is { } reviewModule)
-                {
-                    <span data-testid="db-workspace-modules">Reviewing module @reviewModule@(_workspace.PackLabel is { } viewedPack ? $" · pack {viewedPack}" : "")</span>
-                }
-                else if (_workspace.ModuleRequired)
-                {
-                    <span data-testid="db-workspace-modules">No module chosen yet — reviews check one module at a time</span>
-                }
-                <span data-testid="db-save-status" title="Save status. A workspace is loaded whether or not it is saved.">@_workspace.SaveStatusLabel</span>
-                <WorkspaceActionsMenu WorkspaceLoaded="@_workspace.WorkspaceLoaded" OnChanged="RefreshWorkspaceAsync" />
-            </div>
-            @if (_workspace.WorkspaceLoaded && _workspace.State == CurrentWorkspaceState.Loaded)
-            {
-                var hero = _hero;
-                <div class="sdd-hero" data-testid="sdd-hero" data-status="@hero.Status">
-                    <div class="sdd-hero-state">
-                        <span class="sdd-hero-label">Review readiness</span>
-                        <SemanticStatusBadge Status="DashboardPresentation.Semantic(hero.Status)" QualifiedLabel="@hero.Readiness" TestId="sdd-hero-readiness" />
-                        <span class="db-muted" data-testid="sdd-hero-detail">@hero.Detail</span>
+                    @if (workspace.IsImportedProject && workspace.State == CurrentWorkspaceState.Loaded)
+                    {
+                        @* A small confirmation that the project is loaded — never a quality result. *@
+                        <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="db-import-success">Project imported.@(_anythingReviewed ? " Review results below come from this session." : " Nothing has been reviewed or tested yet: importing is not a quality result.")</Alert>
+                    }
+                    <div class="db-facts">
+                        @if (workspace.IsImportedProject && _application is { } application)
+                        {
+                            @* The logical application (stable identity), never the package imported last; the documents shown are its primary package's. *@
+                            <span class="db-muted">Target application</span>
+                            <strong data-testid="db-workspace-name" data-application="@application.Id">@application.Name</strong>
+                            <span class="db-muted" data-testid="db-workspace-packages">@_applicationPackages imported evidence package@(_applicationPackages == 1 ? "" : "s")@(workspace.ProjectName is { } shown && shown != application.Name ? $" · documents from {shown}" : "")</span>
+                        }
+                        else
+                        {
+                            <span class="db-muted">@(workspace.IsImportedProject ? "Imported project" : workspace.ProjectLoaded ? "Project" : "Workspace")</span>
+                            <strong data-testid="db-workspace-name">@(workspace.ProjectName ?? workspace.WorkspaceName)</strong>
+                        }
+                        @if (workspace.State == CurrentWorkspaceState.Error)
+                        {
+                            <span data-testid="db-workspace-roles">Failed to load the project's documents</span>
+                        }
+                        else if (workspace.ProjectLoaded && !workspace.ProjectInCatalog)
+                        {
+                            <span data-testid="db-workspace-roles">Documents unavailable — the project is no longer in the catalog</span>
+                        }
+                        else
+                        {
+                            <span data-testid="db-workspace-roles">@DashboardPresentation.WorkspaceSummary(workspace)</span>
+                        }
                     </div>
-                    <dl class="sdd-hero-facts">
-                        <div data-testid="sdd-hero-blockers" class="@(hero.Blockers > 0 ? "is-attention" : "")"><dt>Blockers</dt><dd>@hero.Blockers</dd></div>
-                        <div data-testid="sdd-hero-review-items" class="@(hero.ReviewItems > 0 ? "is-setup" : "")"><dt>Review items</dt><dd>@hero.ReviewItems</dd></div>
-                        <div data-testid="sdd-hero-available"><dt>Reviews ready to run</dt><dd>@hero.AvailableReviews</dd></div>
-                        <div data-testid="sdd-hero-completed"><dt>Reviews completed</dt><dd>@hero.CompletedReviews</dd></div>
-                        <div data-testid="sdd-hero-last" class="sdd-hero-wide"><dt>Last assessment</dt><dd>@hero.LastAssessment</dd></div>
-                    </dl>
-                </div>
-            }
-        }
-    </section>
-
-    @* ══ Review status: loading and failure only. The next steps are "Your next steps" above (per user view); there is no global
-       "Next recommended action" (2026-11-22: one recommendation for every kind of user, and wrong before anything is imported). ══ *@
-    @if (_workspace?.WorkspaceLoaded == true && _workflowReadiness is null)
-    {
-        <section class="db-readiness-status" aria-label="Review status" data-testid="db-readiness-status" aria-busy="@(ReadinessPending ? "true" : "false")">
-            @if (_readinessError is { } readinessError)
-            {
-                <LoadError Title="Could not work out the review status" Message="@readinessError" OnRetry="RetryReadinessAsync" TestId="db-readiness-error" />
-            }
-            else
-            {
-                <InlineLoading Text="Working out the review status…" Class="db-workspace-message" TestId="db-readiness-loading" />
-            }
-        </section>
-    }
-
-    @* ══ Review decisions (moved here from Recommended Workflow): recorded on purpose, against exact artifact revisions ══ *@
-    @if (_workspace is { WorkspaceLoaded: true, State: CurrentWorkspaceState.Loaded } && _workflowReadiness is not null)
-    {
-        <ReviewDecisionPanel Readiness="@_workflowReadiness" OnDecided="RefreshWorkspaceAsync" />
-    }
-
-    @* ══ Charts: evidence readiness (Review availability rows) and review execution (review navigator capabilities) ══ *@
-    @if (_workspace is { WorkspaceLoaded: true, State: CurrentWorkspaceState.Loaded } && _workflowReadiness is not null)
-    {
-        <section class="sdd-charts" aria-label="Readiness charts" data-testid="sdd-charts">
-            <div class="db-panel"><SddRingChart Chart="@_evidenceChart" TestId="sdd-evidence-chart" Unit="inputs" /></div>
-            <div class="db-panel"><SddRingChart Chart="@_reviewChart" TestId="sdd-review-chart" Unit="reviews" /></div>
-        </section>
-    }
-
-    @* ══ 2 · Quality summary: re-presented shared results, no score. Only when the project's documents could be read. ══ *@
-    @if (_workspace is { WorkspaceLoaded: true, State: CurrentWorkspaceState.Loaded } && !(_workspace.ProjectLoaded && !_workspace.ProjectInCatalog))
-    {
-        <section class="db-kpis" aria-labelledby="db-kpis-heading" data-testid="db-quality-summary">
-            <h2 id="db-kpis-heading" class="db-visually-hidden">Quality summary</h2>
-            @if (ReadinessPending)
-            {
-                <LoadingSkeleton Lines="2" Text="Loading the quality summary…" TestId="db-kpis-loading" />
-            }
-            else
-            {
-            <ul class="db-kpi-list">
-                @foreach (var kpi in _kpis)
-                {
-                    <li class="db-kpi is-@DashboardPresentation.Tone(kpi.Status)" data-testid="db-kpi" data-key="@kpi.Key" data-status="@kpi.Status">
-                        <a href="@kpi.Href" class="db-kpi-link">
-                            <span class="db-kpi-label">@kpi.Label</span>
-                            <span class="db-kpi-value" data-testid="db-kpi-value">@kpi.Value</span>
-                            <span class="db-kpi-detail">@kpi.Detail</span>
-                        </a>
-                    </li>
+                    <div class="db-facts">
+                        @if (workspace.ModuleLabel is { } reviewModule)
+                        {
+                            <span data-testid="db-workspace-modules">Reviewing module @reviewModule@(workspace.PackLabel is { } viewedPack ? $" · pack {viewedPack}" : "")</span>
+                        }
+                        else if (workspace.ModuleRequired)
+                        {
+                            <span data-testid="db-workspace-modules">No module chosen yet — reviews check one module at a time</span>
+                        }
+                        <span class="db-muted" data-testid="db-save-status" title="Save status. A workspace is loaded whether or not it is saved.">@workspace.SaveStatusLabel</span>
+                        <WorkspaceActionsMenu WorkspaceLoaded="@workspace.WorkspaceLoaded" OnChanged="RefreshWorkspaceAsync" />
+                    </div>
+                    @if (workspace.WorkspaceLoaded && workspace.State == CurrentWorkspaceState.Loaded)
+                    {
+                        var hero = _hero;
+                        <div class="db-stack" data-testid="sdd-hero" data-status="@hero.Status">
+                            <div class="db-facts">
+                                <strong>Review readiness</strong>
+                                <SemanticStatusBadge Status="DashboardPresentation.Semantic(hero.Status)" QualifiedLabel="@hero.Readiness" TestId="sdd-hero-readiness" />
+                                <span class="db-muted" data-testid="sdd-hero-detail">@hero.Detail</span>
+                            </div>
+                            <MetricGroup Label="Review readiness facts" Class="ui-dashboard-tiles">
+                                <Metric Label="Blockers" Value="@hero.Blockers.ToString()" Class="@(hero.Blockers > 0 ? "ui-dashboard-tile ui-color-warning" : "ui-dashboard-tile ui-color-neutral")" data-testid="sdd-hero-blockers" />
+                                <Metric Label="Review items" Value="@hero.ReviewItems.ToString()" Class="@(hero.ReviewItems > 0 ? "ui-dashboard-tile ui-color-info" : "ui-dashboard-tile ui-color-neutral")" data-testid="sdd-hero-review-items" />
+                                <Metric Label="Reviews ready" Value="@hero.AvailableReviews.ToString()" Class="ui-dashboard-tile ui-color-neutral" data-testid="sdd-hero-available" />
+                                <Metric Label="Reviews completed" Value="@hero.CompletedReviews.ToString()" Class="ui-dashboard-tile ui-color-neutral" data-testid="sdd-hero-completed" />
+                                <Metric Label="Last assessment" Value="@hero.LastAssessment" Class="ui-dashboard-tile ui-color-neutral" data-testid="sdd-hero-last" />
+                            </MetricGroup>
+                        </div>
+                    }
                 }
-            </ul>
-            }
-        </section>
-    }
-
-    @if (_workspace is { WorkspaceLoaded: true } || _workspace?.State == CurrentWorkspaceState.Error)
-    {
-        @* ══ 3 · What BirkNext found · 4 · Needs attention ══════════════════════ *@
-        <div class="db-overview-grid">
-            <section class="db-panel" aria-labelledby="db-found-heading" data-testid="db-found">
-                <h2 id="db-found-heading" class="db-h2">Evidence inventory</h2>
-                <p class="db-muted" data-testid="db-inventory-note">Inventory only — presence does not mean reviewed or verified.</p>
+            </Card>
+        }
+    </Notices>
+    <Status>
+        @* Review status: loading and failure only. There is no global «Next recommended action» (2026-11-22: one recommendation for every
+           kind of user, and wrong before anything is imported). *@
+        @if (_workspace?.WorkspaceLoaded == true && _workflowReadiness is null)
+        {
+            <section class="db-stack" aria-label="Review status" data-testid="db-readiness-status" aria-busy="@(ReadinessPending ? "true" : "false")">
+                @if (_readinessError is { } readinessError)
+                {
+                    <LoadError Title="Could not work out the review status" Message="@readinessError" OnRetry="RetryReadinessAsync" TestId="db-readiness-error" />
+                }
+                else
+                {
+                    <InlineLoading Text="Working out the review status…" Class="db-muted" TestId="db-readiness-loading" />
+                }
+            </section>
+        }
+        @* Review decisions (moved here from Recommended Workflow): recorded on purpose, against exact artifact revisions. Then the charts:
+           evidence readiness (Review availability rows) and review execution (review navigator capabilities). *@
+        @if (_workspace is { WorkspaceLoaded: true, State: CurrentWorkspaceState.Loaded } && _workflowReadiness is not null)
+        {
+            <ReviewDecisionPanel Readiness="@_workflowReadiness" OnDecided="RefreshWorkspaceAsync" />
+            <section class="db-grid" aria-label="Readiness charts" data-testid="sdd-charts">
+                <Card Compact="true"><SddRingChart Chart="@_evidenceChart" TestId="sdd-evidence-chart" Unit="inputs" /></Card>
+                <Card Compact="true"><SddRingChart Chart="@_reviewChart" TestId="sdd-review-chart" Unit="reviews" /></Card>
+            </section>
+        }
+        @* «Needs attention» is not known yet (the review status is loading or failed): said where the list goes, never «nothing». *@
+        @if (ShowOverview && AttentionItems is null)
+        {
+            <Card Compact="true" Title="Needs attention" Icon="IconName.ExclamationmarkTriangle" data-testid="db-attention">
+                @if (ReadinessPending)
+                {
+                    <LoadingSkeleton Lines="3" Text="Checking what needs attention…" TestId="db-attention-loading" />
+                }
+                else
+                {
+                    <span class="db-muted" data-testid="db-attention-unknown">Not known — the review status could not be loaded.</span>
+                }
+            </Card>
+        }
+    </Status>
+    <Sections>
+        @if (ShowOverview)
+        {
+            <DashboardSection Title="Evidence inventory" Icon="IconName.Files" TestId="db-found" Language="en">
+                <span class="db-muted db-line" data-testid="db-inventory-note">Inventory only — presence does not mean reviewed or verified.</span>
                 @if (DashboardPresentation.InventoryScope(_workspace) is { } inventoryScope)
                 {
-                    <p class="db-muted" data-testid="db-inventory-scope">@inventoryScope</p>
+                    <span class="db-muted db-line" data-testid="db-inventory-scope">@inventoryScope</span>
                 }
                 @if (_found.Count == 0)
                 {
-                    <p class="db-muted" data-testid="db-found-none">No SDD project documents detected.</p>
+                    <span class="db-muted db-line" data-testid="db-found-none">No SDD project documents detected.</span>
                 }
                 else
                 {
-                    <ul class="db-found-list">
+                    <ul class="db-list">
                         @foreach (var fact in _found)
                         {
                             <li data-testid="db-found-fact" data-key="@fact.Key">@fact.Text</li>
                         }
                     </ul>
                 }
-                @if (_workspace.Overview is { PackCount: > 0 } packOverview)
+                @if (_workspace!.Overview is { PackCount: > 0 } packOverview)
                 {
-                    <details class="db-details" data-testid="db-pack-list">
-                        <summary>Show feature packs</summary>
-                        <ul class="db-pack-list">
+                    <Details Summary="Show feature packs" Quiet="true" data-testid="db-pack-list">
+                        <ul class="db-list">
                             @foreach (var group in packOverview.Packs.GroupBy(p => p.Module))
                             {
                                 <li>
-                                    @if (packOverview.HasModules) { <span class="db-pack-module">@ArtifactModules.Label(group.Key)</span> }
-                                    <ul>
+                                    @if (packOverview.HasModules) { <strong>@ArtifactModules.Label(group.Key)</strong> }
+                                    <ul class="db-list">
                                         @foreach (var pack in group)
                                         {
                                             <li title="@pack.Pack">@pack.DisplayName <span class="db-muted">· @pack.RolesPresent.Count document type@(pack.RolesPresent.Count == 1 ? "" : "s")</span></li>
@@ -227,688 +208,565 @@
                                 </li>
                             }
                         </ul>
-                    </details>
+                    </Details>
                 }
                 @if (_workflowReadiness?.Inputs.Source is { IsProvided: true })
                 {
-                    <p class="db-muted db-source-link">Source analysis available · <a href="source-analysis">View technical evidence</a></p>
+                    <span class="db-muted db-line">Source analysis available · <a href="source-analysis">View technical evidence</a></span>
                 }
-            </section>
+            </DashboardSection>
 
-            <section class="db-panel" aria-labelledby="db-attention-heading" data-testid="db-attention">
-                <h2 id="db-attention-heading" class="db-h2">Needs attention</h2>
-                @if (ReadinessPending)
-                {
-                    <LoadingSkeleton Lines="3" Text="Checking what needs attention…" TestId="db-attention-loading" />
-                }
-                else if (_readinessError is not null)
-                {
-                    <p class="db-muted" data-testid="db-attention-unknown">Not known — the review status could not be loaded.</p>
-                }
-                else if (_attention.Count == 0)
-                {
-                    <p class="db-muted" data-testid="db-attention-none">Nothing needs attention right now. Optional reviews that have not run are listed under Available next reviews.</p>
-                }
-                else
-                {
-                    var groups = _attention.Select(a => DashboardQualitySummary.Group(a.Key)).Distinct().ToList();
-                    var shown = _attention.Where(a => _attentionGroup.Length == 0 || DashboardQualitySummary.Group(a.Key) == _attentionGroup)
-                        .OrderBy(a => a.Informational).ToList();
+            @if (ShowAttentionList)
+            {
+                @* Every attention item with its area, detail and the places it concerns («Needs attention» above shows the first five). *@
+                var groups = _attention.Select(a => DashboardQualitySummary.Group(a.Key)).Distinct().ToList();
+                var shown = OrderedAttention.Where(a => _attentionGroup.Length == 0 || DashboardQualitySummary.Group(a.Key) == _attentionGroup).ToList();
+                <DashboardSection Title="All attention items" Icon="IconName.ExclamationmarkTriangle" Id="db-attention-list" TestId="db-attention-list" Language="en" Wide="true"
+                                  Count="@_attention.Count" CountLabel="@($"{_attention.Count} items")" Folded="true" FoldSummary="Show every item with its details">
                     @if (groups.Count > 1)
                     {
-                        <label class="db-filter"><span>Area</span>
-                            <select data-testid="db-attention-group" @bind="_attentionGroup">
-                                <option value="">All areas (@_attention.Count)</option>
-                                @foreach (var g in groups) { <option value="@g">@g (@_attention.Count(a => DashboardQualitySummary.Group(a.Key) == g))</option> }
-                            </select></label>
+                        <Select Label="Area (filter)" Value="@_attentionGroup" ValueChanged="v => _attentionGroup = v" EmptyText="@($"All areas ({_attention.Count})")"
+                                Items="@AreaItems(groups)" TestId="db-attention-group" />
                     }
-                    <ul class="db-attention-list">
-                        @foreach (var item in shown.Take(_attentionAll ? int.MaxValue : AttentionLimit))
+                    <ul class="db-list">
+                        @foreach (var item in shown)
                         {
-                            <li class="db-attention-item @(item.Informational ? "is-info" : "is-attention")" data-testid="db-attention-item" data-key="@item.Key" data-group="@DashboardQualitySummary.Group(item.Key)">
-                                <span class="db-attention-kind">@(item.Informational ? "Note" : "Attention") · @DashboardQualitySummary.Group(item.Key)</span>
-                                <div class="db-attention-body">
-                                    <span class="db-attention-text">@item.Text</span>
-                                    @if (item.Detail is { Length: > 0 } detail) { <span class="db-attention-detail">@detail</span> }
-                                    @if (item.Items is { Count: > 0 } where)
-                                    {
-                                        <details class="db-details">
-                                            <summary>Details</summary>
-                                            <ul class="db-detail-list">
-                                                @foreach (var line in where) { <li>@line</li> }
-                                            </ul>
-                                        </details>
-                                    }
-                                </div>
-                                <a href="@item.Href" class="db-attention-action" data-testid="db-attention-action">@item.ActionLabel</a>
+                            <li class="db-row" data-testid="db-attention-row" data-key="@item.Key" data-group="@DashboardQualitySummary.Group(item.Key)">
+                                <span class="db-facts">
+                                    <Tag Text="@($"{(item.Informational ? "Note" : "Attention")} · {DashboardQualitySummary.Group(item.Key)}")" Color="@(item.Informational ? UiColor.Info : UiColor.Warning)" />
+                                    <strong>@item.Text</strong>
+                                    <Button Href="@item.Href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="db-attention-row-action">@item.ActionLabel</Button>
+                                </span>
+                                @if (item.Detail is { Length: > 0 } detail) { <span class="db-muted db-line">@detail</span> }
+                                @if (item.Items is { Count: > 0 } where)
+                                {
+                                    <Details Summary="Details" Quiet="true">
+                                        <ul class="db-list">
+                                            @foreach (var line in where) { <li>@line</li> }
+                                        </ul>
+                                    </Details>
+                                }
                             </li>
                         }
                     </ul>
-                    @if (shown.Count > AttentionLimit)
-                    {
-                        <button type="button" class="db-btn-link" data-testid="db-attention-all" @onclick="() => _attentionAll = !_attentionAll">@(_attentionAll ? "Show fewer" : $"Show all {shown.Count}")</button>
-                    }
-                }
-            </section>
-        </div>
+                </DashboardSection>
+            }
 
-        @* Imported evidence packages: every role a package provides, what its document count means, and its association. Never "import again". *@
-        @if (_packages.Count > 0)
-        {
-            <section class="db-section" aria-labelledby="db-packages-heading" data-testid="sdd-packages">
-                <h2 id="db-packages-heading" class="db-h2">Imported evidence packages <span class="db-muted">(@_packages.Count)</span></h2>
-                <p class="db-section-lead">Already imported — roles come from what each package contains. Document counts are SDD documents (specifications, plans, tasks, data models, constitutions, research) included from that package.</p>
-                <ul class="sdd-package-list">
-                    @foreach (var pkg in _packages)
+            @* Imported evidence packages: every role a package provides, what its document count means, and its association. Never «import again». *@
+            @if (_packages.Count > 0)
+            {
+                <DashboardSection Title="Imported evidence packages" Icon="IconName.Package" TestId="sdd-packages" Language="en" Count="@_packages.Count" CountLabel="@($"{_packages.Count} packages")">
+                    <span class="db-muted db-line" title="Document counts are the SDD documents (specifications, plans, tasks, data models, constitutions, research) included from that package.">Already imported — roles come from what each package contains.</span>
+                    <ul class="db-list">
+                        @foreach (var pkg in _packages)
+                        {
+                            <li class="db-facts" data-testid="sdd-package" data-import="@pkg.ImportId" data-resolve="@(pkg.NeedsResolution ? "true" : "false")">
+                                <strong>@pkg.Name</strong>
+                                @foreach (var role in pkg.Roles) { <Tag Text="@role" Variant="TagVariant.Outline" data-testid="sdd-package-role" /> }
+                                <span class="db-muted" data-testid="sdd-package-documents">@pkg.Documents</span>
+                                <Tag Text="@pkg.Association" Color="@UiTone.Color(pkg.Tone)" Title="@pkg.Detail" data-testid="sdd-package-association" />
+                            </li>
+                        }
+                    </ul>
+                </DashboardSection>
+            }
+
+            @* Available next reviews: not problems — optional reviews, applicable reviews, runtime reviews waiting for setup. *@
+            @if (_nextReviews.Count > 0)
+            {
+                <DashboardSection Title="Available next reviews" Icon="IconName.Play" TestId="db-next-reviews" Language="en" Count="@_nextReviews.Count" CountLabel="@($"{_nextReviews.Count} reviews")">
+                    <ul class="db-list">
+                        @foreach (var item in _nextReviews)
+                        {
+                            <li class="db-row" data-testid="db-next-review" data-key="@item.Key">
+                                <span class="db-facts">
+                                    <Tag Text="Available" Color="UiColor.Info" />
+                                    <strong>@item.Text</strong>
+                                    <Button Href="@item.Href" Variant="ButtonVariant.Link" Size="UiSize.Sm">@item.ActionLabel</Button>
+                                </span>
+                                @if (item.Detail is { Length: > 0 } d) { <span class="db-muted db-line">@d</span> }
+                            </li>
+                        }
+                    </ul>
+                </DashboardSection>
+            }
+
+            <CanonicalSummaryTile />
+
+            <DashboardSection Title="Review availability" Icon="IconName.ClipboardCheckmark" TestId="db-review-readiness" Language="en" Wide="true">
+                <span class="db-muted db-line">Whether a review's required input exists. Available is not reviewed, passed, verified or release-ready.</span>
+                @if (ReadinessPending) { <LoadingSkeleton Lines="4" Text="Loading review availability…" TestId="db-readiness-rows-loading" /> }
+                <ul class="db-list">
+                    @foreach (var row in ReadinessPending ? Array.Empty<DashboardReadinessRow>() : _readiness)
                     {
-                        <li class="sdd-package" data-testid="sdd-package" data-import="@pkg.ImportId" data-resolve="@(pkg.NeedsResolution ? "true" : "false")">
-                            <span class="sdd-package-name">@pkg.Name</span>
-                            <span class="sdd-package-roles">@foreach (var role in pkg.Roles) { <span class="sdd-role" data-testid="sdd-package-role">@role</span> }</span>
-                            <span class="db-muted" data-testid="sdd-package-documents">@pkg.Documents</span>
-                            <span class="db-pill is-@pkg.Tone" title="@pkg.Detail" data-testid="sdd-package-association">@pkg.Association</span>
+                        <li class="db-facts" data-testid="db-readiness-row" data-key="@row.Key" data-status="@row.Status">
+                            <strong>@row.Label</strong>
+                            <SemanticStatusBadge Status="DashboardPresentation.Semantic(row.Status)" QualifiedLabel="@row.StatusLabel" />
+                            <span class="db-muted">@row.Text</span>
                         </li>
                     }
                 </ul>
-            </section>
+            </DashboardSection>
         }
 
-        @* Available next reviews: not problems — optional reviews, applicable reviews, runtime reviews waiting for setup. *@
-        @if (_nextReviews.Count > 0)
+        @* Current operations: running work of this browser session (transient; it never is project history). *@
+        @if (_currentOperations.Count > 0)
         {
-            <section class="db-section" aria-labelledby="db-next-reviews-heading" data-testid="db-next-reviews">
-                <h2 id="db-next-reviews-heading" class="db-h2">Available next reviews</h2>
-                <ul class="db-attention-list">
-                    @foreach (var item in _nextReviews)
+            <DashboardSection Title="Current operations" Icon="IconName.Hourglass" TestId="db-current-operations" Language="en">
+                <ul class="db-list" aria-live="polite">
+                    @foreach (var op in _currentOperations)
                     {
-                        <li class="db-attention-item is-info" data-testid="db-next-review" data-key="@item.Key">
-                            <span class="db-attention-kind">Available</span>
-                            <div class="db-attention-body"><span class="db-attention-text">@item.Text</span>@if (item.Detail is { Length: > 0 } d) { <span class="db-attention-detail">@d</span> }</div>
-                            <a href="@item.Href" class="db-attention-action">@item.ActionLabel</a>
+                        <li class="db-facts" data-testid="db-current-operation">
+                            <strong>@op.Title</strong>
+                            <Tag Text="Running" Color="UiColor.Info" />
+                            <span class="db-muted">@op.Stage</span>
+                            @if (op.Href.Length > 0) { <Button Href="@op.Href" Variant="ButtonVariant.Link" Size="UiSize.Sm" AriaLabel="@($"Open {op.Title}")">Open</Button> }
                         </li>
                     }
                 </ul>
-            </section>
+            </DashboardSection>
         }
 
-        <CanonicalSummaryTile />
-
-        @* ══ 5 · Review availability ════════════════════════════ *@
-        <section class="db-section" aria-labelledby="db-readiness-heading" data-testid="db-review-readiness">
-            <h2 id="db-readiness-heading" class="db-h2">Review availability</h2>
-            <p class="db-section-lead">Shows whether required input exists for a review. Available does not mean reviewed, passed, verified or release-ready.</p>
-            @if (ReadinessPending) { <LoadingSkeleton Lines="4" Text="Loading review availability…" TestId="db-readiness-rows-loading" /> }
-            <ul class="db-readiness-list">
-                @foreach (var row in ReadinessPending ? Array.Empty<DashboardReadinessRow>() : _readiness)
+        @* Recent activity: persistent history of the logical application (imports, completed reviews and runs, meaningful failures). *@
+        @if (_workspace is { WorkspaceLoaded: true })
+        {
+            <DashboardSection Title="Recent activity" Icon="IconName.Clock" TestId="db-recent-activity" Language="en" Wide="true">
+                @if (_activityItems is null && _activityLoading)
                 {
-                    <li class="db-readiness-row" data-testid="db-readiness-row" data-key="@row.Key" data-status="@row.Status">
-                        <span class="db-readiness-name">@row.Label</span>
-                        <SemanticStatusBadge Status="DashboardPresentation.Semantic(row.Status)" QualifiedLabel="@row.StatusLabel" />
-                        <span class="db-readiness-text">@row.Text</span>
-                    </li>
+                    <InlineLoading Text="Loading recent activity…" Class="db-muted" TestId="db-activity-loading" />
                 }
-            </ul>
-        </section>
-    }
-
-    @* ══ Current operations: running work of this browser session (transient; it never is project history) ══ *@
-    @if (_currentOperations.Count > 0)
-    {
-        <section class="db-section" aria-labelledby="db-operations-heading" data-testid="db-current-operations">
-            <h2 id="db-operations-heading" class="db-h2">Current operations</h2>
-            <ul class="db-activity-list" aria-live="polite">
-                @foreach (var op in _currentOperations)
+                else if (_activityItems is not { Count: > 0 } items)
                 {
-                    <li class="db-activity" data-testid="db-current-operation">
-                        <span class="db-activity-title">@op.Title</span>
-                        <span class="db-pill">Running</span>
-                        <span class="db-muted">@op.Stage</span>
-                        @if (op.Href.Length > 0) { <a href="@op.Href" class="db-attention-action">Open<span class="visually-hidden"> @op.Title</span></a> }
-                    </li>
+                    <span class="db-muted db-line" data-testid="db-activity-none"><strong>@ProjectActivityPresentation.EmptyTitle</strong> @ProjectActivityPresentation.EmptyText</span>
+                    @if (_activityUnavailable) { <span class="db-muted db-line" role="status" data-testid="db-activity-unavailable">Recent activity could not be read from the backend.</span> }
                 }
-            </ul>
-        </section>
-    }
-
-    @* ══ Recent activity: persistent history of the logical application (imports, completed reviews and runs, meaningful failures) ══ *@
-    @if (_workspace is { WorkspaceLoaded: true })
-    {
-        <section class="db-section" aria-labelledby="db-activity-heading" data-testid="db-recent-activity">
-            <h2 id="db-activity-heading" class="db-h2">Recent activity</h2>
-            @if (_activityItems is null && _activityLoading)
-            {
-                <InlineLoading Text="Loading recent activity…" Class="db-muted" TestId="db-activity-loading" />
-            }
-            else if (_activityItems is not { Count: > 0 } items)
-            {
-                <p class="db-muted" data-testid="db-activity-none"><strong>@ProjectActivityPresentation.EmptyTitle</strong> @ProjectActivityPresentation.EmptyText</p>
-                @if (_activityUnavailable) { <p class="db-muted" role="status" data-testid="db-activity-unavailable">Recent activity could not be read from the backend.</p> }
-            }
-            else
-            {
-                var rows = _activityAll ? SddDashboard.AllRows(items, DateTimeOffset.UtcNow) : SddDashboard.Timeline(items, DateTimeOffset.UtcNow);
-                <ol class="sdd-timeline" aria-label="Recent activity, newest first">
-                    @foreach (var row in rows)
-                    {
-                        <li class="sdd-event is-@row.Kind.ToString().ToLowerInvariant()" data-testid="db-activity" data-kind="@row.Kind" data-group="@(row.IsGroup ? row.Members.Count : 0)">
-                            <span class="sdd-event-icon" aria-hidden="true">@row.Icon</span>
-                            <div class="sdd-event-body">
-                                <div class="sdd-event-head">
-                                    <span class="sdd-event-title" data-testid="db-activity-title">@row.Title</span>
-                                    <time class="sdd-event-time" datetime="@row.At.ToString("O")" title="@row.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")">@ProjectActivityPresentation.When(row.At, DateTimeOffset.UtcNow)</time>
+                else
+                {
+                    var rows = _activityAll ? SddDashboard.AllRows(items, DateTimeOffset.UtcNow) : SddDashboard.Timeline(items, DateTimeOffset.UtcNow);
+                    <ol class="db-list" aria-label="Recent activity, newest first">
+                        @foreach (var row in rows)
+                        {
+                            <li class="db-event" data-testid="db-activity" data-kind="@row.Kind" data-group="@(row.IsGroup ? row.Members.Count : 0)">
+                                <Icon Name="@ActivityIcon(row.Kind)" Class="db-event-icon" />
+                                <div class="db-stack">
+                                    <span class="db-facts">
+                                        <strong data-testid="db-activity-title">@row.Title</strong>
+                                        <Tag Text="@row.Badge" Color="@UiTone.Color(row.BadgeTone)" data-testid="db-activity-badge" />
+                                        <time class="db-muted" datetime="@row.At.ToString("O")" title="@row.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")">@ProjectActivityPresentation.When(row.At, DateTimeOffset.UtcNow)</time>
+                                    </span>
+                                    @if (row.Summary is { Length: > 0 } summary) { <span class="db-muted" data-testid="db-activity-summary">@summary</span> }
+                                    @if (row.Environment is { Length: > 0 } env) { <span class="db-muted">@env</span> }
+                                    @if (row.IsGroup)
+                                    {
+                                        <Details Summary="@($"Show {row.Members.Count} packages")" Quiet="true" data-testid="db-activity-members">
+                                            <ul class="db-list">@foreach (var m in row.Members) { <li>@m.Title@(m.Summary is { Length: > 0 } ms ? $" — {ms}" : "")</li> }</ul>
+                                        </Details>
+                                    }
                                 </div>
-                                @if (row.Summary is { Length: > 0 } summary) { <span class="db-muted sdd-event-summary" data-testid="db-activity-summary">@summary</span> }
-                                @if (row.Environment is { Length: > 0 } env) { <span class="db-muted">@env</span> }
-                                @if (row.IsGroup)
-                                {
-                                    <details class="db-details" data-testid="db-activity-members">
-                                        <summary>Show @row.Members.Count packages</summary>
-                                        <ul class="db-detail-list">@foreach (var m in row.Members) { <li>@m.Title@(m.Summary is { Length: > 0 } ms ? $" — {ms}" : "")</li> }</ul>
-                                    </details>
-                                }
-                            </div>
-                            <span class="sdd-badge is-@row.BadgeTone" data-testid="db-activity-badge">@row.Badge</span>
-                            @if (row.Route is { Length: > 0 } route) { <a href="@route" class="db-attention-action sdd-event-link" data-testid="db-activity-link">@row.LinkLabel<span class="visually-hidden">: @row.Title</span></a> }
-                        </li>
-                    }
-                </ol>
-                @if (SddDashboard.AllRows(items, DateTimeOffset.UtcNow).Count > SddDashboard.ActivityLimit)
-                {
-                    <button type="button" class="db-btn-link" data-testid="db-activity-all" @onclick="() => _activityAll = !_activityAll">@(_activityAll ? "Show recent activity only" : "View all activity")</button>
-                }
-            }
-        </section>
-    }
-
-
-    @* ══ Detailed analysis: the full assessment, artifacts, release evidence, risks and tools — collapsed so the summary stays short ══ *@
-    <details class="db-more" data-testid="db-detailed-analysis">
-        <summary class="db-more-summary">Detailed analysis — assessment status, project artifacts, test and release evidence, risks and all tools</summary>
-    @* ══ 6 · Project Health ═══════════════════════════════════════════════════════ *@
-    <section class="db-section" aria-labelledby="db-health-heading" data-testid="db-health">
-        <h2 id="db-health-heading" class="db-h2">Assessment status</h2>
-        @{
-            var prominent = _health.Where(a => a.Prominent).ToList();
-            var compact = _health.Where(a => !a.Prominent).ToList();
-        }
-        @if (prominent.Count > 0)
-        {
-            <div class="db-health-grid" aria-label="Project health areas with something to do or a result">
-                @foreach (var area in prominent)
-                {
-                    <div class="db-health-card is-@DashboardPresentation.Tone(area.Status)" data-testid="db-health-area" data-key="@area.Key" data-status="@area.Status">
-                        <h3 class="db-health-label">@area.Area</h3>
-                        <span class="db-health-help">@area.Help</span>
-                        <SemanticStatusBadge Status="DashboardPresentation.Semantic(area.Status)" QualifiedLabel="@DashboardPresentation.Label(area.Status)" TestId="db-health-status" />
-                        @if (area.Result is { } result) { <span class="db-health-result" data-testid="db-health-result">@result</span> }
-                        <span class="db-health-text">@area.Explanation</span>
-                        @if (area.ActionLabel is { } action && area.Href is { } href && !RepeatsImportPrompt(href)) { <a href="@href" class="db-health-action" data-testid="db-health-action">@action</a> }
-                    </div>
-                }
-            </div>
-        }
-        @if (compact.Count > 0)
-        {
-            <ul class="db-health-rows" aria-label="Project health areas without results yet">
-                @foreach (var area in compact)
-                {
-                    <li class="db-health-row" data-testid="db-health-area" data-key="@area.Key" data-status="@area.Status">
-                        <span class="db-health-row-name">@area.Area <span class="db-health-help">@area.Help</span></span>
-                        <SemanticStatusBadge Status="DashboardPresentation.Semantic(area.Status)" QualifiedLabel="@DashboardPresentation.Label(area.Status)" TestId="db-health-status" />
-                        <span class="db-health-text">@area.Explanation</span>
-                        @if (area.ActionLabel is { } action && area.Href is { } href && !RepeatsImportPrompt(href)) { <a href="@href" class="db-health-action" data-testid="db-health-action">@action</a> }
-                    </li>
-                }
-            </ul>
-        }
-    </section>
-
-    @* ══ 7 · Project Artifacts ══════════════════════════════════════════════════
-       Availability (from the current workspace's project-wide pack overview) and review decisions (the workflow's review gates) are
-       separate facts: one primary status, the rest secondary. Files live under Details only. *@
-    <section class="db-section" aria-labelledby="db-artifacts-heading">
-        <h2 id="db-artifacts-heading" class="db-h2">Project Artifacts</h2>
-        <div class="db-artifact-grid">
-            @foreach (var role in CurrentWorkspaceSnapshot.WorkflowRoles)
-            {
-                var card = DashboardPresentation.Card(role, _workspace, _workflowReadiness?.ReviewFor(role), Analyzed(role), ReviewFacts(role));
-                <div class="db-artifact-card is-@DashboardPresentation.Tone(card.Status)" data-testid="db-artifact-card" data-role="@role" data-status="@card.Status" data-availability="@(_workspace?.Role(role).Availability ?? ArtifactRoleAvailability.Missing)">
-                    <h3 class="db-artifact-name">@card.Title</h3>
-                    <span class="db-artifact-summary" data-testid="db-artifact-summary">@card.Summary</span>
-                    <SemanticStatusBadge Status="DashboardPresentation.Semantic(card.Status)" QualifiedLabel="@card.StatusLabel" TestId="db-artifact-status" />
-                    @if (card.Meta.Length > 0) { <span class="db-artifact-meta" data-testid="db-artifact-meta">@card.Meta</span> }
-                    @if (_workflowReadiness?.ReviewFor(role) is { } review && card.Status != DashboardStatus.NotApplicable)
+                                @if (row.Route is { Length: > 0 } route) { <Button Href="@route" Variant="ButtonVariant.Link" Size="UiSize.Sm" AriaLabel="@($"{row.LinkLabel}: {row.Title}")" data-testid="db-activity-link">@row.LinkLabel</Button> }
+                            </li>
+                        }
+                    </ol>
+                    @if (SddDashboard.AllRows(items, DateTimeOffset.UtcNow).Count > SddDashboard.ActivityLimit)
                     {
-                        <span class="db-visually-hidden" data-testid="db-artifact-review" data-state="@review.State">@review.Label</span>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _activityAll = !_activityAll" data-testid="db-activity-all">@(_activityAll ? "Show recent activity only" : "View all activity")</Button>
                     }
-                    @foreach (var line in card.Attention)
-                    {
-                        <span class="db-artifact-attention" data-testid="db-artifact-attention"><span aria-hidden="true">! </span>@line</span>
+                }
+            </DashboardSection>
+        }
+    </Sections>
+    <ChildContent>
+        @* Detailed analysis: the full assessment, artifacts, release evidence, risks and tools — folded so the summary stays short. *@
+        <Details Summary="Detailed analysis — assessment status, project artifacts, test and release evidence, risks and all tools"
+                 Open="@_detailsOpen" OpenChanged="v => _detailsOpen = v" Class="db-more" data-testid="db-detailed-analysis">
+            <div class="db-stack">
+                <Card Title="Assessment status" Icon="IconName.ClipboardCheckmark" data-testid="db-health">
+                    @{
+                        var prominent = _health.Where(a => a.Prominent).ToList();
+                        var compact = _health.Where(a => !a.Prominent).ToList();
                     }
-                    <a href="@card.Href" class="db-artifact-action" data-testid="db-artifact-action">@card.ActionLabel</a>
-                    @if (card.Files.Count > 0 || card.Provenance.Count > 0 || card.AttentionItems.Count > 0)
+                    @if (prominent.Count > 0)
                     {
-                        <details class="db-details db-artifact-details" data-testid="db-artifact-details">
-                            <summary>Show files</summary>
-                            @if (card.AttentionItems.Count > 0)
+                        <div class="db-grid" aria-label="Project health areas with something to do or a result">
+                            @foreach (var area in prominent)
                             {
-                                <ul class="db-detail-list">
-                                    @foreach (var line in card.AttentionItems) { <li>@line</li> }
-                                </ul>
+                                <Card Compact="true" HeadingLevel="3" Title="@area.Area" Color="@StatusColor(area.Status)" data-testid="db-health-area" data-key="@area.Key" data-status="@area.Status">
+                                    <span class="db-muted db-line">@area.Help</span>
+                                    <SemanticStatusBadge Status="DashboardPresentation.Semantic(area.Status)" QualifiedLabel="@DashboardPresentation.Label(area.Status)" TestId="db-health-status" />
+                                    @if (area.Result is { } result) { <strong class="db-line" data-testid="db-health-result">@result</strong> }
+                                    <span class="db-line">@area.Explanation</span>
+                                    @if (area.ActionLabel is { } action && area.Href is { } href && !RepeatsImportPrompt(href)) { <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="db-health-action">@action</Button> }
+                                </Card>
                             }
-                            @if (card.Files.Count > 0)
-                            {
-                                <ul class="db-detail-list db-file-list">
-                                    @foreach (var file in card.Files) { <li>@file</li> }
-                                    @if (card.MoreFiles > 0) { <li class="db-muted">+@card.MoreFiles more — open the explorer to see all</li> }
-                                </ul>
-                            }
-                            @foreach (var line in card.Provenance) { <p class="db-provenance">@line</p> }
-                        </details>
-                    }
-                </div>
-            }
-        </div>
-    </section>
-
-    @* ══ 8 · Test / release evidence (never the same as review readiness) ═══════ *@
-    <section class="db-section" aria-labelledby="db-release-heading" data-testid="db-release-evidence">
-        <h2 id="db-release-heading" class="db-h2">Test and release evidence</h2>
-        @if (Snapshot.DeliveryReport is not null || Snapshot.ReadinessReport is not null)
-        {
-            <p class="db-section-lead">From the latest Document Quality Review readiness packs: they assess the project's documentation, not executed tests. Review readiness above is not a release decision.</p>
-            @* Round 11 (cross-module audit P0-02, DEF-V4-R11-D01): these cards read only the documentation review. Say what they do not include, so a
-               «Ready» here is never read as tested or releasable; each owner keeps its own results (no aggregation, presentation only). *@
-            <p class="db-section-lead" data-testid="db-release-not-included">
-                Not included in these documentation cards (each owner's latest evidence is listed below): executed test results (<a href="manual-testing">Manual Testing</a>, <a href="technical-testing">Technical Testing</a>),
-                API, integration, frontend and performance reviews (each review shows its own results), and the build-specific release gate
-                (<a href="ui-test-automation">UI Test Automation</a>). Release approval is made outside BirkNext.
-            </p>
-            <div class="db-readiness-grid">
-                @ReadinessCard("Development (documentation)", Snapshot.DeliveryReport?.DevelopmentDecision.State, Snapshot.DeliveryReport?.Health.DevelopmentScore, "quality/document")
-                @ReadinessCard("Testing (documentation)",     Snapshot.DeliveryReport?.TestingDecision.State,     Snapshot.DeliveryReport?.Health.TestingScore,     "quality/document")
-                @ReadinessCard(Snapshot.DeliveryReport?.ReleaseSignificant == true ? "Release (documentation policy)" : "Documentation gate (advisory)", Snapshot.DeliveryReport?.ReleaseDecision.State, Snapshot.DeliveryReport?.Health.ReleaseScore, "quality/document",
-                    advisory: Snapshot.DeliveryReport?.ReleaseSignificant != true)
-                @ReadinessCardScore("QA Readiness", Snapshot.ReadinessReport?.OverallScore, "quality/document")
-            </div>
-        }
-        else
-        {
-            <div class="db-section-empty" data-testid="db-release-empty">
-                No test or release evidence yet. It comes from reviews and testing — "Ready to review" above does not mean ready for release.
-                <div class="db-empty-actions">
-                    <a href="quality/document" class="db-qa-btn">Run Document Quality Review with readiness packs</a>
-                </div>
-            </div>
-        }
-        @* Phase 2 / D1: what the documentation cards do not include, from each owner — side by side, never combined into a decision. *@
-        <BirkNext.Web.Components.ReleaseEvidenceByOwnerPanel />
-    </section>
-
-    @* ══ Top Risks: "no risks" only after an assessment ═══════════════════════ *@
-    <section class="db-section" aria-labelledby="db-risks-heading" data-testid="db-risks" data-assessed="@(_risks.Assessed ? "true" : "false")">
-        <h2 id="db-risks-heading" class="db-h2">Current review risks</h2>
-        @{
-            var topRisks = _topRisks.ToList();
-        }
-        @if (topRisks.Count > 0)
-        {
-            <p class="db-section-lead">@_risks.Message Showing the most severe.</p>
-            <div class="issue-cards">
-                @foreach (var (Title, Severity, Category, Detail) in topRisks)
-                {
-                    <IssueCard Severity="@Severity" Component="@Category" Description="@Title" SuggestedFix="@Detail" />
-                }
-            </div>
-        }
-        else
-        {
-            <div class="db-section-empty" data-testid="db-risks-message">
-                @_risks.Message
-                @if (!_risks.Assessed)
-                {
-                    <div class="db-empty-actions">
-                        <a href="quality/document" class="db-qa-btn">Run Document Quality Review</a>
-                    </div>
-                }
-            </div>
-        }
-    </section>
-
-    @* ── Top Recommendations ────────────────────────────────────────────────── *@
-    <section class="db-section" aria-label="Top recommendations">
-        <h2 class="db-h2">Top Recommendations</h2>
-        @{
-            var topRecs = _topRecs.ToList();
-        }
-        @if (topRecs.Count > 0)
-        {
-            <div class="db-rec-cards">
-                @{ int recIdx = 0; }
-                @foreach (var (Text, Category, ActionHref) in topRecs)
-                {
-                    recIdx++;
-                    <div class="db-rec-card">
-                        <div class="db-rec-num" aria-hidden="true">@recIdx</div>
-                        <div class="db-rec-body">
-                            <div class="db-rec-text">@Text</div>
-                            <div class="db-rec-footer">
-                                <span class="db-rec-cat">@Category</span>
-                                <a href="@ActionHref" class="db-rec-action">Open →</a>
-                            </div>
                         </div>
-                    </div>
-                }
-            </div>
-        }
-        else
-        {
-            <div class="db-section-empty">
-                No recommendations yet. Run Document Quality Review with the QA Auditor or Delivery Readiness pack to generate actionable recommendations.
-            </div>
-        }
-    </section>
-
-    @* ══ Advanced: review results by analysis, session activity and every tool. Secondary to the tester workflow above. ══ *@
-    <section class="db-section db-zone-start" aria-labelledby="db-advanced-heading" data-testid="db-advanced">
-        <h2 id="db-advanced-heading" class="db-h2">Analysis details</h2>
-        <details class="db-advanced">
-            <summary>Show results by analysis and all tools</summary>
-    @* ── Analysis Summary ───────────────────────────────────────────────────── *@
-    <section class="db-section">
-        <SectionHeader Title="Analysis Summary" Description="Run each analysis to populate" />
-        <div class="db-analysis-grid">
-
-            @* Requirements Traceability *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">Requirements Traceability</span>
-                    <a href="artifact-traceability" class="db-summary-open" aria-label="Open Requirements Traceability">Open →</a>
-                </div>
-                @if (Snapshot.TraceabilityReport is { } tr)
-                {
-                    @* Explicit-reference evidence per transition; no combined score, and no-reference observations never lower quality. *@
-                    @if (tr.AssessedTransitionCount > 0)
+                    }
+                    @if (compact.Count > 0)
                     {
-                        <span class="db-analysis-status" data-testid="db-traceability-assessment">@tr.AssessedTransitionCount of @tr.Transitions.Count transitions assessed</span>
-                        <ul class="db-traceability-transitions">
-                            @foreach (var t in tr.Transitions.Where(t => t.Assessed))
+                        <ul class="db-list" aria-label="Project health areas without results yet">
+                            @foreach (var area in compact)
                             {
-                                <li>@t.Name: @t.Detail</li>
+                                <li class="db-facts" data-testid="db-health-area" data-key="@area.Key" data-status="@area.Status">
+                                    <strong title="@area.Help">@area.Area</strong>
+                                    <SemanticStatusBadge Status="DashboardPresentation.Semantic(area.Status)" QualifiedLabel="@DashboardPresentation.Label(area.Status)" TestId="db-health-status" />
+                                    <span class="db-muted">@area.Explanation</span>
+                                    @if (area.ActionLabel is { } action && area.Href is { } href && !RepeatsImportPrompt(href)) { <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="db-health-action">@action</Button> }
+                                </li>
                             }
                         </ul>
                     }
-                    else
-                    {
-                        <span class="db-analysis-status">Not assessed — no traceability transitions could be checked</span>
-                    }
-                    <div class="db-analysis-chips">
-                        @if (tr.NoExplicitReferenceCount > 0) { <span class="db-count-chip">@tr.NoExplicitReferenceCount no explicit reference (informational)</span> }
-                        @if (tr.ReferenceIssueCount > 0) { <span class="db-count-chip db-count-warn" data-testid="db-traceability-issues">@tr.ReferenceIssueCount reference issue@(tr.ReferenceIssueCount == 1 ? "" : "s") to review</span> }
-                    </div>
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — populate by running Requirements Traceability.
-                        <a href="artifact-traceability" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
+                </Card>
 
-            @* Constitution Compliance *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">Constitution Compliance</span>
-                    <a href="quality/document" class="db-summary-open" aria-label="Open Document Quality Review">Open →</a>
-                </div>
-                @if (Snapshot.ComplianceReport is { } cr)
-                {
-                    <div class="db-analysis-score @ScoreClass(cr.Coverage.CompliancePercentage)">@cr.Coverage.CompliancePercentage.ToString("0")%</div>
-                    <span class="db-analysis-status @KpiStatusClass(cr.Coverage.CompliancePercentage, true)">@KpiStatusLabel(cr.Coverage.CompliancePercentage, true)</span>
-                    <div class="db-analysis-chips">
-                        <span class="db-count-chip db-count-good">@cr.Coverage.CompliantItems compliant</span>
-                        @if (cr.Coverage.PartialItems > 0)  { <span class="db-count-chip db-count-warn">@cr.Coverage.PartialItems partial</span> }
-                        @if (cr.Coverage.MissingItems > 0)  { <span class="db-count-chip db-count-poor">@cr.Coverage.MissingItems missing</span> }
-                        @if (cr.Violations.Count > 0)        { <span class="db-count-chip db-count-poor">@cr.Violations.Count violations</span> }
+                @* Project Artifacts: availability (the current workspace's project-wide pack overview) and review decisions (the workflow's review
+                   gates) are separate facts: one primary status, the rest secondary. Files live under «Show files» only. *@
+                <Card Title="Project Artifacts" Icon="IconName.Files">
+                    <div class="db-grid">
+                        @foreach (var role in CurrentWorkspaceSnapshot.WorkflowRoles)
+                        {
+                            var card = DashboardPresentation.Card(role, _workspace, _workflowReadiness?.ReviewFor(role), Analyzed(role), ReviewFacts(role));
+                            <Card Compact="true" HeadingLevel="3" Title="@card.Title" Color="@StatusColor(card.Status)" data-testid="db-artifact-card" data-role="@role" data-status="@card.Status"
+                                  data-availability="@(_workspace?.Role(role).Availability ?? ArtifactRoleAvailability.Missing)">
+                                <span class="db-line" data-testid="db-artifact-summary">@card.Summary</span>
+                                <SemanticStatusBadge Status="DashboardPresentation.Semantic(card.Status)" QualifiedLabel="@card.StatusLabel" TestId="db-artifact-status" />
+                                @if (card.Meta.Length > 0) { <span class="db-muted db-line" data-testid="db-artifact-meta">@card.Meta</span> }
+                                @if (_workflowReadiness?.ReviewFor(role) is { } review && card.Status != DashboardStatus.NotApplicable)
+                                {
+                                    <span class="visually-hidden" data-testid="db-artifact-review" data-state="@review.State">@review.Label</span>
+                                }
+                                @foreach (var line in card.Attention)
+                                {
+                                    <span class="db-facts" data-testid="db-artifact-attention"><Icon Name="IconName.ExclamationmarkTriangle" />@line</span>
+                                }
+                                <Button Href="@card.Href" Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="db-artifact-action">@card.ActionLabel</Button>
+                                @if (card.Files.Count > 0 || card.Provenance.Count > 0 || card.AttentionItems.Count > 0)
+                                {
+                                    <Details Summary="Show files" Quiet="true" data-testid="db-artifact-details">
+                                        @if (card.AttentionItems.Count > 0)
+                                        {
+                                            <ul class="db-list">
+                                                @foreach (var line in card.AttentionItems) { <li>@line</li> }
+                                            </ul>
+                                        }
+                                        @if (card.Files.Count > 0)
+                                        {
+                                            <ul class="db-list db-files">
+                                                @foreach (var file in card.Files) { <li>@file</li> }
+                                                @if (card.MoreFiles > 0) { <li class="db-muted">+@card.MoreFiles more — open the explorer to see all</li> }
+                                            </ul>
+                                        }
+                                        @foreach (var line in card.Provenance) { <span class="db-muted db-line">@line</span> }
+                                    </Details>
+                                }
+                            </Card>
+                        }
                     </div>
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — populate by running Document Quality Review.
-                        <a href="quality/document" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
+                </Card>
 
-            @* QA Audit *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">QA Audit</span>
-                    <a href="quality/document" class="db-summary-open" aria-label="Open Document Quality Review">Open →</a>
-                </div>
-                @if (Snapshot.AuditReport is { } ar)
-                {
-                    <div class="db-analysis-score @ScoreClass(ar.Health.AuditScore)">@ar.Health.AuditScore.ToString("0")</div>
-                    <span class="db-analysis-status @KpiStatusClass(ar.Health.AuditScore, true)">@KpiStatusLabel(ar.Health.AuditScore, true)</span>
-                    @if (_topAuditRiskTitle is not null)
+                @* Test / release evidence (never the same as review readiness). *@
+                <Card Title="Test and release evidence" Icon="IconName.ShieldCheckmark" data-testid="db-release-evidence">
+                    @if (Snapshot.DeliveryReport is not null || Snapshot.ReadinessReport is not null)
                     {
-                        <div class="db-analysis-finding">@_topAuditRiskTitle</div>
-                    }
-                    <div class="db-analysis-chips">
-                        @if (ar.Health.CriticalCount > 0) { <span class="db-count-chip db-count-poor">@ar.Health.CriticalCount critical</span> }
-                        @if (ar.Health.HighCount > 0)     { <span class="db-count-chip db-count-poor">@ar.Health.HighCount high</span> }
-                        @if (ar.Health.MediumCount > 0)   { <span class="db-count-chip db-count-warn">@ar.Health.MediumCount medium</span> }
-                        @if (ar.Health.CriticalCount == 0 && ar.Health.HighCount == 0)
-                        { <span class="db-count-chip db-count-good">No critical findings</span> }
-                    </div>
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — populate by running Document Quality Review.
-                        <a href="quality/document" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
-
-            @* Delivery Readiness *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">Delivery Readiness</span>
-                    <a href="quality/document" class="db-summary-open" aria-label="Open Document Quality Review">Open →</a>
-                </div>
-                @if (Snapshot.DeliveryReport is { } dr)
-                {
-                    <div class="db-analysis-score @ScoreClass(dr.Health.OverallReadinessScore)">@dr.Health.OverallReadinessScore.ToString("0")%</div>
-                    <SemanticStatusBadge Status="ReadinessSemantic(dr.DevelopmentDecision.State)" QualifiedLabel="@ReadinessStateLabel(dr.DevelopmentDecision.State)" />
-                    @if (_topBlockerTitle is not null)
-                    {
-                        <div class="db-analysis-finding">@_topBlockerTitle</div>
-                    }
-                    <div class="db-analysis-chips">
-                        <span class="db-count-chip @(dr.DevelopmentDecision.State == ReadinessState.Ready ? "db-count-good" : dr.DevelopmentDecision.State == ReadinessState.MostlyReady ? "db-count-warn" : "db-count-poor")">Dev</span>
-                        <span class="db-count-chip @(dr.TestingDecision.State     == ReadinessState.Ready ? "db-count-good" : dr.TestingDecision.State     == ReadinessState.MostlyReady ? "db-count-warn" : "db-count-poor")">Test</span>
-                        <span class="db-count-chip @(dr.ReleaseDecision.State     == ReadinessState.Ready ? "db-count-good" : dr.ReleaseDecision.State     == ReadinessState.MostlyReady ? "db-count-warn" : "db-count-poor")">@(dr.ReleaseSignificant ? "Release" : "Doc gate")</span>
-                    </div>
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — populate by running Document Quality Review.
-                        <a href="quality/document" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
-
-            @* Frontend Quality Review *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">Frontend Quality Review</span>
-                    <a href="frontend-quality-review" class="db-summary-open" aria-label="Open Frontend Quality Review">Open →</a>
-                </div>
-                @if (_fqrReport is { } fqrCard)
-                {
-                    @if (fqrCard.OverallScore.HasValue)
-                    {
-                        <div class="db-analysis-score @ScoreClass(fqrCard.OverallScore.Value)">@fqrCard.OverallScore.Value</div>
-                        <span class="db-analysis-status @KpiStatusClass(fqrCard.OverallScore.Value, true)">@KpiStatusLabel(fqrCard.OverallScore.Value, true)</span>
+                        <span class="db-muted db-line">From Document Quality Review readiness packs: they assess the project's documentation, not executed tests.</span>
+                        @* Round 11 (cross-module audit P0-02, DEF-V4-R11-D01): these cards read only the documentation review. Say what they do not include, so a
+                           «Ready» here is never read as tested or releasable; each owner keeps its own results (no aggregation, presentation only). *@
+                        <Details Summary="What these cards do not include" Quiet="true">
+                            <span class="db-muted" data-testid="db-release-not-included">
+                                Not included in these documentation cards (each owner's latest evidence is listed below): executed test results (<a href="manual-testing">Manual Testing</a>, <a href="technical-testing">Technical Testing</a>),
+                                API, integration, frontend and performance reviews (each review shows its own results), and the build-specific release gate
+                                (<a href="ui-test-automation">UI Test Automation</a>). Release approval is made outside BirkNext.
+                            </span>
+                        </Details>
+                        <div class="db-grid">
+                            @ReleaseEvidenceCard("Development (documentation)", Snapshot.DeliveryReport?.DevelopmentDecision.State, Snapshot.DeliveryReport?.Health.DevelopmentScore, "quality/document")
+                            @ReleaseEvidenceCard("Testing (documentation)", Snapshot.DeliveryReport?.TestingDecision.State, Snapshot.DeliveryReport?.Health.TestingScore, "quality/document")
+                            @ReleaseEvidenceCard(Snapshot.DeliveryReport?.ReleaseSignificant == true ? "Release (documentation policy)" : "Documentation gate (advisory)", Snapshot.DeliveryReport?.ReleaseDecision.State, Snapshot.DeliveryReport?.Health.ReleaseScore, "quality/document",
+                                advisory: Snapshot.DeliveryReport?.ReleaseSignificant != true)
+                            @ReleaseEvidenceScore("QA Readiness", Snapshot.ReadinessReport?.OverallScore, "quality/document")
+                        </div>
                     }
                     else
                     {
-                        <span class="db-analysis-status">Partial assessment — no overall score</span>
+                        <EmptyState Icon="IconName.ShieldCheckmark" Compact="true" Title="No test or release evidence yet"
+                                    Message="It comes from reviews and testing; «Ready to review» does not mean ready for release." data-testid="db-release-empty">
+                            <Actions><Button Href="quality/document" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Run Document Quality Review with readiness packs</Button></Actions>
+                        </EmptyState>
                     }
-                    @if (fqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topFqrFinding)
-                    {
-                        <div class="db-analysis-finding">@topFqrFinding.Title</div>
-                    }
-                    <div class="db-analysis-chips">
-                        @{ var fqrCritical = fqrCard.Findings.Count(f => f.Severity == FrontendQualitySeverity.Critical); }
-                        @{ var fqrHigh     = fqrCard.Findings.Count(f => f.Severity == FrontendQualitySeverity.High); }
-                        @if (fqrCritical > 0) { <span class="db-count-chip db-count-poor">@fqrCritical critical</span> }
-                        @if (fqrHigh > 0)     { <span class="db-count-chip db-count-poor">@fqrHigh high</span> }
-                        @if (fqrCritical == 0 && fqrHigh == 0)
-                        { <span class="db-count-chip db-count-good">No critical findings</span> }
-                    </div>
-                }
-                else if (RuntimeReviews.QualityReview.Status != RuntimeReviewStatus.NotRun)
-                {
-                    <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.QualityReview.Status)" />
-                    @if (RuntimeReviews.QualityReview.ErrorMessage is not null)
-                    {
-                        <div class="db-analysis-finding">@RuntimeReviews.QualityReview.ErrorMessage</div>
-                    }
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — analyse performance, security, accessibility, standards, and readiness in one review.
-                        <a href="frontend-quality-review" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
+                    @* Phase 2 / D1: what the documentation cards do not include, from each owner — side by side, never combined into a decision. *@
+                    <BirkNext.Web.Components.ReleaseEvidenceByOwnerPanel />
+                </Card>
 
-            @* API Quality Review *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">API Quality Review</span>
-                    <a href="api-quality-review" class="db-summary-open" aria-label="Open API Quality Review">Open →</a>
-                </div>
-                @if (_aqrReport is { } aqrCard)
-                {
-                    var aqrCompleted = aqrCard.Targets.Count(t => t.Status == BirkNext.ApiReview.ApiReviewTargetStatus.Completed);
-                    var aqrBlocked = aqrCard.Targets.Count(t => t.Status == BirkNext.ApiReview.ApiReviewTargetStatus.Blocked);
-                    <div class="db-analysis-score">@aqrCompleted/@aqrCard.Targets.Count</div>
-                    <span class="db-analysis-status @(aqrBlocked > 0 ? "db-status-warn" : aqrCompleted == aqrCard.Targets.Count && aqrCompleted > 0 ? "db-status-ok" : "db-status-warning")">@(aqrBlocked > 0 ? $"{aqrBlocked} target(s) blocked" : aqrCompleted == aqrCard.Targets.Count && aqrCompleted > 0 ? "All API targets reviewed" : $"{aqrCard.Targets.Count - aqrCompleted} target(s) not reviewed")</span>
-                    @if (aqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topAqrFinding)
-                    {
-                        <div class="db-analysis-finding">@topAqrFinding.Title</div>
+                @* Top risks: «no risks» only after an assessment. *@
+                <Card Title="Current review risks" Icon="IconName.ExclamationmarkTriangle" data-testid="db-risks" data-assessed="@(_risks.Assessed ? "true" : "false")">
+                    @{
+                        var topRisks = _topRisks.ToList();
                     }
-                    <div class="db-analysis-chips">
-                        @{ var aqrCritical = aqrCard.Findings.Count(f => f.Severity == BirkNext.ApiReview.ApiReviewSeverity.Critical); }
-                        @{ var aqrHigh     = aqrCard.Findings.Count(f => f.Severity == BirkNext.ApiReview.ApiReviewSeverity.High); }
-                        @if (aqrCritical > 0) { <span class="db-count-chip db-count-poor">@aqrCritical critical</span> }
-                        @if (aqrHigh > 0)     { <span class="db-count-chip db-count-poor">@aqrHigh high</span> }
-                        @if (aqrCritical == 0 && aqrHigh == 0)
-                        { <span class="db-count-chip db-count-good">@(aqrCard.AnyCompleted ? "No high findings" : "Not assessed")</span> }
-                    </div>
-                }
-                else if (RuntimeReviews.ApiQualityReview.Status != RuntimeReviewStatus.NotRun)
-                {
-                    <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.ApiQualityReview.Status)" />
-                    @if (RuntimeReviews.ApiQualityReview.ErrorMessage is not null)
+                    @if (topRisks.Count > 0)
                     {
-                        <div class="db-analysis-finding">@RuntimeReviews.ApiQualityReview.ErrorMessage</div>
+                        <span class="db-muted db-line">@_risks.Message Showing the most severe.</span>
+                        <div class="issue-cards">
+                            @foreach (var (Title, Severity, Category, Detail) in topRisks)
+                            {
+                                <IssueCard Severity="@Severity" Component="@Category" Description="@Title" SuggestedFix="@Detail" />
+                            }
+                        </div>
                     }
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — analyse connectivity, security, performance, REST, GraphQL, OpenAPI, and readiness.
-                        <a href="api-quality-review" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
+                    else
+                    {
+                        <EmptyState Icon="IconName.ShieldCheckmark" Compact="true" Message="@_risks.Message" data-testid="db-risks-message">
+                            <Actions>
+                                @if (!_risks.Assessed) { <Button Href="quality/document" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Run Document Quality Review</Button> }
+                            </Actions>
+                        </EmptyState>
+                    }
+                </Card>
 
-            @* Integration Quality Review *@
-            <div class="db-analysis-card">
-                <div class="db-analysis-card-header">
-                    <span class="db-analysis-card-title">Integration Quality Review</span>
-                    <a href="integration-quality-review" class="db-summary-open" aria-label="Open Integration Quality Review">Open →</a>
-                </div>
-                @if (_iqrReport is { } iqrCard)
-                {
-                    @* The review has no score by design: outcome, domain coverage and findings, never "healthy". *@
-                    <span class="db-analysis-status" data-testid="db-iqr-outcome">@BirkNext.Integrations.IntegrationReviewLabels.Outcome(iqrCard.Outcome)</span>
-                    @if (iqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topIqrFinding)
-                    {
-                        <div class="db-analysis-finding">@topIqrFinding.Title</div>
+                <Card Title="Top Recommendations" Icon="IconName.LightBulb">
+                    @{
+                        var topRecs = _topRecs.ToList();
                     }
-                    <div class="db-analysis-chips">
-                        @{ var iqrHighOrWorse = iqrCard.Findings.Count(f => f.Severity is BirkNext.Integrations.IntegrationFindingSeverityV2.Critical or BirkNext.Integrations.IntegrationFindingSeverityV2.High); }
-                        @if (iqrHighOrWorse > 0) { <span class="db-count-chip db-count-poor">@iqrHighOrWorse high or critical</span> }
-                        <span class="db-count-chip" data-testid="db-iqr-coverage">@iqrCard.Domains.Count(d => d.ChecksAssessed > 0)/@iqrCard.Domains.Count domains assessed</span>
-                        <span class="db-count-chip">@iqrCard.TopicsReviewed topics</span>
-                    </div>
-                }
-                else if (RuntimeReviews.IntegrationQualityReview.Status != RuntimeReviewStatus.NotRun)
-                {
-                    <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.IntegrationQualityReview.Status)" />
-                    @if (RuntimeReviews.IntegrationQualityReview.ErrorMessage is not null)
+                    @if (topRecs.Count > 0)
                     {
-                        <div class="db-analysis-finding">@RuntimeReviews.IntegrationQualityReview.ErrorMessage</div>
+                        <ol class="db-list db-numbered">
+                            @foreach (var (Text, Category, ActionHref) in topRecs)
+                            {
+                                <li class="db-row">
+                                    <span>@Text</span>
+                                    <span class="db-facts">
+                                        <Tag Text="@Category" Variant="TagVariant.Outline" />
+                                        <Button Href="@ActionHref" Variant="ButtonVariant.Link" Size="UiSize.Sm" IconAfter="IconName.ArrowRight">Open</Button>
+                                    </span>
+                                </li>
+                            }
+                        </ol>
                     }
-                }
-                else
-                {
-                    <div class="db-analysis-empty">
-                        Not run — analyse configured service integrations, health checks, ownership, and readiness.
-                        <a href="integration-quality-review" class="db-analysis-run-link">Run now →</a>
-                    </div>
-                }
-            </div>
+                    else
+                    {
+                        <EmptyState Icon="IconName.LightBulb" Compact="true" Title="No recommendations yet"
+                                    Message="Run Document Quality Review with the QA Auditor or Delivery Readiness pack to get recommendations." />
+                    }
+                </Card>
 
-            </div>
-    </section>
+                @* Advanced: review results by analysis and every tool. Secondary to the tester workflow above. *@
+                <Card Title="Analysis details" Icon="IconName.BarChart" data-testid="db-advanced">
+                    <Details Summary="Show results by analysis and all tools" Open="@_advancedOpen" OpenChanged="v => _advancedOpen = v">
+                        <h3 class="db-h3">Analysis Summary</h3>
+                        <div class="db-grid">
+                            <Card Compact="true" HeadingLevel="4" Title="Requirements Traceability">
+                                <Actions>@OpenLink("artifact-traceability", "Requirements Traceability")</Actions>
+                                <ChildContent>
+                                    @if (Snapshot.TraceabilityReport is { } tr)
+                                    {
+                                        @* Explicit-reference evidence per transition; no combined score, and no-reference observations never lower quality. *@
+                                        @if (tr.AssessedTransitionCount > 0)
+                                        {
+                                            <span class="db-line" data-testid="db-traceability-assessment">@tr.AssessedTransitionCount of @tr.Transitions.Count transitions assessed</span>
+                                            <ul class="db-list">
+                                                @foreach (var t in tr.Transitions.Where(t => t.Assessed))
+                                                {
+                                                    <li>@t.Name: @t.Detail</li>
+                                                }
+                                            </ul>
+                                        }
+                                        else
+                                        {
+                                            <span class="db-line">Not assessed — no traceability transitions could be checked</span>
+                                        }
+                                        <span class="db-facts">
+                                            @if (tr.NoExplicitReferenceCount > 0) { <Tag Text="@($"{tr.NoExplicitReferenceCount} no explicit reference (informational)")" /> }
+                                            @if (tr.ReferenceIssueCount > 0) { <Tag Color="UiColor.Warning" Text="@($"{tr.ReferenceIssueCount} reference issue{(tr.ReferenceIssueCount == 1 ? "" : "s")} to review")" data-testid="db-traceability-issues" /> }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — populate by running Requirements Traceability.", "artifact-traceability")
+                                    }
+                                </ChildContent>
+                            </Card>
 
-    @* ── Quick Actions ───────────────────────────────────────────────────────── *@
-    <section class="db-section">
-        <SectionHeader Title="Quick Actions" />
-        <div class="db-quick-actions">
-            <div class="db-qa-group">
-                <div class="db-qa-group-label">Review</div>
-                <div class="db-qa-buttons">
-                    <a href="constitution-explorer"  class="db-qa-btn">Constitution Explorer</a>
-                    <a href="specification-explorer" class="db-qa-btn">Specification Explorer</a>
-                    <a href="plan-explorer"          class="db-qa-btn">Plan Explorer</a>
-                    <a href="task-explorer"          class="db-qa-btn">Task Explorer</a>
-                </div>
+                            <Card Compact="true" HeadingLevel="4" Title="Constitution Compliance">
+                                <Actions>@OpenLink("quality/document", "Document Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (Snapshot.ComplianceReport is { } cr)
+                                    {
+                                        @Score($"{cr.Coverage.CompliancePercentage:0}%", cr.Coverage.CompliancePercentage)
+                                        <span class="db-facts">
+                                            <Tag Color="UiColor.Success" Text="@($"{cr.Coverage.CompliantItems} compliant")" />
+                                            @if (cr.Coverage.PartialItems > 0) { <Tag Color="UiColor.Warning" Text="@($"{cr.Coverage.PartialItems} partial")" /> }
+                                            @if (cr.Coverage.MissingItems > 0) { <Tag Color="UiColor.Danger" Text="@($"{cr.Coverage.MissingItems} missing")" /> }
+                                            @if (cr.Violations.Count > 0) { <Tag Color="UiColor.Danger" Text="@($"{cr.Violations.Count} violations")" /> }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — populate by running Document Quality Review.", "quality/document")
+                                    }
+                                </ChildContent>
+                            </Card>
+
+                            <Card Compact="true" HeadingLevel="4" Title="QA Audit">
+                                <Actions>@OpenLink("quality/document", "Document Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (Snapshot.AuditReport is { } ar)
+                                    {
+                                        @Score(ar.Health.AuditScore.ToString("0"), ar.Health.AuditScore)
+                                        @if (_topAuditRiskTitle is not null) { <span class="db-line">@_topAuditRiskTitle</span> }
+                                        <span class="db-facts">
+                                            @if (ar.Health.CriticalCount > 0) { <Tag Color="UiColor.Danger" Text="@($"{ar.Health.CriticalCount} critical")" /> }
+                                            @if (ar.Health.HighCount > 0) { <Tag Color="UiColor.Danger" Text="@($"{ar.Health.HighCount} high")" /> }
+                                            @if (ar.Health.MediumCount > 0) { <Tag Color="UiColor.Warning" Text="@($"{ar.Health.MediumCount} medium")" /> }
+                                            @if (ar.Health.CriticalCount == 0 && ar.Health.HighCount == 0) { <Tag Color="UiColor.Success" Text="No critical findings" /> }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — populate by running Document Quality Review.", "quality/document")
+                                    }
+                                </ChildContent>
+                            </Card>
+
+                            <Card Compact="true" HeadingLevel="4" Title="Delivery Readiness">
+                                <Actions>@OpenLink("quality/document", "Document Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (Snapshot.DeliveryReport is { } dr)
+                                    {
+                                        <span class="db-score">@dr.Health.OverallReadinessScore.ToString("0")%</span>
+                                        <SemanticStatusBadge Status="ReadinessSemantic(dr.DevelopmentDecision.State)" QualifiedLabel="@ReadinessStateLabel(dr.DevelopmentDecision.State)" />
+                                        @if (_topBlockerTitle is not null) { <span class="db-line">@_topBlockerTitle</span> }
+                                        <span class="db-facts">
+                                            <Tag Color="@StateColor(dr.DevelopmentDecision.State)" Text="Dev" />
+                                            <Tag Color="@StateColor(dr.TestingDecision.State)" Text="Test" />
+                                            <Tag Color="@StateColor(dr.ReleaseDecision.State)" Text="@(dr.ReleaseSignificant ? "Release" : "Doc gate")" />
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — populate by running Document Quality Review.", "quality/document")
+                                    }
+                                </ChildContent>
+                            </Card>
+
+                            <Card Compact="true" HeadingLevel="4" Title="Frontend Quality Review">
+                                <Actions>@OpenLink("frontend-quality-review", "Frontend Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (_fqrReport is { } fqrCard)
+                                    {
+                                        var fqrCritical = fqrCard.Findings.Count(f => f.Severity == FrontendQualitySeverity.Critical);
+                                        var fqrHigh = fqrCard.Findings.Count(f => f.Severity == FrontendQualitySeverity.High);
+                                        @if (fqrCard.OverallScore.HasValue)
+                                        {
+                                            @Score(fqrCard.OverallScore.Value.ToString(), fqrCard.OverallScore.Value)
+                                        }
+                                        else
+                                        {
+                                            <span class="db-line">Partial assessment — no overall score</span>
+                                        }
+                                        @if (fqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topFqrFinding) { <span class="db-line">@topFqrFinding.Title</span> }
+                                        <span class="db-facts">
+                                            @if (fqrCritical > 0) { <Tag Color="UiColor.Danger" Text="@($"{fqrCritical} critical")" /> }
+                                            @if (fqrHigh > 0) { <Tag Color="UiColor.Danger" Text="@($"{fqrHigh} high")" /> }
+                                            @if (fqrCritical == 0 && fqrHigh == 0) { <Tag Color="UiColor.Success" Text="No critical findings" /> }
+                                        </span>
+                                    }
+                                    else if (RuntimeReviews.QualityReview.Status != RuntimeReviewStatus.NotRun)
+                                    {
+                                        <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.QualityReview.Status)" />
+                                        @if (RuntimeReviews.QualityReview.ErrorMessage is not null) { <span class="db-line">@RuntimeReviews.QualityReview.ErrorMessage</span> }
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — analyse performance, security, accessibility, standards, and readiness in one review.", "frontend-quality-review")
+                                    }
+                                </ChildContent>
+                            </Card>
+
+                            <Card Compact="true" HeadingLevel="4" Title="API Quality Review">
+                                <Actions>@OpenLink("api-quality-review", "API Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (_aqrReport is { } aqrCard)
+                                    {
+                                        var aqrCompleted = aqrCard.Targets.Count(t => t.Status == BirkNext.ApiReview.ApiReviewTargetStatus.Completed);
+                                        var aqrBlocked = aqrCard.Targets.Count(t => t.Status == BirkNext.ApiReview.ApiReviewTargetStatus.Blocked);
+                                        var aqrAll = aqrCompleted == aqrCard.Targets.Count && aqrCompleted > 0;
+                                        var aqrCritical = aqrCard.Findings.Count(f => f.Severity == BirkNext.ApiReview.ApiReviewSeverity.Critical);
+                                        var aqrHigh = aqrCard.Findings.Count(f => f.Severity == BirkNext.ApiReview.ApiReviewSeverity.High);
+                                        <span class="db-score">@aqrCompleted/@aqrCard.Targets.Count</span>
+                                        <Tag Color="@(aqrBlocked == 0 && aqrAll ? UiColor.Success : UiColor.Warning)"
+                                             Text="@(aqrBlocked > 0 ? $"{aqrBlocked} target(s) blocked" : aqrAll ? "All API targets reviewed" : $"{aqrCard.Targets.Count - aqrCompleted} target(s) not reviewed")" />
+                                        @if (aqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topAqrFinding) { <span class="db-line">@topAqrFinding.Title</span> }
+                                        <span class="db-facts">
+                                            @if (aqrCritical > 0) { <Tag Color="UiColor.Danger" Text="@($"{aqrCritical} critical")" /> }
+                                            @if (aqrHigh > 0) { <Tag Color="UiColor.Danger" Text="@($"{aqrHigh} high")" /> }
+                                            @if (aqrCritical == 0 && aqrHigh == 0) { <Tag Color="@(aqrCard.AnyCompleted ? UiColor.Success : UiColor.Neutral)" Text="@(aqrCard.AnyCompleted ? "No high findings" : "Not assessed")" /> }
+                                        </span>
+                                    }
+                                    else if (RuntimeReviews.ApiQualityReview.Status != RuntimeReviewStatus.NotRun)
+                                    {
+                                        <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.ApiQualityReview.Status)" />
+                                        @if (RuntimeReviews.ApiQualityReview.ErrorMessage is not null) { <span class="db-line">@RuntimeReviews.ApiQualityReview.ErrorMessage</span> }
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — analyse connectivity, security, performance, REST, GraphQL, OpenAPI, and readiness.", "api-quality-review")
+                                    }
+                                </ChildContent>
+                            </Card>
+
+                            <Card Compact="true" HeadingLevel="4" Title="Integration Quality Review">
+                                <Actions>@OpenLink("integration-quality-review", "Integration Quality Review")</Actions>
+                                <ChildContent>
+                                    @if (_iqrReport is { } iqrCard)
+                                    {
+                                        @* The review has no score by design: outcome, domain coverage and findings, never «healthy». *@
+                                        var iqrHighOrWorse = iqrCard.Findings.Count(f => f.Severity is BirkNext.Integrations.IntegrationFindingSeverityV2.Critical or BirkNext.Integrations.IntegrationFindingSeverityV2.High);
+                                        <span class="db-line" data-testid="db-iqr-outcome">@BirkNext.Integrations.IntegrationReviewLabels.Outcome(iqrCard.Outcome)</span>
+                                        @if (iqrCard.Findings.OrderBy(f => f.Severity).FirstOrDefault() is { } topIqrFinding) { <span class="db-line">@topIqrFinding.Title</span> }
+                                        <span class="db-facts">
+                                            @if (iqrHighOrWorse > 0) { <Tag Color="UiColor.Danger" Text="@($"{iqrHighOrWorse} high or critical")" /> }
+                                            <Tag Text="@($"{iqrCard.Domains.Count(d => d.ChecksAssessed > 0)}/{iqrCard.Domains.Count} domains assessed")" data-testid="db-iqr-coverage" />
+                                            <Tag Text="@($"{iqrCard.TopicsReviewed} topics")" />
+                                        </span>
+                                    }
+                                    else if (RuntimeReviews.IntegrationQualityReview.Status != RuntimeReviewStatus.NotRun)
+                                    {
+                                        <SemanticStatusBadge Status="RuntimeSemantic(RuntimeReviews.IntegrationQualityReview.Status)" />
+                                        @if (RuntimeReviews.IntegrationQualityReview.ErrorMessage is not null) { <span class="db-line">@RuntimeReviews.IntegrationQualityReview.ErrorMessage</span> }
+                                    }
+                                    else
+                                    {
+                                        @NotRun("Not run — analyse configured service integrations, health checks, ownership, and readiness.", "integration-quality-review")
+                                    }
+                                </ChildContent>
+                            </Card>
+                        </div>
+
+                        <h3 class="db-h3">Quick Actions</h3>
+                        <div class="db-stack">
+                            <span class="db-facts"><strong>Review</strong>
+                                <Button Href="constitution-explorer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Constitution Explorer</Button>
+                                <Button Href="specification-explorer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Specification Explorer</Button>
+                                <Button Href="plan-explorer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Plan Explorer</Button>
+                                <Button Href="task-explorer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Task Explorer</Button>
+                            </span>
+                            <span class="db-facts"><strong>Analysis</strong>
+                                <Button Href="artifact-traceability" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Requirements Traceability</Button>
+                                <Button Href="quality/document" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Document Quality Review</Button>
+                                <Button Href="frontend-quality-review" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Frontend Quality Review</Button>
+                                <Button Href="api-quality-review" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">API Quality Review</Button>
+                                <Button Href="integration-quality-review" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Integration Quality Review</Button>
+                            </span>
+                            @if ((Services.GetService(typeof(FeatureVisibilityService)) as FeatureVisibilityService)?.AiChangeReview == true)
+                            {
+                                @* Shown only when Feature Visibility shows AI Change Review (off by default): a quick action never leads to a hidden feature. *@
+                                <span class="db-facts"><strong>AI</strong>
+                                    <Button Href="ai-change-auditor" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">AI Change Review</Button>
+                                </span>
+                            }
+                        </div>
+                    </Details>
+                </Card>
             </div>
-            <div class="db-qa-group">
-                <div class="db-qa-group-label">Analysis</div>
-                <div class="db-qa-buttons">
-                    <a href="artifact-traceability"   class="db-qa-btn">Requirements Traceability</a>
-                    <a href="quality/document"          class="db-qa-btn">Document Quality Review</a>
-                    <a href="frontend-quality-review"  class="db-qa-btn">Frontend Quality Review</a>
-                    <a href="api-quality-review"       class="db-qa-btn">API Quality Review</a>
-                    <a href="integration-quality-review" class="db-qa-btn">Integration Quality Review</a>
-                </div>
-            </div>
-            @if ((Services.GetService(typeof(FeatureVisibilityService)) as FeatureVisibilityService)?.AiChangeReview == true)
-            {
-            @* Shown only when Feature Visibility shows AI Change Review (off by default): a quick action never leads to a hidden feature. *@
-            <div class="db-qa-group">
-                <div class="db-qa-group-label">AI</div>
-                <div class="db-qa-buttons">
-                    <a href="ai-change-auditor" class="db-qa-btn">AI Change Review</a>
-                </div>
-            </div>
-            }
-        </div>
-    </section>
-        </details>
-    </section>
-    </details>
+        </Details>
+    </ChildContent>
+</DashboardPage>
 
 @code {
     // ── Workspace status ──────────────────────────────────────────────────────
@@ -1015,10 +873,64 @@
 
     // ── Tester-facing projection: every value from shared state, none invented here ─────────────────────────────
 
-    private (DashboardStatus Status, string Text) _environment => DashboardPresentation.TestEnvironment(_workflowReadiness);
-    private const int AttentionLimit = 5;
     private string _attentionGroup = "";
-    private bool _attentionAll;
+    private bool _detailsOpen, _advancedOpen;
+
+    /// <summary>The evidence overview (inventory, attention, packages, availability): a loaded workspace, or one that failed to load.</summary>
+    private bool ShowOverview => _workspace is { WorkspaceLoaded: true } || _workspace?.State == CurrentWorkspaceState.Error;
+
+    /// <summary>The quality summary tiles: only when the project's documents could be read.</summary>
+    private bool ShowKpis => _workspace is { WorkspaceLoaded: true, State: CurrentWorkspaceState.Loaded } && !(_workspace.ProjectLoaded && !_workspace.ProjectInCatalog);
+
+    /// <summary>The template's «Needs attention» (first five, problems before notes). Null while it is not known (review status loading or failed),
+    /// so the page says so instead of «nothing».</summary>
+    private IReadOnlyList<DashboardAttention>? AttentionItems => !ShowOverview || ReadinessPending || _readinessError is not null ? null
+        : [.. OrderedAttention.Select(a => new DashboardAttention(a.Key, a.Text, $"{(a.Informational ? "Note" : "Attention")} · {DashboardQualitySummary.Group(a.Key)}",
+            a.Informational ? UiColor.Info : UiColor.Warning, a.ActionLabel, a.Href) { BadgeHelp = a.Detail })];
+
+    private IEnumerable<DashboardAttentionItem> OrderedAttention => _attention.OrderBy(a => a.Informational);
+
+    /// <summary>The full list (area filter, details): when the template's five hide items, or an item has details to show.</summary>
+    private bool ShowAttentionList => AttentionItems is { Count: > 0 }
+        && (_attention.Count > DashboardPage.AttentionMax || _attention.Any(a => a.Detail is { Length: > 0 } || a.Items is { Count: > 0 }));
+
+    private string? AttentionAllHref => ShowAttentionList ? "dashboard#db-attention-list" : null;
+
+    /// <summary>The «Needs attention» tile opens the list on this page (the template's heading, or the full list when it holds more).</summary>
+    private string KpiHref(DashboardKpi kpi) => kpi.Key != "attention" ? kpi.Href : AttentionAllHref ?? "dashboard#db-attention-h";
+
+    private IReadOnlyList<Select.Item> AreaItems(IReadOnlyList<string> groups) =>
+        [.. groups.Select(g => new Select.Item(g, $"{g} ({_attention.Count(a => DashboardQualitySummary.Group(a.Key) == g)})"))];
+
+    /// <summary>The quality summary as kit Metric tiles (the template's tile look); skeleton tiles while the review status loads.</summary>
+    private RenderFragment KpiRow => __builder =>
+    {
+        <section aria-labelledby="db-kpis-heading" data-testid="db-quality-summary">
+            <h2 id="db-kpis-heading" class="visually-hidden">Quality summary</h2>
+            @if (ReadinessPending)
+            {
+                <MetricGroup Label="Quality summary" Class="ui-dashboard-tiles" data-testid="db-kpis-loading" aria-busy="true">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <Metric Label="Quality summary" Class="ui-dashboard-tile is-loading"><Skeleton Width="3rem" Height="1.375rem" /></Metric>
+                    }
+                </MetricGroup>
+            }
+            else
+            {
+                <MetricGroup Label="Quality summary" Class="ui-dashboard-tiles">
+                    @foreach (var kpi in _kpis)
+                    {
+                        <Metric Label="@kpi.Label" Help="@kpi.Detail" ValueTestId="db-kpi-value" Class="@($"ui-dashboard-tile {ColorClass(StatusColor(kpi.Status))}")"
+                                data-testid="db-kpi" data-key="@kpi.Key" data-status="@kpi.Status" data-count="@(int.TryParse(kpi.Value, out var n) ? (int?)n : null)">
+                            <a class="ui-dashboard-tile-link" href="@KpiHref(kpi)" title="@kpi.Detail">@kpi.Value</a>
+                        </Metric>
+                    }
+                </MetricGroup>
+            }
+        </section>
+    };
+
     private IReadOnlyList<DashboardKpi> _kpis => DashboardQualitySummary.Cards(_readiness, _attention, _reviews);
     private IReadOnlyList<DashboardFoundFact> _found => _workspace is null ? [] : DashboardPresentation.Found(_workspace, _workflowReadiness);
     private IReadOnlyList<DashboardAttentionItem> _attention => _workspace is null ? []
@@ -1296,13 +1208,31 @@
 
     // ── Render helpers ────────────────────────────────────────────────────────
 
-    private static string ScoreClass(double score) =>
-        score >= 80 ? "db-val-good" : score >= 50 ? "db-val-warn" : "db-val-poor";
+    /// <summary>A score band's colour (the band, not a verdict).</summary>
+    private static UiColor ScoreColor(double score) =>
+        score >= 80 ? UiColor.Success : score >= 50 ? UiColor.Warning : UiColor.Danger;
 
-    private static string KpiStatusClass(double score, bool hasData) =>
-        !hasData ? "db-status-notrun" :
-        score >= 80 ? "db-status-healthy" :
-        score >= 50 ? "db-status-warning" : "db-status-critical";
+    /// <summary>A dashboard status's kit colour, from the shared status vocabulary's intent (never greener than the status).</summary>
+    private static UiColor StatusColor(DashboardStatus status) => StatusVocabulary.Intent(DashboardPresentation.Semantic(status)) switch
+    {
+        StatusIntent.Positive => UiColor.Success,
+        StatusIntent.Warning => UiColor.Warning,
+        StatusIntent.Danger => UiColor.Danger,
+        StatusIntent.Info or StatusIntent.Active => UiColor.Info,
+        _ => UiColor.Neutral,
+    };
+
+    private static string ColorClass(UiColor color) => $"ui-color-{color.ToString().ToLowerInvariant()}";
+
+    private static IconName ActivityIcon(SddActivityKind kind) => kind switch
+    {
+        SddActivityKind.Import => IconName.Download,
+        SddActivityKind.System => IconName.Cog,
+        SddActivityKind.ReviewDone => IconName.CheckmarkCircle,
+        SddActivityKind.NeedsReview => IconName.ClipboardCheckmark,
+        SddActivityKind.Failed => IconName.XMarkOctagon,
+        _ => IconName.Information,
+    };
 
     // A score band, not a verdict: no project policy turns a score into "healthy" or a pass.
     private static string KpiStatusLabel(double score, bool hasData) =>
@@ -1327,13 +1257,13 @@
     };
 
     // Not ready is a warning, never red; only Blocked is danger; an unassessed state is neutral (shared vocabulary intents).
-    private static string ReadinessStatusClass(ReadinessState state) => state switch
+    private static UiColor StateColor(ReadinessState state) => state switch
     {
-        ReadinessState.Ready       => "db-status-healthy",
-        ReadinessState.MostlyReady => "db-status-warning",
-        ReadinessState.NotReady    => "db-status-warning",
-        ReadinessState.Blocked     => "db-status-critical",
-        _                          => "db-status-notrun",
+        ReadinessState.Ready       => UiColor.Success,
+        ReadinessState.MostlyReady => UiColor.Warning,
+        ReadinessState.NotReady    => UiColor.Warning,
+        ReadinessState.Blocked     => UiColor.Danger,
+        _                          => UiColor.Neutral,
     };
 
     private static SemanticStatus ReadinessSemantic(ReadinessState state) => state switch
@@ -1373,39 +1303,59 @@
 
     // ── RenderFragment helpers ────────────────────────────────────────────────
 
-    private RenderFragment ReadinessCard(string label, ReadinessState? state, double? score, string href, bool advisory = false) => __builder =>
+    /// <summary>One documentation release-evidence card (Development / Testing / Release documentation decisions).</summary>
+    private RenderFragment ReleaseEvidenceCard(string label, ReadinessState? state, double? score, string href, bool advisory = false) => __builder =>
     {
-        <div class="db-readiness-card">
-            <div class="db-readiness-label">@label</div>
+        <Card Compact="true">
+            <span class="db-readiness-label">@label</span>
             @if (state.HasValue && score.HasValue)
             {
-                <div class="db-readiness-score @ScoreClass(score.Value)">@score.Value.ToString("0")%</div>
+                <span class="db-score">@score.Value.ToString("0")%</span>
                 @* An advisory documentation gate never reads as a blocked product release. *@
-                <div class="db-readiness-state @(advisory ? (state.Value == ReadinessState.Ready ? ReadinessStatusClass(state.Value) : ReadinessStatusClass(ReadinessState.MostlyReady)) : ReadinessStatusClass(state.Value))">@(advisory ? DocumentationGate.StateLabel(state.Value, false) : ReadinessStateLabel(state.Value))</div>
+                <Tag Color="@(advisory && state.Value != ReadinessState.Ready ? StateColor(ReadinessState.MostlyReady) : StateColor(state.Value))"
+                     Text="@(advisory ? DocumentationGate.StateLabel(state.Value, false) : ReadinessStateLabel(state.Value))" />
             }
             else
             {
-                <div class="db-readiness-state db-status-notrun">Not assessed</div>
+                <Tag Text="Not assessed" />
             }
-            <a href="@href" class="db-readiness-link">Open →</a>
-        </div>
+            @OpenLink(href, label)
+        </Card>
     };
 
-    private RenderFragment ReadinessCardScore(string label, double? score, string href) => __builder =>
+    private RenderFragment ReleaseEvidenceScore(string label, double? score, string href) => __builder =>
     {
-        <div class="db-readiness-card">
-            <div class="db-readiness-label">@label</div>
+        <Card Compact="true">
+            <span class="db-readiness-label">@label</span>
             @if (score.HasValue)
             {
-                <div class="db-readiness-score @ScoreClass(score.Value)">@score.Value.ToString("0")%</div>
-                <div class="db-readiness-state @KpiStatusClass(score.Value, true)">@KpiStatusLabel(score.Value, true)</div>
+                @Score($"{score.Value:0}%", score.Value)
             }
             else
             {
-                <div class="db-readiness-state db-status-notrun">Not assessed</div>
+                <Tag Text="Not assessed" />
             }
-            <a href="@href" class="db-readiness-link">Open →</a>
-        </div>
+            @OpenLink(href, label)
+        </Card>
+    };
+
+    /// <summary>A score and its band («Score 80+»): the band is a range, not a verdict.</summary>
+    private RenderFragment Score(string text, double score) => __builder =>
+    {
+        <span class="db-score">@text</span>
+        <Tag Color="@ScoreColor(score)" Text="@KpiStatusLabel(score, true)" />
+    };
+
+    private RenderFragment OpenLink(string href, string name) => __builder =>
+    {
+        <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" IconAfter="IconName.ArrowRight" AriaLabel="@($"Open {name}")">Open</Button>
+    };
+
+    /// <summary>An analysis that has not run: what it does, and where to run it.</summary>
+    private RenderFragment NotRun(string text, string href) => __builder =>
+    {
+        <span class="db-muted db-line">@text</span>
+        <Button Href="@href" Variant="ButtonVariant.Link" Size="UiSize.Sm" IconAfter="IconName.ArrowRight">Run now</Button>
     };
 
     // ── Actions ───────────────────────────────────────────────────────────────

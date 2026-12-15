@@ -174,7 +174,8 @@ public sealed class DashboardRecentActivityTests : BunitContext
         rows[0].TextContent.Should().Contain("Imported 2 infrastructure packages").And.NotContain("needs attention");
         rows[0].GetAttribute("data-group").Should().Be("2");
         cut.Find("[data-testid=sdd-package]").TextContent.Should().Contain("MU").And.Contain("Needs association");
-        cut.FindAll("[data-testid=db-attention-item]").Should().Contain(i => i.GetAttribute("data-key") == SddDashboard.ResolveAssociationKey);
+        // «Needs attention» shows the first five; the full list (db-attention-row) holds the rest. The association item is in one of them.
+        cut.FindAll("[data-testid=db-attention-item], [data-testid=db-attention-row]").Should().Contain(i => i.GetAttribute("data-key") == SddDashboard.ResolveAssociationKey);
         cut.Markup.Should().NotContain("Re-import");
 
         cut.Find("[data-testid=db-activity-all]").Click();

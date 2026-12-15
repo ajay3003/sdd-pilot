@@ -48,7 +48,7 @@ public class DashboardTesterFirstPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=db-quality-summary]"));
         cut.Find("[data-testid=db-import-success]").TextContent.Should().Contain("Project imported").And.Contain("Nothing has been reviewed or tested yet").And.Contain("importing is not a quality result");
         cut.Find("[data-testid=db-workspace-name]").TextContent.Trim().Should().Be("M2LB");
-        cut.Find("[data-testid=db-test-environment]").TextContent.Should().Be("Target Environment: Development");
+        cut.FindAll("[data-testid=db-test-environment]").Should().BeEmpty("the header ContextBar shows the Target Environment (DashboardPage, 2026-12-15)");
 
         // No global "Next recommended action" (2026-11-22): "Your next steps" is the per-view next-step block.
         cut.FindAll("[data-testid=db-next-step]").Should().BeEmpty();
@@ -73,7 +73,8 @@ public class DashboardTesterFirstPageTests : BunitContext
         cut.Find("[data-testid=db-risks-message]").TextContent.Should().Contain("No review findings are available yet");
         cut.Markup.Should().NotContain("No risks detected");
         cut.FindAll("[data-testid=db-health-status]").Should().OnlyContain(s => s.TextContent.Trim().Length > 2, "never a bare dash");
-        cut.FindAll("h2").Select(h => h.TextContent.Trim()).Should().Contain(["Quality summary", "Recent activity", "Evidence inventory", "Needs attention", "Review availability", "Assessment status", "Project Artifacts"]);
+        cut.FindAll("h2").Select(h => h.TextContent.Trim()).Should().Contain(["Quality summary", "Recent activity", "Evidence inventory", "Review availability", "Assessment status", "Project Artifacts"]);
+        cut.Find("[data-testid=db-attention] h2").TextContent.Trim().Should().StartWith("Needs attention", "the template's heading carries the item count badge");
     }
 
     [Fact]
@@ -96,7 +97,8 @@ public class DashboardTesterFirstPageTests : BunitContext
         var workspace = WorkspaceSnapshots.AllRoles();
         var cut = Render(workspace, Imported(workspace, null));
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=db-test-environment]").TextContent.Should().Be("Target Environment: Not configured"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=db-workspace-name]"));
+        cut.FindAll("[data-testid=db-test-environment]").Should().BeEmpty("the header ContextBar says «Not configured», not the dashboard");
         cut.FindAll("[data-testid=db-import-success]").Should().BeEmpty("only an imported project is confirmed as imported");
         cut.FindAll("[data-testid=db-attention-item][data-key=target-missing]").Should().BeEmpty("an absent Target Environment is not a problem");
     }
