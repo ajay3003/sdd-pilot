@@ -1,6 +1,16 @@
 <!--
-SYNC IMPACT REPORT
-==================
+SYNC IMPACT REPORT (2026-12-15)
+===============================
+Version change: 1.0.0 → 1.1.0
+Bump rationale: MINOR — new principle «IV. Tester-first UI» (the UI rules written once in AIAssisted/docs/ui-rules.md, enforced by the
+UI guard tests in BirkNext.Web.Tests/UiTemplate) and a matching Quality Gate.
+Added principles: IV. Tester-first UI. Modified sections: Quality Gates (UI guards). Removed: none.
+Templates: plan/spec/tasks templates unchanged (the UI checklist is AIAssisted/docs/ui-rules-checklist.md, copied into each job brief);
+AGENTS.md and CLAUDE.md at the repository root summarise the UI rules for AI agents.
+Deferred TODOs: none.
+
+SYNC IMPACT REPORT (initial)
+============================
 Version change: (template, unversioned) → 1.0.0
 Bump rationale: Initial ratification — all placeholders replaced with concrete project values.
 
@@ -77,6 +87,19 @@ Security controls MUST be reviewed and enforced at every phase of development.
 **Rationale**: Security retrofitted after launch is fragile and expensive. Embedding controls
 in the development workflow catches vulnerabilities before they reach users.
 
+### IV. Tester-first UI
+
+BirkNext is used by testers, not developers. Every page MUST follow the UI rules in `AIAssisted/docs/ui-rules.md`.
+
+- A page MUST use one of the kit page templates (ReadinessPage, ReviewPage, ExplorerPage, DashboardPage) or be listed as «other» with a
+  reason in `AIAssisted/docs/readiness-page-inventory.md`; status and prerequisites MUST come from the shared readiness engine.
+- UI MUST be built from the BirkNext.Ui kit only; a missing component is added to the kit, never written as raw HTML in a page.
+- Visible text MUST stay within the text budget and MUST NOT show file names, code identifiers or project/product names in titles.
+- The UI guard tests (`UiRulesGuardTests`, `UiTemplateSourceScanTests`) MUST pass before a commit; their baselines may only shrink.
+
+**Rationale**: The same review comments came back again and again. Rules written once, read by every AI tool and enforced by the
+build, stop them from returning.
+
 ## Development Standards
 
 This project is a **web application** with separate backend and frontend deployable units.
@@ -104,6 +127,7 @@ All work merged to the main branch MUST satisfy the following gates:
   external integrations.
 - Performance regressions greater than 10% on key paths MUST be justified in writing
   or resolved before merge.
+- UI guard tests pass and no UI baseline grew (principle IV).
 
 ## Governance
 
@@ -123,4 +147,4 @@ beyond what the current requirement demands MUST be explicitly justified in the 
 Complexity Tracking table. Use `.specify/memory/` for runtime development guidance and
 living project documentation.
 
-**Version**: 1.0.0 | **Ratified**: 2026-04-16 | **Last Amended**: 2026-04-16
+**Version**: 1.1.0 | **Ratified**: 2026-04-16 | **Last Amended**: 2026-12-15
