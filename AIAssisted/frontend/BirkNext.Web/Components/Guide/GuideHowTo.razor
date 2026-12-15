@@ -590,7 +590,8 @@
             <Step Title="Se om verktøyet er klart" Where="Pipeline Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker kildeøyeblikksbildet, pipeline-definisjonene og om CI/CD-analysen er ny nok. Gjennomgangen leses fra den lagrede analysen; ingenting lagres. Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
-            <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.</Step>
+            <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.
+                «Add Azure DevOps metadata» leser godkjenninger og sjekker gjennom den felles tilkoblingen i System Settings › Azure DevOps › Connection; uten den står det «Not configured» med en lenke dit.</Step>
             <Step Title="Se hvilke tester hver pipeline kjører" Where="«Tests» → «Which tests each pipeline runs»" Result="Per pipeline: «Runs», «Built but not run», «Not built or run», «Opt-in: set …», om resultatene publiseres, og risikoer som «Likely failure (exit code 5)».">
                 Åpne pipelinen for å se teststegene: mål (prosjekt, løsning eller mønster), filter og hvem som publiserer resultatene. Pipelines med noe å sjekke er åpne fra start.
             </Step>
@@ -656,7 +657,8 @@
                 Knappen «+ M2LB.Common component» på kortet gjør det samme som knappen under «Can be added». En komponent som bare bruker prosjektets pakker, står under
                 «Can be added» og er ingen begrensning. Det samme gjelder under «Other evidence». Se <a href="/user-guide#klarhet">Klarhet</a>.
             </Step>
-            <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.</Step>
+            <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.
+                Renovate-kjøringer og åpne Renovate-PR-er leses gjennom den felles tilkoblingen i System Settings › Azure DevOps › Connection; uten den står det «Not configured» med knappen «Open Azure DevOps settings».</Step>
             <Step Title="Sjekk bygg og leveransekjede" Where="«Build &amp; supply chain»" WhereHref="/dependency-review?section=supply-chain" Result="Øverst en linje som sier «Nothing to look at» eller «N things to look at», og under den fire kort for hver kilde.">
                 <strong>Versions inside this source</strong>: samme pakke med ulike versjoner i én kilde, for eksempel «M2LB.Common: 6.6.0 in 16 projects · 6.3.0 in PersonService (2) · 6.2.0 in MeldingsutvekslerReceiver (2)».
                 Det er en observasjon, ikke en feil. Eldre moduler kan likevel mangle det den nyere versjonen rettet. «Where» viser prosjektfilene per modul.
@@ -783,6 +785,7 @@
     <Card id="tt-story-closure" Title="20 · Sjekk om en brukerhistorie kan lukkes" HeadingLevel="3" Icon="IconName.ClipboardCheckmark" Color="UiColor.Brand1" Class="ug-howto-card">
         <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Koble til Azure DevOps" Where="System Settings → Azure DevOps → Connection" WhereHref="/admin/system-settings?section=azure-devops&tab=connection" Result="En tilkobling med organisasjon og prosjekt.">
+                Den samme tilkoblingen som testplanene bruker. Velg prosjektet under «Work items and code» (eller la det stå tomt for å bruke prosjektet i standardmålet for testplaner).
                 Sjekken leser arbeidselementet, pull-forespørslene og pipeline-kjøringene derfra (bare lesing). Uten tilkobling står det «Not verified: Azure DevOps not connected» med en lenke hit.
             </Step>
             <Step Title="Importer kildekoden etter merge" Where="Prosjektkilder" WhereHref="/project-import" Result="Sjekken sammenligner de endrede filene i pull-forespørslene med den nyeste importen.">
