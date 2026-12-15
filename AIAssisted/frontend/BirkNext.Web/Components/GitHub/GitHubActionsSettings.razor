@@ -1,0 +1,12 @@
+@* System Settings › Source control & work items › GitHub › Actions (2026-12-15). English; kit only. GitHub Actions run history is read-only and
+   shown in Pipeline Review next to the workflow-file analysis; here the person can check that the credential reads Actions for the default
+   repository. No pipeline variables are kept for GitHub (Headless E2E's pipeline settings are Azure DevOps only). *@
+<Card Title="Actions run history" Icon="IconName.Rocket" Compact="true" data-testid="gh-actions"
+      Description="Pipeline Review shows the runs of the default repository next to the workflow files. Read-only: BirkNext never starts, re-runs or cancels a run.">
+    <ChildContent>
+        <DescriptionList WideTerms="true" Entries="@([
+            new("Needs", "Actions: read on the repository (fine-grained token), or a Git Credential Manager sign-in that can read it", TestId: "gh-actions-scope"),
+            new("Shown in", "Pipeline Review › GitHub Actions runs", TestId: "gh-actions-where")])" />
+    </ChildContent>
+</Card>
+<GitHubActionsRunsPanel Title="Check: newest runs" Max="10" />

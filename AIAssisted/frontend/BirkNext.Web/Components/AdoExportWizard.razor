@@ -18,6 +18,8 @@
     }
     else
     {
+        @* 2026-12-15: the project's code is on GitHub — GitHub has no Test Plans, so this transfer stays Azure DevOps only. *@
+        @if (_gitHubCode) { <p class="adx-muted" data-testid="adx-ado-only"><ProviderBadge Provider="Azure DevOps" Text="Kun Azure DevOps" Title="Prosjektets kode ligger på GitHub. GitHub har ingen testplaner, så testplanene overføres til Azure DevOps." /></p> }
         @if (Dirty) { <p class="adx-alert" role="alert" data-testid="adx-dirty">Testplanen har endringer som ikke er lagret. Eksporten bruker den lagrede testplanen — lagre først for å ta dem med.</p> }
         @if (_error is not null) { <p class="adx-alert" role="alert" data-testid="adx-error">@_error <button type="button" class="adx-btn adx-btn-quiet" @onclick="PreviewAsync" data-testid="adx-retry">Prøv igjen</button></p> }
 
@@ -307,12 +309,14 @@
     private string? _error;
     private string? _downloaded;
     private (Guid, int)? _loadedFor;
+    private bool _gitHubCode;
 
     protected override async Task OnParametersSetAsync()
     {
         _api ??= ServiceProvider.GetService(typeof(IAdoExportApiService)) as IAdoExportApiService;
         if (_api is null || _loadedFor == (Draft.Id, Draft.Revision)) return;
         var first = _loadedFor is null;
+        if (first) _gitHubCode = await GitHubCodeProvider.ActiveAsync(ServiceProvider);
         _loadedFor = (Draft.Id, Draft.Revision);
         if (first)
         {

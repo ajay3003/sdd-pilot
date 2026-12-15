@@ -1,0 +1,95 @@
+@using BirkNext.SourceControl
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* GitHub Actions run history (2026-12-15, read-only): the runs per workflow and branch with the result, duration and commit. Loaded only when
+   the person asks (opening a page never contacts GitHub). Next to the workflow-file analysis, never instead of it. A run that has not finished
+   is «Running» or «Queued», never passed. English like Pipeline Review and System Settings; kit only. *@
+<Card Title="@Title" Icon="IconName.Rocket" Compact="true" data-testid="gh-runs">
+    <Actions><ProviderBadge Provider="GitHub" Title="Run history read from GitHub Actions (read-only)" /></Actions>
+    <ChildContent>
+        <FormStack Row="true">
+            <TextInput Label="Branch (optional)" Placeholder="All branches" @bind-Value="_branch" TestId="gh-runs-branch" Help="Only runs on this branch; empty: every branch" />
+        </FormStack>
+        <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Busy="@_loading" Disabled="@(_loading || _api is null)" OnClick="LoadAsync"
+                Title="@(_api is null ? "GitHub is not available here" : _loading ? "Reading GitHub Actions …" : "Reads the newest workflow runs from GitHub (read-only)")"
+                data-testid="gh-runs-load">@(_result is null ? "Load runs" : "Reload runs")</Button>
+        @if (_result is { } r)
+        {
+            @if (r.Error is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gh-runs-error">@error</Alert> }
+            else if (r.Runs.Count == 0) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="No runs" Message="@($"GitHub Actions has no runs for {r.Owner}/{r.Repository}{(r.Branch is { } b ? $" on {b}" : "")}.")" data-testid="gh-runs-empty" /> }
+            else
+            {
+                <p class="gh-muted" data-testid="gh-runs-summary">@Summary(r)</p>
+                <Table Caption="GitHub Actions runs" Compact="true" Stacked="true" data-testid="gh-runs-table">
+                    <thead><tr><th scope="col">Workflow</th><th scope="col">Branch</th><th scope="col">Result</th><th scope="col">Duration</th><th scope="col">Commit</th><th scope="col">Started</th></tr></thead>
+                    <tbody>
+                        @foreach (var run in r.Runs)
+                        {
+                            var (text, color, tip) = Result(run);
+                            <tr data-testid="gh-run-row" data-conclusion="@(run.Conclusion ?? run.Status)">
+                                <th scope="row" title="@run.WorkflowPath">@run.Workflow <span class="gh-muted">#@run.RunNumber</span></th>
+                                <td data-label="Branch"><code>@run.Branch</code></td>
+                                <td data-label="Result"><Tag Text="@text" Color="@color" Title="@tip" /></td>
+                                <td data-label="Duration">@Duration(run.DurationSeconds)</td>
+                                <td data-label="Commit"><code title="@run.CommitSha">@run.ShortCommit</code></td>
+                                <td data-label="Started">@(run.StartedAt?.ToLocalTime().ToString("d MMM HH:mm") ?? "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
+            }
+        }
+    </ChildContent>
+</Card>
+
+@code {
+    [Parameter] public string Title { get; set; } = "GitHub Actions runs";
+    [Parameter] public string? Repository { get; set; }
+    [Parameter] public int Max { get; set; } = 50;
+
+    private IGitHubApiService? _api;
+    private GitHubActionsRunsResult? _result;
+    private string? _branch;
+    private bool _loading;
+
+    protected override void OnInitialized() => _api = Services.GetService(typeof(IGitHubApiService)) as IGitHubApiService;
+
+    private async Task LoadAsync()
+    {
+        if (_loading || _api is null) return;
+        _loading = true;
+        _result = await _api.RunsAsync(Repository, _branch, Max);
+        _loading = false;
+    }
+
+    /// <summary>The result as a tester reads it; a run without a conclusion is never green.</summary>
+    public static (string Text, UiColor Color, string Tip) Result(GitHubWorkflowRunItem run) => (run.Status, run.Conclusion) switch
+    {
+        ("completed", "success") => ("Passed", UiColor.Success, "The run finished successfully"),
+        ("completed", "failure") => ("Failed", UiColor.Danger, "The run failed"),
+        ("completed", "timed_out") => ("Timed out", UiColor.Danger, "The run hit its time limit"),
+        ("completed", "cancelled") => ("Cancelled", UiColor.Neutral, "The run was cancelled"),
+        ("completed", "skipped") => ("Skipped", UiColor.Neutral, "The run was skipped"),
+        ("completed", "action_required") => ("Needs approval", UiColor.Warning, "The run waits for someone to approve it"),
+        ("completed", var c) => (c ?? "Unknown", UiColor.Neutral, "GitHub's conclusion for this run"),
+        ("queued" or "waiting" or "pending" or "requested", _) => ("Queued", UiColor.Info, "Not started yet"),
+        _ => ("Running", UiColor.Info, "Not finished: no result yet"),
+    };
+
+    public static string Duration(int? seconds) => seconds switch
+    {
+        null => "–",
+        < 60 => $"{seconds} s",
+        < 3600 => $"{seconds / 60} min {seconds % 60} s",
+        _ => $"{seconds / 3600} h {seconds % 3600 / 60} min",
+    };
+
+    private static string Summary(GitHubActionsRunsResult r)
+    {
+        var finished = r.Runs.Where(x => x.Status == "completed").ToList();
+        var passed = finished.Count(x => x.Conclusion == "success");
+        return $"{r.Runs.Count} run(s) in {r.Runs.Select(x => x.Workflow).Distinct().Count()} workflow(s) of {r.Owner}/{r.Repository}: {passed} passed, "
+            + $"{finished.Count - passed} not passed, {r.Runs.Count - finished.Count} not finished.{(r.Truncated ? " Newest runs only." : "")}";
+    }
+}

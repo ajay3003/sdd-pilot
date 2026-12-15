@@ -166,6 +166,9 @@
         }
 
         @if (_error is not null) { <p class="sd-reason" role="alert" data-testid="pr-error">@_error</p> }
+        @* 2026-12-15: GitHub Actions run history (read-only) next to the workflow-file analysis, when the project's code is on GitHub and Feature
+           Visibility shows GitHub. Pipeline Review shows no Azure DevOps run history (metadata is configuration only), so this is GitHub-only. *@
+        @if (_gitHubCode) { <BirkNext.Web.Components.GitHub.GitHubActionsRunsPanel /> }
         @if (_result is { State: D.Reviewed })
         {
             <section class="prv-scope-note" data-testid="pr-boundary" aria-label="Evidence scope">
@@ -367,8 +370,12 @@
     private PipelineReviewComparison? _comparison;
     private bool _comparing;
 
+    /// <summary>2026-12-15: GitHub is shown (Feature Visibility) and the project's code is on GitHub: the Actions runs panel appears.</summary>
+    private bool _gitHubCode;
+
     protected override async Task OnInitializedAsync()
     {
+        _gitHubCode = await GitHubCodeProvider.ActiveAsync(Services);
         // Pipelines are source evidence: they are reviewed from the current source snapshot with or without a Target Environment.
         _profile = (await ContextFactory.GetActiveContextAsync()).ActiveProfileOrNull;
         _sources = await Api.SourcesAsync(EnvironmentId);

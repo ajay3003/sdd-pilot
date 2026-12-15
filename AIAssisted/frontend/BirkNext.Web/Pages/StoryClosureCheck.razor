@@ -34,6 +34,13 @@
     else
     {
     <p class="scc-intro" data-testid="scc-intro">@P.Intro</p>
+    @* 2026-12-15: the project's code is on GitHub — the story, its pull requests and the runs are still read from Azure DevOps only. *@
+    @if (_gitHubCode)
+    {
+        <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="scc-ado-only">
+            <ProviderBadge Provider="Azure DevOps" Only="true" Title="@GitHubCodeProvider.AzureDevOpsOnlyTip" /> Reads the user story, its pull requests and pipeline runs in Azure DevOps. Pull requests and Actions runs on GitHub are not part of this check.
+        </Alert>
+    }
 
     @* ── Setup ── *@
     <Card Title="Which user story?" Icon="IconName.Tasklist" Class="scc-setup" data-testid="scc-setup">
@@ -213,12 +220,14 @@
     /// <summary>The groups a person opened or closed; the rest follow the default (open when a fact needs attention).</summary>
     private readonly Dictionary<string, bool> _open = new();
 
+    private bool _gitHubCode;
     private IStoryClosureApiService? Api => ServiceProvider.GetService(typeof(IStoryClosureApiService)) as IStoryClosureApiService;
 
     protected override async Task OnInitializedAsync()
     {
         _workItem = WorkItemQuery;
         if (!Features.StoryClosureCheck) return;
+        _gitHubCode = await GitHubCodeProvider.ActiveAsync(ServiceProvider);
         try { _context = await new BirkNext.Web.Services.ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
         catch (Exception e) when (e is not OperationCanceledException) { _context = null; }
         if (P.WorkItemId(_workItem) is not null) await CheckAsync();
