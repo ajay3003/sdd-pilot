@@ -2,14 +2,24 @@
    <dl> — How to read glossaries, technical details (hashes, ids, byte counts). Two columns (term, value) that stack into one on a narrow
    screen; Mono writes an entry's value in small monospace that wraps anywhere (hashes never cause horizontal scroll); Tooltip is the value's
    hover text. Dense is the smaller type for technical details inside a row. Domain-free; the caller writes the words in the page's language.
-   Not for one fact in a sentence (FactRow) or for checks with a status (CheckRow). Test ids: data-term on each entry. *@
+   Not for one fact in a sentence (FactRow) or for checks with a status (CheckRow). Test ids: data-term on each entry.
+   2026-12-15 (Headless E2E layout): an entry's TermNote is a quiet line under the term (what a technical key means: «child.birkId» over
+   «Testbarnets BirkId»), so the term column stays narrow and never wraps a key and its explanation over three lines; TermMono writes the term
+   in monospace (keys, variable names). WideTerms gives the term column more room (16rem) for lists whose terms are short phrases. *@
 @if (Entries.Count > 0)
 {
-    <dl class="@UiClass.Join("ui-description-list", Dense ? "ui-description-list-dense" : null, Class)" @attributes="AdditionalAttributes">
+    <dl class="@UiClass.Join("ui-description-list", Dense ? "ui-description-list-dense" : null, WideTerms ? "ui-description-list-wide" : null, Class)" @attributes="AdditionalAttributes">
         @foreach (var entry in Entries)
         {
             <div class="ui-description-list-entry" data-term="@entry.Term">
-                <dt class="ui-description-list-term">@entry.Term</dt>
+                @if (entry.TermNote is { Length: > 0 } || entry.TermMono)
+                {
+                    <dt class="ui-description-list-term"><span class="@UiClass.Join("ui-description-list-term-text", entry.TermMono ? "ui-description-list-mono" : null)">@entry.Term</span>@if (entry.TermNote is { Length: > 0 } termNote) {<span class="ui-description-list-note">@termNote</span>}</dt>
+                }
+                else
+                {
+                    <dt class="ui-description-list-term">@entry.Term</dt>
+                }
                 <dd class="@UiClass.Join("ui-description-list-value", entry.Mono ? "ui-description-list-mono" : null)" title="@entry.Tooltip">@entry.Value</dd>
             </div>
         }
@@ -17,12 +27,15 @@
 }
 
 @code {
-    /// <summary>One term and its value; Mono for hashes, ids and paths; Tooltip for the value's hover text.</summary>
-    public sealed record Entry(string Term, string Value, bool Mono = false, string? Tooltip = null);
+    /// <summary>One term and its value; Mono for hashes, ids and paths; Tooltip for the value's hover text; TermNote a quiet line under the
+    /// term (what a key means); TermMono for a term that is a key or a variable name.</summary>
+    public sealed record Entry(string Term, string Value, bool Mono = false, string? Tooltip = null, string? TermNote = null, bool TermMono = false);
 
     [Parameter, EditorRequired] public IReadOnlyList<Entry> Entries { get; set; } = [];
     /// <summary>Smaller type and a narrower term column (technical details inside a table row).</summary>
     [Parameter] public bool Dense { get; set; }
+    /// <summary>A wider term column (16rem) for terms that are short phrases.</summary>
+    [Parameter] public bool WideTerms { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 }

@@ -161,6 +161,21 @@
         </CheckList>
     </Card>
 
+    <Card Title="CheckList (Compact, grouped)" Icon="IconName.Tasklist" Description="A short list read top to bottom: Compact puts each status right after its label and the detail and fix on one quiet line under it; Heading names a group of a longer list. Show what is missing first and collapse what is in order in a Details." data-ui-component="CheckListCompact">
+        <CheckList Compact="true" Heading="This machine" Label="Prerequisites: this machine">
+            <CheckRow Label="Git and Git Credential Manager" Detail="Git 2.47 was found." Status="CheckState.Passed" StatusText="Found" />
+            <CheckRow Label="Repository: write access for branches" Detail="Confirmed by the first push." Status="CheckState.Warning" StatusText="Not confirmed">
+                <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="#">Open setup</Button></Actions>
+            </CheckRow>
+        </CheckList>
+        <Details Quiet="true" Summary="2 in order">
+            <CheckList Compact="true" Heading="Azure DevOps" Label="Prerequisites in order: Azure DevOps">
+                <CheckRow Label="Variable group with the secret password" Detail="Confirmed by a run." Status="CheckState.Passed" StatusText="Confirmed" />
+                <CheckRow Label="Pipeline from azure-pipelines.yml" Detail="2 runs imported." Status="CheckState.Passed" StatusText="Confirmed" />
+            </CheckList>
+        </Details>
+    </Card>
+
     <Card Title="StageChain" Icon="IconName.Branching" Description="The stages one item passes through, in order, as small icons joined by a line: done (green tick), missing (red), blocked (orange triangle — could not be tried, not a failure), not checked (empty circle) and not applicable (dash). Each icon's hover text and accessible name say the stage and its state. With ShowNames it doubles as the legend." data-ui-component="StageChain">
         <StageChain Label="Stages (legend)" Stages="@_galleryStages" ShowNames="true" />
         <div class="ui-gallery-row">
@@ -175,6 +190,8 @@
         <Details Quiet="true" Summary="Technical details" Open="true">
             <DescriptionList Dense="true" Entries="@_galleryTechnical" />
         </Details>
+        <p class="ui-field-label">Keys with a note under the term (TermMono, TermNote, WideTerms)</p>
+        <DescriptionList WideTerms="true" Entries="@_galleryKeys" />
     </Card>
 
     <Card Title="SourceRef" Icon="IconName.FileCode" Description="Where a fact is written in the analysed source: the file name and line, the whole path in the hover text and the accessible name. Wraps anywhere, so a long path never widens the page. Full shows the whole path; with Href it is a link. Never source text." data-ui-component="SourceRef">
@@ -232,6 +249,29 @@
         <EmptyState Icon="IconName.Tasklist" Title="No testplans yet" Message="Create one from the scenarios in Finn og forstå.">
             <Actions><Button Variant="ButtonVariant.Primary" Icon="IconName.Plus">New testplan</Button></Actions>
         </EmptyState>
+        <p class="ui-field-label">Inline (inside a section)</p>
+        <EmptyState Inline="true" Icon="IconName.TestFlask" Title="No results yet" Message="When the pipeline has run, import its TRX file under Results.">
+            <Actions><Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Href="#">Open Results</Button></Actions>
+        </EmptyState>
+    </Card>
+
+    <Card Title="Callout" Icon="IconName.ArrowRight" Description="One compact highlighted line of guidance with its action at the end of the row: the next step and the button that does it. Not for a problem (Alert) or a status with counts (StatusSummary)." data-ui-component="Callout">
+        <Callout Title="Next step (2 of 6): Create a test flow">
+            <ChildContent><p>Choose saved calls or a testplan and propose a flow. <GuideLink Href="#" Title="How to create a test flow" /></p></ChildContent>
+            <Actions><Button Variant="ButtonVariant.Primary" Icon="IconName.ArrowRight" Href="#">Open Test flows</Button></Actions>
+        </Callout>
+    </Card>
+
+    <Card Title="FormStack" Icon="IconName.Cog" Description="The fields of one form section, one under the other, each label above its input and every input as wide as the stack (40rem, Wide 56rem). Row puts short fields that belong together side by side, wrapping on a phone." data-ui-component="FormStack">
+        <FormStack>
+            <TextInput Label="Repository address" Help="The Azure DevOps repository the tests are written to" Value="@_text" ValueChanged="v => _text = v" />
+            <Select Label="API area" Help="Which area the credential is for." EmptyText="Choose an area …" Items="_selectItems" Value="@_select" ValueChanged="v => _select = v" />
+            <FormStack Row="true">
+                <TextInput Label="Name" Help="Lower case letters, digits and hyphens" />
+                <TextInput Label="Account" Help="The address the identity signs in with" />
+            </FormStack>
+            <Switch Label="Read only" Checked="true" Disabled="true" Description="Locked: always on." />
+        </FormStack>
     </Card>
 
     <Card Title="Tabs and ToggleGroup" Icon="IconName.MenuHamburger" data-ui-component="Tabs">
@@ -464,6 +504,12 @@
     [
         new("Unchanged", "The imported text is the ZIP's text, and it was read to the end."),
         new("Changed by the import", "The imported text differs from the ZIP's text. This is a defect."),
+    ];
+    // 2026-12-15: DescriptionList keys with a note under the term (Headless E2E inputs).
+    private static readonly IReadOnlyList<DescriptionList.Entry> _galleryKeys =
+    [
+        new("child.birkId", "B022-0059", Mono: true, TermNote: "The test child's BirkId", TermMono: true),
+        new("integration.reporter", "skolenaervaer-reporter-default", Mono: true, TermNote: "Synthetic reporter (ID-porten TEST)", TermMono: true),
     ];
     private static readonly IReadOnlyList<DescriptionList.Entry> _galleryTechnical =
     [

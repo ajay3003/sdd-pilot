@@ -1,0 +1,15 @@
+@* FormStack (kit, 2026-12-15, Headless E2E layout): the fields of one form section, one under the other, each label above its input and
+   every input as wide as the stack (at most MaxWidth: 40rem by default), so a form reads top to bottom instead of small inline inputs spread
+   across a wide page. Row lays the fields side by side instead (as many as fit, at least 14rem each, wrapping on a phone), for two short
+   fields that belong together («Navn» and «Konto»). The fields are the kit's own (TextInput, Select, Checkbox, Switch …). *@
+<div class="@UiClass.Join("ui-form-stack", Row ? "ui-form-stack-row" : null, Wide ? "ui-form-stack-wide" : null, Class)" @attributes="AdditionalAttributes">@ChildContent</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>The fields side by side (wrapping), not one under the other.</summary>
+    [Parameter] public bool Row { get; set; }
+    /// <summary>Up to 56rem instead of 40rem (a row of three fields).</summary>
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

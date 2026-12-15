@@ -1,12 +1,37 @@
 @* CheckList (kit, 2026-12-13, Diagnostics overhaul): a list of CheckRow — one check per line, full width, no table. The rows lay out as
    name | value | status on a wide list and stack (name and status, then value) on a narrow one (container query), so nothing overlaps at any
-   width. Label is the list's accessible name. *@
-<ul class="@UiClass.Join("ui-check-list", Class)" role="list" aria-label="@Label" @attributes="AdditionalAttributes">@ChildContent</ul>
+   width. Label is the list's accessible name.
+   2026-12-15 (Headless E2E layout): Compact puts each row's status right after its label and the value, detail and actions in one quiet line
+   under it — for a short list of prerequisites read top to bottom, where a wide name | value | status grid leaves the status far from its
+   label. Heading is a visible group title above the list (a group of a longer list: «Denne maskinen», «Azure DevOps»); the extra attributes
+   stay on the list itself. *@
+@if (Heading is { Length: > 0 } heading)
+{
+    <div class="@UiClass.Join("ui-check-list-group", GroupClass)">
+        <p class="ui-check-list-heading">@heading</p>
+        @List
+    </div>
+}
+else
+{
+    @List
+}
 
 @code {
     /// <summary>The accessible name of the list («Runtime services checks»).</summary>
     [Parameter] public string? Label { get; set; }
+    /// <summary>Status right after the label, value and detail on one quiet line under it (short lists read top to bottom).</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>A visible group title above the list («Denne maskinen»).</summary>
+    [Parameter] public string? Heading { get; set; }
+    /// <summary>A class on the group wrapper (only with <see cref="Heading"/>).</summary>
+    [Parameter] public string? GroupClass { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private RenderFragment List => __builder =>
+    {
+        <ul class="@UiClass.Join("ui-check-list", Compact ? "ui-check-list-compact" : null, Class)" role="list" aria-label="@(Label ?? Heading)" @attributes="AdditionalAttributes">@ChildContent</ul>
+    };
 }
