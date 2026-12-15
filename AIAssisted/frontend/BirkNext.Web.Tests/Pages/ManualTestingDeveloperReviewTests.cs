@@ -321,7 +321,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         nav.NavigateTo("manual-testing/plans");
         var cut = Render<ManualTesting>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-plans-body]"));
-        cut.FindAll("[data-testid=mt-plans-tab]").Should().BeEmpty();
+        cut.FindAll("[data-testid^=mt-plans-tab-]").Should().BeEmpty();
         cut.Markup.Should().NotContain("Utviklertestgjennomgang");
         nav.NavigateTo("manual-testing/plans?tab=utviklertester");
         cut.WaitForAssertion(() => nav.Uri.Should().EndWith("technical-testing/plans?tab=utviklertester"));
@@ -334,26 +334,27 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("technical-testing/plans");
         var cut = Render<TechnicalTestingPlans>();
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-plans-tab]").Should().HaveCount(3));
-        cut.Find("[data-testid=mt-plans-tabs]").ClassList.Should().Contain("mtw-tabs", "the Finn og forstå tab style");
-        cut.FindAll("[data-testid=mt-plans-tab]").Select(t => (t.GetAttribute("data-tab"), t.TextContent.Trim(), t.GetAttribute("aria-selected")))
+        // 2026-12-15 (ReadinessPage migration): the kit tabs of the page template (mt-plans-tab-<key>, data-key).
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid^=mt-plans-tab-]").Should().HaveCount(3));
+        cut.Find("[data-testid=mt-plans-views]").ClassList.Should().Contain("ui-tabs", "the kit tabs");
+        cut.FindAll("[data-testid^=mt-plans-tab-]").Select(t => (t.GetAttribute("data-key"), t.TextContent.Trim(), t.GetAttribute("aria-selected")))
             .Should().Equal(("testplaner", "Testplaner", "true"), ("utviklertester", "Utviklertestgjennomgang", "false"), ("kildesjekk-graphql", "Kildesjekk GraphQL", "false"));   // 2026-12-09: + Kildesjekk GraphQL
         cut.Markup.Should().NotContain("Gjennomgå utviklertester", "no second way into the review");
         cut.FindAll("[data-testid=mt-tabpanel][data-tab=utviklertester]").Should().BeEmpty("the developer tests are read only when the tab is opened");
         _api.Verify(x => x.PreviewAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").Click();
+        cut.Find("[data-testid=mt-plans-tab-utviklertester]").Click();
         nav.Uri.Should().EndWith("technical-testing/plans?tab=utviklertester");
         cut.WaitForAssertion(() => cut.Find("[data-testid=dtr-create]"));
         var review = cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]");
         review.HasAttribute("hidden").Should().BeFalse();
-        review.TextContent.Should().Contain("Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.");
+        cut.Find("[data-testid=mt-plans-lead]").TextContent.Should().Contain("De tekniske testplanene", "one purpose line for the page, no second lede in the tab");
         review.QuerySelector("h1").Should().BeNull("the page has one heading");
         cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeTrue();
-        cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").GetAttribute("aria-selected").Should().Be("true");
+        cut.Find("[data-testid=mt-plans-tab-utviklertester]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid=dtr-module][data-module=Frontend]").Change(true);
 
-        cut.Find("[data-testid=mt-plans-tab][data-tab=testplaner]").Click();
+        cut.Find("[data-testid=mt-plans-tab-testplaner]").Click();
         nav.Uri.Should().EndWith("technical-testing/plans");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]").HasAttribute("hidden").Should().BeTrue());
         cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeFalse();

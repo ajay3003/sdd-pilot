@@ -95,7 +95,7 @@ public sealed class TechnicalTestingWorkflowTests(ITestOutputHelper output) : IA
             await page.Locator("[data-testid=twh-stage][data-stage=plans]").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/technical-testing/plans$"), new() { Timeout = 60000 });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            await Assertions.Expect(page.GetByTestId("mt-plans-tab")).ToHaveCountAsync(3); // + «Kildesjekk GraphQL» (63feb8bf, US 52854)
+            await Assertions.Expect(page.Locator("[data-testid^=mt-plans-tab-]")).ToHaveCountAsync(3); // + «Kildesjekk GraphQL» (63feb8bf, US 52854)
             await Assertions.Expect(page.GetByTestId("tts")).ToHaveCountAsync(0);
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });

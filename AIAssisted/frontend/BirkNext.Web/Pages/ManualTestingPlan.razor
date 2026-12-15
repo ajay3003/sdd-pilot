@@ -15,6 +15,7 @@
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@using BirkNext.Web.Models
 
 @* Planlegg og klargjør (2026-11-23): the one place a manual tester prepares test cases. One plan at a time as a master-detail editor — the
    plan's scenarios with their cases (several per scenario) on the left, the selected case on the right: title, purpose, preconditions, Test
@@ -25,12 +26,14 @@
 <PageTitle>Planlegg og klargjør</PageTitle>
 <NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="OnBeforeNavigation" />
 
-<div class="mt msb-page mtp" data-testid="mtp" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)" Stages="@(Technical ? TT.Stages : M.Stages)" Current="plan" Title="Planlegg og klargjør" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)"
-        ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
-        Lead="Skriv og gjennomgå testtilfellene for scenarioene du valgte, oversett dem og eksporter dem til Azure DevOps Test Plans.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="@(Technical ? "technical-testing" : "manual-testing")" Text="Slik fungerer det" /></Help>
-    </BirkNext.Web.Components.TestingWorkspaceHeader>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the stage navigation above the title,
+   one purpose line with «Slik gjør du», and the ONE pill and card (project, testplan, cases, steps and expected results, test data, access; on
+   Technical Testing the QA environment) from the shared engine. The plan's own status badge stays beside its name (it is the plan's result). *@
+<ReadinessPage Title="Planlegg og klargjør" Language="nb" TestIdPrefix="mtp" TitleTestId="twh-title" Class="mt msb-page mtp" data-testid="mtp" aria-busy="@(_loading ? "true" : "false")"
+               Purpose="Skriv, gjennomgå og godkjenn testtilfellene i testplanen."
+               GuideHref="@UserGuideContent.Href(Technical ? "tt-plan" : "mt-plan")" Navigation="Stages"
+               Report="@(_loading || _ws?.ProjectKey is null ? null : Readiness)"
+               OnFix="need => TestingWorkspaceReadiness.FixAsync(need, ServiceProvider, Nav)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
     @if (Technical)
     {
         @* The per-area readiness checklist kept from the 2026-12-06 workflow correction: what must be in place before an area can be tested. *@
@@ -43,7 +46,7 @@
     }
     else if (_ws?.ProjectKey is null)
     {
-        <p class="msb-empty" data-testid="mtp-no-project">Velg en applikasjon i prosjektlisten først.</p>
+        <EmptyState Inline="true" Icon="IconName.Folder" Title="Ingen prosjekt er valgt" Message="Velg prosjektet i toppen, eller importer det under Prosjektkilder." data-testid="mtp-no-project" />
     }
     else
     {
@@ -1779,7 +1782,7 @@
             }
         }
     }
-</div>
+</ReadinessPage>
 
 @if (_automationOpen && _plan is { } autoPlan && Api is { } autoApi)
 {
@@ -1793,6 +1796,41 @@
         OnClose="() => _addScenarios = false" OnAdded="ScenariosAddedAsync" ReturnFocusId="mtp-add-scenarios" />
 }
 @code {
+    // ── ReadinessPage (2026-12-15) ──
+
+    private RenderFragment Stages => __builder =>
+    {
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)" Stages="@(Technical ? TT.Stages : M.Stages)" Current="plan" Title="Planlegg og klargjør"
+            PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)" ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis" />
+    };
+
+    private FrontendAnalysisProfile? _active;
+
+    /// <summary>The project, the testplan, its cases, their steps and expected results (a limit per case), test data, the access to change it,
+    /// and on Technical Testing the QA environment (a limit here; the run pages need it).</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            var facts = new List<BirkNext.Readiness.ReadinessFact> { TestingWorkspaceReadiness.Project(_ws?.ProjectKey, _ws?.ProjectName) };
+            var plansHref = TestingWorkspaceRoutes.Plans(Technical);
+            facts.Add(TestingWorkspaceReadiness.PlanChosen(_plan?.PlanName, plansHref));
+            if (_plan is { } plan)
+            {
+                var active = plan.Cases.Where(x => x.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+                facts.Add(TestingWorkspaceReadiness.Cases(active.Count));
+                if (active.Count > 0)
+                {
+                    facts.Add(TestingWorkspaceReadiness.CasesComplete(active.Count(x => x.EffectiveSteps.Count == 0 || string.IsNullOrWhiteSpace(x.EffectiveExpected))));
+                    facts.Add(TestingWorkspaceReadiness.TestData(active.Count(x => x.TestData.Count == 0)));
+                }
+                facts.Add(TestingWorkspaceReadiness.Plans(true, CanWrite && !ReadOnlyPlan));
+            }
+            if (Technical) facts.Add(TestingWorkspaceReadiness.Environment(_active));
+            return TestingWorkspaceReadiness.Report(facts, "Klar: testtilfellene kan godkjennes for kjøring");
+        }
+    }
+
     [SupplyParameterFromQuery(Name = "draft")] public Guid? DraftParameter { get; set; }
     /// <summary>"1": this visit carries a case list from a Testoversikt / Teknisk testoversikt figure (ManualTestingDrillNavigation.OpenCasesAsync).</summary>
     [SupplyParameterFromQuery(Name = "cases")] public string? CasesParameter { get; set; }
@@ -1964,6 +2002,7 @@
         if (PanelParameter == "export" && DraftParameter is { } exportDraft) { Nav.NavigateTo(M.TransferRoute(exportDraft), replace: true); return; }
         _langPref = await ManualTestingLanguage.ReadAsync(JS);
         await ReadActiveEnvironmentAsync();
+        if (Technical) _active = await TestingWorkspaceReadiness.ActiveProfileAsync(ServiceProvider, JS);
         await LoadAsync();
     }
 

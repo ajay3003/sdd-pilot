@@ -15,6 +15,7 @@
 @implements IDisposable
 @inject IServiceProvider ServiceProvider
 @inject IJSRuntime JS
+@using BirkNext.Readiness
 @inject NavigationManager Nav
 
 @* Finn og forstå (2026-11-24 redesign): a User Story–aware, scenario-first workspace. Stories group and give business context (never a
@@ -29,26 +30,15 @@
    A scenario's tag (Manuell / Teknisk / Manuell og teknisk) decides which workspace it is in; changing it moves it. *@
 <PageTitle>Finn og forstå — @(Technical ? "Teknisk testing" : "Manuell testing")</PageTitle>
 
-<div class="mt msb-page mtd-page" data-testid="mtd" aria-busy="@(_loading ? "true" : "false")" @ref="_page">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)"
-        Stages="@(Technical ? TT.Stages : M.Stages)" Current="discover" Title="Finn og forstå"
-        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)" Context="@_ws?.SnapshotBasis"
-        Lead="@(Technical ? "Hvilke tekniske scenarioer finnes, og hva er dekket? Søk, filtrer og velg scenarioer, og gå videre til å forberede tekniske testtilfeller." : "Hvilke scenarioer må testes? Søk, filtrer og velg scenarioer, og gå videre til å forberede testtilfeller.")" />
-    @if (Technical)
-    {
-        @* The per-area view kept from the 2026-12-06 workflow correction: what exists, what has an automated test in the source, what is verified. *@
-        <TechnicalTestingStage StageSlug="assess" Open="@AreaQuery" />
-    }
-
-    @if (_ws?.ProjectKey is not null)
-    {
-        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true">
-            <Actions>
-                @* Scenarios load by themselves for the chosen module and specification (2026-11-25): no «Oppdag» step for the tester. *@
-                @if (_discovering) { <InlineLoading Text="Henter scenarioer …" Class="mt-muted msb-small" TestId="mtd-discovering" /> }
-            </Actions>
-        </BirkNext.Web.Components.SpecificationScopePicker>
-    }
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the stage navigation above the title,
+   one purpose line with «Slik gjør du», the scope picker as Setup, then the ONE pill and card (project, sources, module chosen, scenarios found,
+   scenarios chosen for «Forbered testtilfeller») from the shared engine, then the scenarios. *@
+@* The width watcher measures this wrapper (the page's own width decides two or three columns). *@
+<div @ref="_page">
+<ReadinessPage Title="Finn og forstå" Language="nb" TestIdPrefix="mtd" TitleTestId="twh-title" Class="mt msb-page mtd-page" data-testid="mtd" aria-busy="@(_loading ? "true" : "false")"
+               Purpose="@(Technical ? "Finn de tekniske scenarioene, se hva som er dekket, og velg hva som skal forberedes." : "Finn scenarioene som må testes, og velg hva som skal forberedes.")"
+               GuideHref="@UserGuideContent.Href(Technical ? "tt-find" : "mt-find")" Navigation="Stages" Setup="DiscoverSetup"
+               Report="@(_loading || _ws is null ? null : Readiness)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
     @if (_loading)
     {
         @* 2026-12-07: a load can take a minute on a large project — the spinner and the steps it is actually running, with the time spent. *@
@@ -1352,9 +1342,67 @@
             </details>
         }
     }
+</ReadinessPage>
 </div>
 
 @code {
+    // ── ReadinessPage (2026-12-15) ──
+
+    private RenderFragment Stages => __builder =>
+    {
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)"
+            Stages="@(Technical ? TT.Stages : M.Stages)" Current="discover" Title="Finn og forstå"
+            ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)" Context="@_ws?.SnapshotBasis" />
+    };
+
+    private RenderFragment DiscoverSetup => __builder =>
+    {
+    @if (Technical)
+    {
+        @* The per-area view kept from the 2026-12-06 workflow correction: what exists, what has an automated test in the source, what is verified. *@
+        <TechnicalTestingStage StageSlug="assess" Open="@AreaQuery" />
+    }
+
+    @if (_ws?.ProjectKey is not null)
+    {
+        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true">
+            <Actions>
+                @* Scenarios load by themselves for the chosen module and specification (2026-11-25): no «Oppdag» step for the tester. *@
+                @if (_discovering) { <InlineLoading Text="Henter scenarioer …" Class="mt-muted msb-small" TestId="mtd-discovering" /> }
+            </Actions>
+        </BirkNext.Web.Components.SpecificationScopePicker>
+    }
+    };
+
+    /// <summary>The project, its analysed sources, a module chosen, scenarios found, and scenarios chosen for «Forbered testtilfeller».</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            const string area = TestingWorkspaceReadiness.Area;
+            var facts = new List<BirkNext.Readiness.ReadinessFact> { TestingWorkspaceReadiness.Project(_ws?.ProjectKey, _ws?.ProjectName) };
+            if (_ws?.ProjectKey is not null)
+            {
+                facts.Add(TestingWorkspaceReadiness.SourcesImported(_ws.SnapshotId is not null || _ws.Discovery is not null));
+                facts.Add(_waitsForModule
+                    ? BirkNext.Readiness.ReadinessFact.Blocker(ReadinessAreas.Scope, "Modul valgt", "velg over") with { Tip = "Velg en modul, eller «Alle moduler», i utvalget over." }
+                    : BirkNext.Readiness.ReadinessFact.Ok(ReadinessAreas.Scope, "Modul valgt"));
+                if (!_waitsForModule)
+                {
+                    var found = _ws.Discovery?.Candidates.Count ?? 0;
+                    facts.Add(_discoverError is { } error
+                        ? BirkNext.Readiness.ReadinessFact.Blocker(area, "Scenarioer funnet", "kunne ikke hentes") with { Tip = error }
+                        : found > 0 ? BirkNext.Readiness.ReadinessFact.Ok(area, "Scenarioer funnet", $"{found}")
+                        : BirkNext.Readiness.ReadinessFact.Blocker(area, "Scenarioer funnet", "ingen i utvalget"));
+                    facts.Add(_selected.Count > 0
+                        ? BirkNext.Readiness.ReadinessFact.Ok(area, "Scenarioer valgt", $"{_selected.Count}")
+                        : BirkNext.Readiness.ReadinessFact.Blocker(area, "Scenarioer valgt", "ingen ennå") with { Tip = "Kryss av scenarioene du vil forberede testtilfeller for." });
+                }
+            }
+            return TestingWorkspaceReadiness.Report(facts, "Klar: forbered testtilfeller for de valgte scenarioene");
+        }
+    }
+
     private bool _loading = true, _discovering;
     /// <summary>No module chosen yet (and not «Alle moduler»): the page waits instead of reading the whole project's scenarios.</summary>
     private bool _waitsForModule;

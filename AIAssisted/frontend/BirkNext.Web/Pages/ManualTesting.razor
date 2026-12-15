@@ -59,11 +59,12 @@
     }
     else
     {
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="plans" Title="Testplaner"
-        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis"
-        Lead="Opprett, åpne og overfør testplanene for applikasjonen. Testtilfellene forberedes i Planlegg og klargjør.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="manual-testing" Text="Slik fungerer det" /></Help>
-    </BirkNext.Web.Components.TestingWorkspaceHeader>
+    @* 2026-12-15 (ReadinessPage migration — remaining pages): Testplaner renders through the kit ReadinessPage — the stage navigation above the
+       title, one purpose line with «Slik gjør du», and the ONE pill and card (project, access, Azure DevOps for the transfer) from the shared engine. *@
+    <ReadinessPage Title="Testplaner" Language="nb" TestIdPrefix="mt-plans" TitleTestId="twh-title"
+                   Purpose="Opprett, åpne og overfør testplanene for applikasjonen."
+                   GuideHref="@UserGuideContent.Href("mt-plan")" Navigation="PlansNavigation"
+                   Report="@(_loading || _ws?.Facts.ProjectKey is null ? null : PlansReadiness)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
 
     @if (_loading)
     {
@@ -186,6 +187,7 @@
             <p class="msb-empty" data-testid="mt-no-project">Velg et prosjekt for å se testarbeidet. <a href="@next.Href" data-testid="mt-no-project-link">@next.Label</a></p>
         }
     }
+    </ReadinessPage>
     }
 </div>
 
@@ -269,6 +271,20 @@
 
     private static TechnicalTestingDashboard.Figure? E2EMissing(HomeData h) =>
         h.E2E?.FirstOrDefault(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing && f.Value > 0);
+
+    /// <summary>Testplaner's stage navigation above the ReadinessPage title (2026-12-15).</summary>
+    private RenderFragment PlansNavigation => __builder =>
+    {
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="plans" Title="Testplaner"
+            ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis" />
+    };
+
+    /// <summary>Testplaner's facts: the project, the plans read and the access to change them, Azure DevOps (checked by the transfer).</summary>
+    private BirkNext.Ui.ReadinessReport PlansReadiness => TestingWorkspaceReadiness.Report([
+        TestingWorkspaceReadiness.Project(_ws?.Facts.ProjectKey, _ws?.ProjectName),
+        TestingWorkspaceReadiness.Plans(_ws?.Plans is not null, CanWrite),
+        TestingWorkspaceReadiness.AzureDevOps(null),
+    ], "Klar: opprett, åpne eller overfør testplanene");
 
     /// <summary>The workspace's stage navigation above the dashboard's own title (the header's title and lead are the dashboard's).</summary>
     private RenderFragment HomeNavigation => __builder =>

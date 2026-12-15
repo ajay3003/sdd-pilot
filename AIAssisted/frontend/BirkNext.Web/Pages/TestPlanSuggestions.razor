@@ -18,16 +18,15 @@
    markup); nothing here runs an imported step. Historical System Understanding guide plans keep loading (?guide=…). *@
 <PageTitle>@(Technical ? "Avanserte verktøy — Technical Testing" : "Plan & prepare — Manual Testing")</PageTitle>
 
-<div class="tps" data-testid="tps" aria-busy="@(_loading ? "true" : "false")">
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the stage navigation above the title,
+   one purpose line with «How it works», and the ONE pill and card (project, write access, evidence discovered, cases prepared, approved and
+   testable; Azure DevOps is checked by the export) from the shared engine. The stepper below stays the page's navigation between its areas. *@
+<ReadinessPage Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" TitleTestId="twh-title" TestIdPrefix="tps" Class="tps" data-testid="tps" aria-busy="@(_loading ? "true" : "false")"
+               Purpose="Choose what to test from the evidence, prepare readable test cases and save a plan."
+               GuideHref="@UserGuideContent.Href("test-plan-suggestions")" Navigation="Stages"
+               Report="@(_loading || _api is null || _projectKey is null && _guideKey is null ? null : Readiness)">
     @* Unsaved plan edits are never discarded silently (audit 2026-11-15): leaving the page or opening another plan asks first. *@
     <NavigationLock ConfirmExternalNavigation="@_dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
-    @* Plan & prepare of the Manual Testing workspace IS Test Plan Suggestions: one planning page, same route and links as before. *@
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Technical Testing" : "Manual Testing")" HomeRoute="@(Technical ? TechnicalTestingPresentation.HomeRoute : ManualTestingPresentation.HomeRoute)"
-        Stages="@(Technical ? TechnicalTestingPresentation.Stages : ManualTestingPresentation.Stages)"
-        Current="plan" Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Drafts, Technical)" ShowProject="@(!_loading && _projectKey is null && !GuideMode)"
-        Lead="Choose what to test from the project's evidence, prepare readable test cases and save a plan. Candidates are proposals — not test cases, not executed tests.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="test-plan-suggestions" Text="What this page is" /></Help>
-    </BirkNext.Web.Components.TestingWorkspaceHeader>
 
     @if (_loading)
     {
@@ -121,9 +120,54 @@
             })
         </div>
     }
-</div>
+</ReadinessPage>
 
 @code {
+    // ── ReadinessPage (2026-12-15) ──
+
+    private RenderFragment Stages => __builder =>
+    {
+        @* Plan & prepare of the Manual Testing workspace IS Test Plan Suggestions: one planning page, same route and links as before. *@
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="@(Technical ? "Technical Testing" : "Manual Testing")" HomeRoute="@(Technical ? TechnicalTestingPresentation.HomeRoute : ManualTestingPresentation.HomeRoute)"
+            Stages="@(Technical ? TechnicalTestingPresentation.Stages : ManualTestingPresentation.Stages)"
+            Current="plan" Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Drafts, Technical)" ShowProject="@(!_loading && _projectKey is null && !GuideMode)" />
+    };
+
+    /// <summary>The project (Blocker), write access (Limit: plans can be read), the evidence discovered, and for the open plan its cases (Blocker:
+    /// nothing to save or export), approved and testable (Limits); Azure DevOps is said by the export wizard when it is opened.</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            const string area = "Test plan";
+            var facts = new List<BirkNext.Readiness.ReadinessFact>
+            {
+                _projectKey is null && !GuideMode ? BirkNext.Readiness.ReadinessFact.Blocker(BirkNext.Readiness.ReadinessAreas.Scope, "Project chosen", null, new("Import a project", "project-import"))
+                    : BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Scope, "Project chosen", _projectKey),
+                _ws is { CanWrite: false } ? BirkNext.Readiness.ReadinessFact.Limit(area, "Write access", "read only") with { Tip = "Preparing, reviewing and saving snapshots needs the configuration-write permission." }
+                    : BirkNext.Readiness.ReadinessFact.Ok(area, "Write access"),
+                _discovery is not null || GuideMode ? BirkNext.Readiness.ReadinessFact.Ok(BirkNext.Readiness.ReadinessAreas.Evidence, "Evidence discovered", $"{_candidates.Count} candidates")
+                    : BirkNext.Readiness.ReadinessFact.Limit(BirkNext.Readiness.ReadinessAreas.Evidence, "Evidence discovered", "not yet") with { Tip = "Open «Choose what to test» to discover the candidates." },
+            };
+            if (_draft is { } draft)
+            {
+                var active = draft.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+                facts.Add(active.Count > 0 ? BirkNext.Readiness.ReadinessFact.Ok(area, "Test cases prepared", $"{active.Count}")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(area, "Test cases prepared", "none yet") with { Tip = "Prepare test cases from the chosen candidates." });
+                if (active.Count > 0)
+                {
+                    var accepted = active.Count(c => c.Review == TestCaseReviewState.Accepted);
+                    facts.Add(accepted == active.Count ? BirkNext.Readiness.ReadinessFact.Ok(area, "Cases approved")
+                        : BirkNext.Readiness.ReadinessFact.Limit(area, "Cases approved", $"{active.Count - accepted} of {active.Count} not yet"));
+                    var action = active.Count(P.NeedsAction);
+                    facts.Add(action == 0 ? BirkNext.Readiness.ReadinessFact.Ok(area, "Testability")
+                        : BirkNext.Readiness.ReadinessFact.Limit(area, "Testability", $"{action} cases need action"));
+                }
+            }
+            return BirkNext.Ui.ReadinessReport.Evaluate(facts);
+        }
+    }
+
     [SupplyParameterFromQuery(Name = "guide")] public string? GuideQuery { get; set; }
     [SupplyParameterFromQuery(Name = "scenarios")] public string? ScenariosQuery { get; set; }
     [SupplyParameterFromQuery(Name = "draft")] public string? DraftQuery { get; set; }

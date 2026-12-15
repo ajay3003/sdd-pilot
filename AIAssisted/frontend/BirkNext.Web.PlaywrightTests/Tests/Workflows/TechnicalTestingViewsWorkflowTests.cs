@@ -161,10 +161,10 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                 await GoAsync(page, "technical-testing/plans?tab=utviklertester");
                 await PlansReadyAsync(page);
                 await Assertions.Expect(page.Locator("[data-testid=mt-tabpanel][data-tab=utviklertester]")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                await Assertions.Expect(page.GetByTestId("mt-devreview-lede")).ToBeVisibleAsync();
-                await Assertions.Expect(page.Locator("[data-testid=mt-plans-tab][data-tab=utviklertester]")).ToHaveAttributeAsync("aria-selected", "true");
+                await Assertions.Expect(page.GetByTestId("mt-plans-lead")).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByTestId("mt-plans-tab-utviklertester")).ToHaveAttributeAsync("aria-selected", "true");
                 await Assertions.Expect(page.Locator("[data-testid=mt-tabpanel][data-tab=testplaner]")).ToBeHiddenAsync();
-                return "tabpanel utviklertester visible with mt-devreview-lede; tab selected; Testplaner panel hidden";
+                return "tabpanel utviklertester visible with the purpose line; tab selected; Testplaner panel hidden";
             });
 
             await steps.RunAsync("Testplaner ?tab=kildesjekk-graphql shows the GraphQL source check", async () =>
@@ -172,7 +172,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                 await GoAsync(page, "technical-testing/plans?tab=kildesjekk-graphql");
                 await PlansReadyAsync(page);
                 await Assertions.Expect(page.Locator("[data-testid=mt-tabpanel][data-tab=kildesjekk-graphql]")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                await Assertions.Expect(page.Locator("[data-testid=mt-plans-tab][data-tab=kildesjekk-graphql]")).ToHaveAttributeAsync("aria-selected", "true");
+                await Assertions.Expect(page.GetByTestId("mt-plans-tab-kildesjekk-graphql")).ToHaveAttributeAsync("aria-selected", "true");
                 var text = (await page.Locator("[data-testid=mt-tabpanel][data-tab=kildesjekk-graphql]").InnerTextAsync()).Trim();
                 text.Should().NotBeEmpty();
                 return "tabpanel kildesjekk-graphql visible: «" + text[..Math.Min(120, text.Length)].Replace('\n', ' ') + "»";
@@ -204,7 +204,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                 await GoAsync(page, "technical-testing/developer-review");
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/technical-testing/plans\?tab=utviklertester$"), new() { Timeout = 60000 });
                 await PlansReadyAsync(page);
-                await Assertions.Expect(page.GetByTestId("mt-devreview-lede")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(page.Locator("[data-testid=mt-tabpanel][data-tab=utviklertester]")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 return "redirected to technical-testing/plans?tab=utviklertester";
             });
 

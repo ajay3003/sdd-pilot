@@ -9,6 +9,7 @@
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@using BirkNext.Readiness
 
 @* Execute & document: run a SAVED test case step by step and record what happened. A run pins the case's steps and expected results when it
    starts, so later edits never rewrite it. Every outcome is the tester's decision (nothing is generated); evidence is a reference (a link or a
@@ -17,18 +18,16 @@
 
 <NavigationLock ConfirmExternalNavigation="@_dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
-<div class="mt" data-testid="mte" aria-busy="@(_loading || _busy ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="execute" Title="Gjennomfør og dokumenter"
-        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis"
-        Lead="Hva skjedde under testingen? Kjør et lagret testtilfelle steg for steg: registrer Bestått, Feilet, Blokkert eller Ikke kjørt sammen med det du faktisk så, legg til dokumentasjon og feil, og ta vare på kjøringshistorikken." />
-
-    @if (!_loading && !_enabled)
-    {
-        <p class="mt-alert" role="status" data-testid="mte-off">Testgjennomføring i BirkNext er slått av. Testene gjennomføres i Azure DevOps Test Plans. En administrator kan slå det på i Systeminnstillinger. Tidligere kjøringer kan fortsatt leses.</p>
-    }
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the stage navigation above the title,
+   one purpose line with «Slik gjør du», and the ONE pill and card (execution switched on, the project, saved cases, and for the chosen case its
+   steps, approval, test data and the version check) from the shared engine; «Start testkjøring» is closed by the card's first blocker. *@
+<ReadinessPage Title="Gjennomfør og dokumenter" Language="nb" TestIdPrefix="mte" TitleTestId="twh-title" Class="mt" data-testid="mte" aria-busy="@(_loading || _busy ? "true" : "false")"
+               Purpose="Kjør et lagret testtilfelle steg for steg og registrer hva som skjedde."
+               GuideHref="@UserGuideContent.Href("mt-run")" Navigation="Stages"
+               Report="@(_loading || _run is not null ? null : Readiness)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
     @if (_message is not null)
     {
-        <p class="@(_messageBad ? "mt-alert" : "mt-muted")" role="@(_messageBad ? "alert" : "status")" data-testid="mte-message">@_message</p>
+        <Alert Severity="@(_messageBad ? AlertSeverity.Danger : AlertSeverity.Info)" Compact="true" data-testid="mte-message">@_message</Alert>
     }
 
     @if (_loading)
@@ -37,7 +36,7 @@
     }
     else if (_ws?.ProjectKey is null)
     {
-        <p class="mt-muted" data-testid="mte-no-project">Ingen prosjekt er valgt. <a href="project-import">Importer eller velg et prosjekt</a> først.</p>
+        <EmptyState Inline="true" Icon="IconName.Folder" Title="Ingen prosjekt er valgt" Message="Velg prosjektet i toppen, eller importer det under Prosjektkilder." data-testid="mte-no-project" />
     }
     else if (_run is not null)
     {
@@ -51,7 +50,7 @@
     {
         @Overview()
     }
-</div>
+</ReadinessPage>
 
 @code {
     [SupplyParameterFromQuery(Name = "run")] public string? RunQuery { get; set; }
@@ -349,10 +348,6 @@
         <section class="mt-card" aria-labelledby="mte-start-title" data-testid="mte-start">
             <h2 id="mte-start-title" class="mt-h">@c.EffectiveTitle</h2>
             <p class="mt-muted">@plan.PlanName · planrevisjon @plan.Revision · @c.EffectiveSteps.Count steg</p>
-            @if (c.Edits.BlockedBy is { Length: > 0 } blockedBy)
-            {
-                <p class="mt-alert" role="status" data-testid="mte-start-blocked">Dette testtilfellet er merket som blokkert av: @blockedBy. Du kan likevel starte en kjøring og registrere Blokkert for stegene som ikke kan gjennomføres.</p>
-            }
             @* Before you start: everything the tester needs to prepare, from the saved case (nothing to look up elsewhere). *@
             <dl class="mte-before" data-testid="mte-start-before">
                 @if (c.EffectivePreconditions is { Length: > 0 } pre) { <div><dt>Forutsetninger</dt><dd>@pre</dd></div> }
@@ -375,17 +370,59 @@
                     <input value="@(_environmentTouched ? _environment : suggested ?? "")" @oninput="e => { _environment = e.Value?.ToString() ?? string.Empty; _environmentTouched = true; }" placeholder="For eksempel QA eller Testmiljø 2" maxlength="200" data-testid="mte-start-env" /></label>
                 @if (!_environmentTouched && suggested is not null) { <p class="mt-muted" data-testid="mte-start-env-suggested">Fylt ut fra siste kjøring@(LastRunOf(plan, c) is not null ? " av dette testtilfellet" : " i dette prosjektet"). Endre det hvis du tester et annet sted.</p> }
                 <p class="mt-muted">Kjøringen bruker testtilfellet nøyaktig slik det er lagret nå. Endrer du testtilfellet senere, påvirker det ikke denne kjøringen.</p>
-                @if (VersionBlock is { } block)
-                {
-                    <p class="mt-alert" role="alert" data-testid="mte-start-version-block">Testkjøringen kan ikke startes: du ser versjonen @block.ShownVersion, men testmiljøet @block.EnvironmentName er knyttet til @block.EnvironmentVersion.</p>
-                }
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(_busy || VersionBlock is not null)" OnClick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</Button>
+                var ready = Readiness;
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(_busy || !ready.CanRun)" DisabledReason="@(_busy ? "Starter kjøringen …" : ready.RunDisabledReason)" OnClick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</Button>
             }
             <a class="btn btn-secondary" href="@MR.ExecuteRoute">Tilbake til alle testtilfeller</a>
         </section>
     };
 
     private bool _environmentTouched;
+
+    // ── ReadinessPage (2026-12-15) ──
+
+    private RenderFragment Stages => __builder =>
+    {
+        <BirkNext.Web.Components.TestingWorkspaceHeader NavigationOnly="true" Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="execute" Title="Gjennomfør og dokumenter"
+            ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis" />
+    };
+
+    /// <summary>Execution switched on (off: the history stays readable), the project, saved cases; for the chosen case its steps, approval
+    /// (a limit: a case not approved yet can still be run), the «blokkert av» note, test data and the source version against the environment.</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            const string area = TestingWorkspaceReadiness.Area;
+            var facts = new List<BirkNext.Readiness.ReadinessFact>
+            {
+                _enabled ? BirkNext.Readiness.ReadinessFact.Ok(area, "Testgjennomføring i BirkNext")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(area, "Testgjennomføring i BirkNext", "slått av", new("Åpne Systeminnstillinger", "/admin/system-settings?section=manual-testing"))
+                        with { Tip = "Testene gjennomføres da i Azure DevOps Test Plans. Tidligere kjøringer kan fortsatt leses." },
+                TestingWorkspaceReadiness.Project(_ws?.ProjectKey, _ws?.ProjectName),
+            };
+            if (_startCase is { } c && _startPlan is not null)
+            {
+                facts.Add(c.EffectiveSteps.Count > 0 ? BirkNext.Readiness.ReadinessFact.Ok(area, "Testtilfellet har steg", $"{c.EffectiveSteps.Count}")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(area, "Testtilfellet har steg", "ingen steg", new("Åpne Planlegg og klargjør", $"{M.PlanRoute}?draft={_startPlan.Id}")));
+                facts.Add(c.Review == TestCaseReviewState.Accepted ? BirkNext.Readiness.ReadinessFact.Ok(area, "Godkjent for kjøring")
+                    : BirkNext.Readiness.ReadinessFact.Limit(area, "Godkjent for kjøring", P(c.Review), new("Åpne Planlegg og klargjør", $"{M.PlanRoute}?draft={_startPlan.Id}")));
+                if (c.Edits.BlockedBy is { Length: > 0 } blockedBy)
+                    facts.Add(BirkNext.Readiness.ReadinessFact.Limit(area, "Merket som blokkert", blockedBy) with { Tip = "Du kan likevel starte en kjøring og registrere Blokkert for stegene som ikke kan gjennomføres." });
+                facts.Add(TestingWorkspaceReadiness.TestData(c.TestData.Count == 0 ? 1 : 0));
+                if (VersionBlock is { } block)
+                    facts.Add(BirkNext.Readiness.ReadinessFact.Blocker(ReadinessAreas.Target, "Versjon og testmiljø stemmer", $"du ser {block.ShownVersion}, testmiljøet har {block.EnvironmentVersion}",
+                        new("Åpne Prosjektkilder", TestingWorkspaceReadiness.ProjectHref)) with { Tip = $"Testmiljøet {block.EnvironmentName} er knyttet til en annen versjon enn den du ser." });
+            }
+            else if (_ws?.ProjectKey is not null)
+            {
+                var cases = _drafts.Sum(d => d.Cases.Count);
+                facts.Add(cases > 0 ? BirkNext.Readiness.ReadinessFact.Ok(area, "Lagrede testtilfeller", $"{cases}")
+                    : BirkNext.Readiness.ReadinessFact.Blocker(area, "Lagrede testtilfeller", "ingen ennå", new("Åpne Planlegg og klargjør", $"{M.PlanRoute}?area=choose")));
+            }
+            return TestingWorkspaceReadiness.Report(facts, _startCase is null ? "Klar: velg et testtilfelle og kjør det" : "Klar: start testkjøringen");
+        }
+    }
 
     /// <summary>V4 round 8 (DEF-V4-R6-02): the shown source version differs from the active environment's; executing here would test another
     /// version than the one shown, so it waits (the header says why and how to resolve it).</summary>

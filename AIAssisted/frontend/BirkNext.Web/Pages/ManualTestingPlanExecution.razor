@@ -12,45 +12,31 @@
    expanding inside the plan list. The same component and the same persisted events as before — results belong to the scenario occurrence in THIS
    plan, never to a test case or a step. Opening the page writes nothing. *@
 
-<PageTitle>Testgjennomføring</PageTitle>
-<div class="mt msb-page mtx-page" data-testid="mtx-page">
-    <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@PlansRoute" data-testid="mtx-back">← Testplaner</a>
-        @if (PlanId is { } id) { <span aria-hidden="true"> · </span><a href="@($"{PlanRoute}?draft={id}")" data-testid="mtx-open-plan">Åpne testplanen i Planlegg og klargjør</a> }</nav>
-    <h1 class="mtx-h">@(Report ? "Testrapport" : "Testgjennomføring")</h1>
-    @if (PlanId is not { } planId)
+<PageTitle>@(Report ? "Testrapport" : "Testgjennomføring")</PageTitle>
+@* 2026-12-15 (ReadinessPage migration — remaining pages): the page renders through the kit ReadinessPage — the crumbs above the title, one
+   purpose line with «Slik gjør du», the ONE pill and card (project, testplan, write access) from the shared engine, then the cases. *@
+<ReadinessPage Title="@(Report ? "Testrapport" : "Testgjennomføring")" Language="nb" TestIdPrefix="mtx" TitleTestId="mtx-title" Class="mt msb-page mtx-page" data-testid="mtx-page"
+               Purpose="@(Report ? "Resultatet av testplanen, per runde og testtilfelle." : "Kjør testtilfellene ett for ett og registrer resultatet.")"
+               GuideHref="@UserGuideContent.Href(Report ? "mt-report" : "mt-run")" Navigation="Crumbs"
+               Report="@(Report || _loading ? null : Readiness)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref"
+               Empty="@EmptySlot">
+    @if (PlanId is { } planId && Report)
     {
-        <p class="msb-empty" data-testid="mtx-no-plan">Ingen testplan er valgt. Velg en testplan under <a href="@PlansRoute">Testplaner</a>.</p>
+        @* 2026-12-07: the plan's Testrapport (same page, ?view=rapport). *@
+        <p class="msb-small"><a href="@($"{ExecutionRoute}?plan={planId}")" data-testid="mtr-back">← Tilbake til testgjennomføringen</a></p>
+        <BirkNext.Web.Components.ManualTesting.PlanReport @key="planId" PlanId="planId" Api="Api" Round="@(int.TryParse(RoundQuery, out var rq) ? rq : null)" />
     }
-    else if (_loading)
+    else if (PlanId is { } runId)
     {
-        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplanen …" Stages="@(_steps?.Stages ?? [])" TestId="mtx-page-loading" HeadingId="mtx-page-loading-heading" />
-    }
-    else if (!PlanInProject(planId))
-    {
-        @* 2026-12-02 (cross-page audit): a bookmarked link, or a plan of the project selected before — never shown, and no result recorded, here. *@
-        <p class="msb-empty" role="alert" data-testid="mtx-other-project">Testplanen finnes ikke i det valgte prosjektet. Velg en testplan under <a href="@PlansRoute">Testplaner</a>.</p>
-    }
-    else
-    {
-        @if (Report)
+        @* 2026-12-07 (user: «See testcases»): the cases are run here, each with its steps and its own result. *@
+        @if (_ws?.Plans?.Drafts.FirstOrDefault(p => p.Id == runId) is { } summary)
         {
-            @* 2026-12-07: the plan's Testrapport (same page, ?view=rapport). *@
-            <p class="msb-small"><a href="@($"{ExecutionRoute}?plan={planId}")" data-testid="mtr-back">← Tilbake til testgjennomføringen</a></p>
-            <BirkNext.Web.Components.ManualTesting.PlanReport @key="planId" PlanId="planId" Api="Api" Round="@(int.TryParse(RoundQuery, out var rq) ? rq : null)" />
+            <BirkNext.Web.Components.ManualTesting.AutomatedPlanRunNotice Automation="summary.Automation" PlanKey="@(summary.SeedKey ?? summary.Id.ToString())" />
         }
-        else
-        {
-            @* 2026-12-07 (user: «See testcases»): the cases are run here, each with its steps and its own result. *@
-            @if (_ws?.Plans?.Drafts.FirstOrDefault(p => p.Id == planId) is { } summary)
-            {
-                <BirkNext.Web.Components.ManualTesting.AutomatedPlanRunNotice Automation="summary.Automation" PlanKey="@(summary.SeedKey ?? summary.Id.ToString())" />
-            }
-            <p class="mt-muted msb-small mtx-note">Åpne et scenario og kjør testtilfellene ett for ett: følg stegene og registrer Bestått, Feilet eller Blokkert. Scenarioets resultat regnes ut fra testtilfellene.</p>
-            <BirkNext.Web.Components.ManualTesting.PlanExecution @key="planId" PlanId="planId" Api="Api" CanWrite="CanWrite" Technical="Technical"
-                                                                ReportHref="@($"{ExecutionRoute}?plan={planId}&view=rapport")" />
-        }
+        <BirkNext.Web.Components.ManualTesting.PlanExecution @key="runId" PlanId="runId" Api="Api" CanWrite="CanWrite" Technical="Technical"
+                                                            ReportHref="@($"{ExecutionRoute}?plan={runId}&view=rapport")" />
     }
-</div>
+</ReadinessPage>
 
 @code {
     /// <summary>2026-12-06 (blocker): opened from Technical Testing → Testplaner, the page and its links stay in Technical Testing.</summary>
@@ -68,6 +54,37 @@
     private ManualTestingWorkspace.Snapshot? _ws;
     private bool _loading = true;
     private bool CanWrite => _ws?.Plans?.CanWrite == true && Api is not null;
+
+    // ── ReadinessPage slots (2026-12-15) ──
+
+    private RenderFragment Crumbs => __builder =>
+    {
+        <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@PlansRoute" data-testid="mtx-back">← Testplaner</a>
+            @if (PlanId is { } id) { <span aria-hidden="true"> · </span><a href="@($"{PlanRoute}?draft={id}")" data-testid="mtx-open-plan">Åpne testplanen i Planlegg og klargjør</a> }</nav>
+    };
+
+    /// <summary>The project, the testplan in it and the right to record results: the same facts the card shows.</summary>
+    private BirkNext.Ui.ReadinessReport Readiness
+    {
+        get
+        {
+            var plan = PlanId is { } id ? _ws?.Plans?.Drafts.FirstOrDefault(p => p.Id == id) ?? _ws?.Plans?.ArchivedDrafts.FirstOrDefault(p => p.Id == id) : null;
+            return TestingWorkspaceReadiness.Report([
+                TestingWorkspaceReadiness.Project(_ws?.ProjectKey, _ws?.ProjectName),
+                TestingWorkspaceReadiness.PlanChosen(plan?.PlanName, PlansRoute),
+                TestingWorkspaceReadiness.Plans(_ws?.Plans is not null, CanWrite),
+            ], "Klar: registrer resultatet for hvert testtilfelle");
+        }
+    }
+
+    /// <summary>No plan, still loading, or a plan of another project: replaces the slots (the card is not shown without a plan).</summary>
+    private RenderFragment? EmptySlot => PlanId is not { } planId
+        ? __builder => { <EmptyState Inline="true" Icon="IconName.ClipboardCheckmark" Title="Ingen testplan er valgt" Message="Velg en testplan under Testplaner." data-testid="mtx-no-plan"><Actions><Button Size="UiSize.Sm" Href="@PlansRoute" Title="Åpner listen over testplaner">Testplaner</Button></Actions></EmptyState> }
+        : _loading
+            ? __builder => { <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplanen …" Stages="@(_steps?.Stages ?? [])" TestId="mtx-page-loading" HeadingId="mtx-page-loading-heading" /> }
+            : !PlanInProject(planId)
+                ? __builder => { <Alert Severity="AlertSeverity.Warning" data-testid="mtx-other-project">Testplanen finnes ikke i det valgte prosjektet. Velg en testplan under <a href="@PlansRoute">Testplaner</a>.</Alert> }
+                : null;
 
     private ICurrentWorkspaceProjection? _projection;
 

@@ -1504,7 +1504,7 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
 
             // Testplaner → Utviklertestgjennomgang: the developer tests read from the real M2LB source.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans?tab=utviklertester", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.GetByTestId("mt-devreview-lede")).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await Assertions.Expect(page.Locator("[data-testid=mt-tabpanel][data-tab=utviklertester]")).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("dtr-create")).ToBeVisibleAsync(new() { Timeout = 300000 });
             Log("Preview: " + await page.GetByTestId("dtr-preview-summary").InnerTextAsync());
             var modules = await page.Locator("[data-testid=dtr-module]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.module)");
