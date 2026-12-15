@@ -119,6 +119,9 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 var states = await page.GetByTestId("he-prereq").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
                 foreach (var key in new[] { "repository", "secret", "sign-in", "pipeline" })
                     states.Should().NotContain($"{key}=Verified", $"{key} is never green before BirkNext saw it");
+                var open = await page.Locator("[data-testid=he-prereqs] > [data-testid=he-prereq-group] [data-testid=he-prereq]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-state'))");
+                open.Should().NotContain(new[] { "Verified", "Found" }, "what is in order is folded under «N i orden», never among the open rows");
+                await Assertions.Expect(page.GetByTestId("he-no-results")).ToContainTextAsync("Resultater");
                 await Assertions.Expect(page.GetByTestId("he-next-step")).ToBeVisibleAsync();
                 await Assertions.Expect(page.GetByTestId("he-next-step-action")).ToHaveCountAsync(1);
                 (await page.GetByTestId("he-next-step").GetAttributeAsync("data-key")).Should().NotBeNullOrEmpty("«Neste steg» always names one action");
@@ -131,12 +134,19 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             await steps.RunAsync("Testflyter: Barneprofil with B022-0059 from Test Data and the part with no API as «Ikke dekket»", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                var flow = page.GetByTestId("he-flow").First;
+                await page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil'] [data-testid=he-flow-open]").ClickAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/headless-e2e/flows\?flow=hl-e2e%3Abarneprofil$"));
+                var flow = page.GetByTestId("he-flow");
                 await Assertions.Expect(flow).ToContainTextAsync("Barneprofil", new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("he-flow-row")).ToHaveCountAsync(0);
                 await Assertions.Expect(flow.GetByTestId("he-flow-inputs")).ToContainTextAsync("B022-0059");
                 await Assertions.Expect(flow.GetByTestId("he-flow-not-covered")).ToContainTextAsync("Ikke dekket");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flow-detail-1440.png"), FullPage = true });
+                var count = await flow.GetByTestId("he-flow-step").CountAsync();
+                await page.GetByTestId("he-flow-back").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-flow-table")).ToBeVisibleAsync();
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-1440.png"), FullPage = true });
-                return await flow.GetByTestId("he-flow-step").CountAsync() + " steps";
+                return count + " steps";
             });
 
             await steps.RunAsync("Oppsett: no password field; the stand-in QA and the local repository are saved", async () =>
@@ -280,6 +290,14 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
     }
 
     /// <summary>Stand-in saved calls (AQR › Real calls) and a stand-in proposal: nothing is read from or sent to QA.</summary>
+    /// <summary>2026-12-15 (layout): «Ny testflyt» is one menu above the list; the chosen form opens as one card.</summary>
+    private static async Task NewFlowAsync(IPage page, string kind, string formTestId)
+    {
+        await page.GetByTestId("he-new-flow-menu").ClickAsync(new() { Timeout = 120000 });
+        await page.GetByTestId($"he-new-flow-from-{kind}").ClickAsync();
+        await Assertions.Expect(page.GetByTestId(formTestId)).ToBeVisibleAsync();
+    }
+
     private static async Task StubSavedCallsAsync(IPage page)
     {
         var at = DateTimeOffset.Parse("2026-12-14T08:00:00Z");
@@ -349,6 +367,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
 
             await steps.RunAsync("Ny testflyt fra lagrede kall: a mutation cannot be chosen; «Foreslå testflyt» says why until calls and a name are given; the draft is listed", async () =>
             {
+                await NewFlowAsync(page, "calls", "he-new-flow");
                 await Assertions.Expect(page.GetByTestId("he-call-pw-mutation")).ToBeDisabledAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=he-saved-call][data-call=pw-mutation]")).ToContainTextAsync("mutation endrer data");
                 await Assertions.Expect(page.GetByTestId("he-propose")).ToBeDisabledAsync();
@@ -359,6 +378,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(page.GetByTestId("he-propose")).ToBeEnabledAsync();
                 await page.GetByTestId("he-propose").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("he-flow-message")).ToContainTextAsync("Foreslått testflyt", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("he-new-flow")).ToHaveCountAsync(0);
                 var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:pw-barn-og-tjenester']");
                 await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-proposed-1440.png"), FullPage = true });
@@ -367,7 +387,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
 
             await steps.RunAsync("Ny testflyt fra testplan (stand-in cases): a case that is not ready cannot be chosen; «Lag testflyt» says why until a case and a name are given; the step shows its case", async () =>
             {
-                await page.GetByTestId("he-from-plan").Locator("summary").First.ClickAsync();
+                await NewFlowAsync(page, "plan", "he-from-plan");
                 await page.GetByTestId("he-from-plan-plan").SelectOptionAsync(PwPlanId.ToString());
                 await Assertions.Expect(page.GetByTestId("he-plan-case")).ToHaveCountAsync(2, new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=he-plan-case][data-case=pw-c1] [data-testid=he-case-readiness]")).ToHaveTextAsync("Klar for generering");
@@ -380,6 +400,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await page.GetByTestId("he-from-plan-make").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("he-flow-message")).ToContainTextAsync("Foreslått testflyt «PW Skoletjeneste»", new() { Timeout = 60000 });
                 fromCases.Should().ContainSingle().Which.CaseIds.Should().Equal("pw-c1");
+                await page.GetByTestId("he-flow-open-new").ClickAsync();
                 var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:pw-skoletjeneste']");
                 await Assertions.Expect(card.GetByTestId("he-step-case")).ToContainTextAsync("US51990-01");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-from-testplan-1440.png"), FullPage = true });
@@ -388,8 +409,8 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
 
             await steps.RunAsync("Ny testflyt fra koden eller for hånd: a mutation cannot be chosen; both buttons say why until an operation and a name are given", async () =>
             {
-                var section = page.GetByTestId("he-from-code");
-                await section.Locator("summary").First.ClickAsync();
+                await page.GetByTestId("he-flow-back").ClickAsync();
+                await NewFlowAsync(page, "code", "he-from-code");
                 await Assertions.Expect(page.GetByTestId("he-source-snapshot")).ToContainTextAsync("3 operasjoner", new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=he-code-operation][data-refused=true]")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.GetByTestId("he-op-graphql:person:endreBarn")).ToBeDisabledAsync();
@@ -406,9 +427,15 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await page.GetByTestId("he-code-page-why").InnerTextAsync();
             });
 
-            await steps.RunAsync("Endre testflyt (real backend): a check turned off makes Barneprofil «Utkast»; «Godkjenn for kjøring» says why until a name is given", async () =>
+            await steps.RunAsync("Endre testflyt (real backend): Barneprofil is shared, so «Lag kopi» opens the copy; a check turned off makes the copy «Utkast»; «Godkjenn for kjøring» says why until a name is given", async () =>
             {
-                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:barneprofil']");
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows?flow=hl-e2e%3Abarneprofil", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var shared = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:barneprofil']");
+                await Assertions.Expect(shared.GetByTestId("he-edit")).ToBeDisabledAsync(new() { Timeout = 120000 });
+                await shared.GetByTestId("he-copy").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-flow-message")).ToContainTextAsync("Kopien er et Utkast", new() { Timeout = 60000 });
+                var card = page.GetByTestId("he-flow");
+                (await card.GetAttributeAsync("data-flow")).Should().NotBe("hl-e2e:barneprofil", "the copy opens");
                 await card.GetByTestId("he-edit").ClickAsync();
                 var check = card.Locator("[data-testid^='he-edit-check-s1-']").First;
                 await check.UncheckAsync();
@@ -421,14 +448,18 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
             });
 
-            await steps.RunAsync("Godkjenn for kjøring: Barneprofil is «Godkjent for kjøring» again", async () =>
+            await steps.RunAsync("Godkjenn for kjøring: the copy is «Godkjent for kjøring»", async () =>
             {
-                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:barneprofil']");
+                var card = page.GetByTestId("he-flow");
+                var id = await card.GetAttributeAsync("data-flow");
                 await card.Locator("[data-testid^='he-approve-by-']").FillAsync("Playwright");
                 await card.GetByTestId("he-approve").ClickAsync();
                 await Assertions.Expect(card).ToHaveAttributeAsync("data-state", "Godkjent", new() { Timeout = 60000 });
-                await Assertions.Expect(page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil'] [data-testid=he-flow-state]")).ToHaveTextAsync("Godkjent for kjøring");
-                return await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+                await Assertions.Expect(card.GetByTestId("he-flow-detail-state")).ToHaveTextAsync("Godkjent for kjøring");
+                var reason = await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+                await page.GetByTestId("he-flow-back").ClickAsync();
+                await Assertions.Expect(page.Locator($"[data-testid=he-flow-row][data-flow='{id}'] [data-testid=he-flow-state]")).ToHaveTextAsync("Godkjent for kjøring");
+                return reason;
             });
 
             await steps.RunAsync("No horizontal scroll on Testflyter at 1440 and 390 px", async () =>
@@ -499,6 +530,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:skolenaervaer-rapport']");
                 await Assertions.Expect(row.GetByTestId("he-flow-integration")).ToHaveTextAsync("Integrasjon", new() { Timeout = 120000 });
                 await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
+                await row.GetByTestId("he-flow-open").ClickAsync();
                 var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
                 await Assertions.Expect(card.GetByTestId("he-flow-stage")).ToHaveCountAsync(7);
                 await Assertions.Expect(card.Locator("[data-testid=he-flow-stage][data-observable=true]")).ToHaveCountAsync(4);
@@ -529,6 +561,11 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 var card = page.GetByTestId("he-integration-setup");
+                await Assertions.Expect(card).Not.ToHaveAttributeAsync("open", "", new() { Timeout = 120000 });
+                await card.Locator("summary").First.ClickAsync();
+                await page.GetByTestId("he-integration-variables-fold").Locator("summary").First.ClickAsync();
+                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToBeVisibleAsync();
+                await Assertions.Expect(card.GetByTestId("he-integration-variable-names-text")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET");
                 await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET", new() { Timeout = 120000 });
                 await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("E2E_INTEGRATION_CHILD_PID");
                 (await page.Locator("input[type=password]").CountAsync()).Should().Be(0);

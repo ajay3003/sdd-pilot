@@ -502,7 +502,7 @@
             <p class="hle-muted">BirkNext lager testene, viser hva som endres i M2lbE2eTests og sender dem som en egen gren når du godkjenner. main endres aldri direkte: du oppretter pull requesten selv i Azure DevOps.</p>
             @if (_settings is { } s)
             {
-                <DescriptionList Dense="true" data-testid="he-review-setup" Entries="@([new("Repo", s.RepositoryUrl, true), new("Målgren", s.TargetBranch, true), new("Variabelgruppe", s.VariableGroup), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" />
+                <DescriptionList WideTerms="true" data-testid="he-review-setup" Entries="@([new("Repo", s.RepositoryUrl, true), new("Målgren", s.TargetBranch, true), new("Variabelgruppe", s.VariableGroup), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" />
                 <p class="hle-muted"><a href="/@H.SetupRoute">Endre oppsett</a></p>
             }
             @if (_overview?.GenerationProblems is { Count: > 0 } problems)
@@ -674,7 +674,7 @@
 
             @if (run is null)
             {
-                <EmptyState Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen i M2lbE2eTests har kjørt, velg TRX-filen over." Compact="true" data-testid="he-results-empty" />
+                <EmptyState Inline="true" Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen i M2lbE2eTests har kjørt, velg TRX-filen over." data-testid="he-results-empty" />
             }
             else
             {
