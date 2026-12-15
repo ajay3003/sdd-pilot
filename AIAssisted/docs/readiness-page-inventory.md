@@ -19,10 +19,10 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 |---|---|
 | On the template (`yes`) | 2 (Headless E2E Oversikt, «Generer og gjennomgå») |
 | Needs it, engine today (tool pages) | 10 tool pages: Gateway, Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job); Dependency Review (ReviewPage job) |
-| Needs it, own list or none today | 34 pages and tabs (in 29 files) → the new job «ReadinessPage migration — remaining pages» (brief below) |
-| Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 25 (7 explorer pages on ExplorerPage; `explorer-inventory.md`) |
+| Needs it, own list or none today | 33 pages and tabs (in 28 files) → the new job «ReadinessPage migration — remaining pages» (brief below) |
+| Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 79 rows; 39 files on the G6c baseline (10 tool pages + 29) |
+| In all | 80 rows; 38 files on the G6c baseline (10 tool pages + 28) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -32,12 +32,13 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Headless E2E › Generer og gjennomgå | `Pages/HeadlessE2e.razor` | Generer, Sjekk før sending, Godkjenn og send | engine (send closed by the first blocker) | yes | done (this job) |
 | Headless E2E › Testflyter | `Pages/HeadlessE2e.razor` | Lag, godkjenn testflyt | none | not needed: a list and an editor; approving one flow needs nothing else; the pill leads to Oversikt | — |
 | Headless E2E › Resultater | `Pages/HeadlessE2e.razor` | Importer TRX | none | not needed: reads the file the tester picks; nothing to prepare | — |
-| Manual Testing › Testoversikt / Testplaner | `Pages/ManualTesting.razor` | Ny testplan, Importer, Overfør til Azure DevOps | own list (Neste steg, transfer readiness) | needed | ReadinessPage migration — remaining pages |
+| Manual Testing › Testoversikt | `Pages/ManualTesting.razor` | none (links to the stages) | none | other: DashboardPage; the overview, its figures and next steps are links | done (DashboardPage job; dashboard-inventory.md) |
+| Manual Testing › Testplaner | `Pages/ManualTesting.razor` | Ny testplan, Importer, Overfør til Azure DevOps | own list (transfer readiness) | needed | ReadinessPage migration — remaining pages |
 | Manual Testing › Planlegg og klargjør | `Pages/ManualTestingPlan.razor` | Godkjenn for kjøring | own list (forutsetninger, PlanReadinessBadge) | needed | ReadinessPage migration — remaining pages |
 | Manual Testing › Finn og forstå | `Pages/ManualTestingDiscover.razor` | Finn testtilfeller, Forbered testtilfeller | own list (forutsetning, checkpoints) | needed | ReadinessPage migration — remaining pages |
 | Manual Testing › Gjennomfør og dokumenter | `Pages/ManualTestingRun.razor` | Start kjøring | own list (forutsetninger per case) | needed | ReadinessPage migration — remaining pages |
 | Manual/Technical Testing › Testgjennomføring | `Pages/ManualTestingPlanExecution.razor` | Registrer resultat | own list (run state) | needed | ReadinessPage migration — remaining pages |
-| Technical Testing › Teknisk testoversikt | `Pages/TechnicalTesting.razor` | Neste handling | own list (Neste steg, prerequisite) | needed | ReadinessPage migration — remaining pages |
+| Technical Testing › Teknisk testoversikt | `Pages/TechnicalTesting.razor` | none (the next step is a link) | none | other: DashboardPage; the overview, its next step is a link in «Trenger oppmerksomhet» | done (DashboardPage job; dashboard-inventory.md) |
 | Technical Testing › Testplaner | `Pages/TechnicalTestingPlans.razor` | Overfør til Azure DevOps | own list (transfer panel) | needed | ReadinessPage migration — remaining pages |
 | Technical Testing › Utviklertestgjennomgang | `Pages/ManualTestingDeveloperReview.razor` | Opprett gjennomgang | none | needed | ReadinessPage migration — remaining pages |
 | Plan & prepare / Avanserte verktøy (ADO export) | `Pages/TestPlanSuggestions.razor` | Finn forslag, Sjekk, Eksporter (AdoExportWizard) | own list (prerequisites, export readiness) | needed | ReadinessPage migration — remaining pages |
@@ -92,16 +93,16 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Source Analysis | `Pages/SourceAnalysis.razor` | Upload, import | none | other: ExplorerPage; import and browse | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
 | Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | none | none | other: ExplorerPage; browse only | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
 | Generated Documentation Explorer | `Pages/GeneratedDocumentationExplorer.razor` | Import | none | other: ExplorerPage; import and browse | done (ExplorerPage job; explorer-inventory.md) |
-| Delivery Overview | `Pages/DeliveryOverview.razor` | Open report | none | other: DashboardPage; an overview, its report link opens Delivery Reporting | DashboardPage job |
+| Delivery Overview | `Pages/DeliveryOverview.razor` | Open report | none | other: DashboardPage; an overview, its report link opens Delivery Reporting | done (DashboardPage job; dashboard-inventory.md) |
 
 ## Explorers and overviews
 
 | Page / tab | Source | Action | Readiness today | Template | Migrated by |
 |---|---|---|---|---|---|
-| Project Dashboard | `Pages/Dashboard.razor` | Import project | own (dashboard readiness tiles) | other: DashboardPage; overview, the import opens Prosjektkilder | DashboardPage job |
-| All modules | `Pages/AllModules.razor` | none | none | other: DashboardPage; module overview | DashboardPage job |
-| Technology & Analysis Coverage | `Pages/TechnologyCoverage.razor` | Open analysis | none | other: DashboardPage; coverage overview | DashboardPage job |
-| Generated Documentation Health | `Pages/GeneratedDocumentationHealthPage.razor` | none | none | other: DashboardPage; health overview | DashboardPage job |
+| Project Dashboard | `Pages/Dashboard.razor` | Import project | own (dashboard readiness tiles) | other: DashboardPage; overview, the import opens Prosjektkilder | done (DashboardPage job; dashboard-inventory.md) |
+| All modules | `Pages/AllModules.razor` | none | none | other: DashboardPage; module overview | done (DashboardPage job; dashboard-inventory.md) |
+| Technology & Analysis Coverage | `Pages/TechnologyCoverage.razor` | Open analysis | none | other: DashboardPage; coverage overview | done (DashboardPage job; dashboard-inventory.md) |
+| Generated Documentation Health | `Pages/GeneratedDocumentationHealthPage.razor` | Run diagnostics | none | other: ReviewPage job; a health review whose Run reads the stored snapshot the tester picks, nothing else to prepare (dashboard-inventory.md: not a dashboard) | ReviewPage job |
 | Test Execution & Evidence | `Pages/ExecutionResults.razor` | Export, delete run | none | other: ExplorerPage; browse runs, export needs nothing | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
 | System Understanding | `Pages/SystemUnderstanding.razor` | Approve a candidate | none | other: ExplorerPage; approving a listed item needs nothing else | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
 | Specification Explorer | `Pages/SpecificationExplorer.razor` | Analyse | none | other: ExplorerPage; browse documents | done (ExplorerPage job; explorer-inventory.md) |

@@ -79,11 +79,11 @@
     <Card id="mt-find" Title="2 · Finn hva du skal teste (Finn og forstå)" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Info" Class="ug-howto-card">
         <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Testoversikt først" Where="Manual Testing → Testoversikt" WhereHref="/manual-testing">
-                Den viser hvor langt prosjektet har kommet, og ett neste steg. Følg det hvis du er usikker på hvor du skal begynne.
+                Den viser hvor langt prosjektet har kommet i nøkkeltallene øverst, og under «Trenger oppmerksomhet» det anbefalte neste steget (høyst fem punkter, hvert med én knapp). Følg det hvis du er usikker på hvor du skal begynne. «Oppdater tallene» (pilen ved «Oppdatert») henter tallene på nytt.
                 På hvert testplankort viser stolpen «Gjennomføring» scenarioene i testplanen: grønn = Bestått, rød = Feilet, oransje = Blokkert, grå = Ikke kjørt
                 og lys skravert = Uten testtilfelle. Under stolpen står bare det som har skjedd, for eksempel «Bestått 2 · Ikke kjørt 3». Pek på stolpen for alle tallene.
                 Stolper som bare viser hvor langt noe har kommet (for eksempel «2 av 3 testtilfeller godkjent»), er blå: de er ikke testresultater.
-                Står det en gul merknad under «Neste steg», for eksempel «31 regler sorterer scenarioer mellom Manuell og Teknisk testing. 1 regel treffer ingen spesifikasjon — sjekk den.»,
+                Står det en gul merknad øverst på siden, for eksempel «31 regler sorterer scenarioer mellom Manuell og Teknisk testing. 1 regel treffer ingen spesifikasjon — sjekk den.»,
                 er det klassifiseringsreglene som trenger en titt. «Gå gjennom reglene» åpner dem. Merknaden vises bare når noe må sjekkes.
             </Step>
             <Step Title="Velg modulen" Where="Manual Testing → Finn og forstå" WhereHref="/manual-testing/discover">
@@ -376,7 +376,8 @@
             <Step Result="En liste med like mange som tallet." Title="Les de fem tallene">
                 Funnet i kildekoden, har en test i kildekoden, planlagt, registrerte kjøringer og ikke verifisert. Klikk på et tall for å se nøyaktig hva det teller.
             </Step>
-            <Step Title="Følg «Neste steg»">Ett neste steg, ut fra det som er lagret. Knappen tar deg dit.</Step>
+            <Step Title="Følg «Trenger oppmerksomhet»">Ett neste steg, ut fra det som er lagret, står under «Trenger oppmerksomhet». Knappen tar deg dit. Pilen øverst til høyre («Oppdater tallene») leser tallene på nytt.</Step>
+            <Step Title="Flere tall">«Flere tall» er lukket: åpne den for tallene per gruppe (funnet i kilden, forberedt, kjøring). Hvert tall er det samme som i de fem tallene øverst.</Step>
             <Step Title="Prosjektutvidelser med ett klikk">Når Skolenærvær gjelder, tilbyr «Prosjektutvidelser – kjør med ett klikk» knappen «Kjør alle tester» (en prøvekjøring som ikke sender noe).</Step>
             <Step Title="Se hva verktøyene fant">«Resultater fra verktøyene per område» (lukket) viser hva som ble kjørt per område; et område som ikke gjelder, sier hvorfor.</Step>
         </StepList>

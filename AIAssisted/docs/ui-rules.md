@@ -10,7 +10,7 @@ Every page uses one of the kit's page templates, or the readiness-page inventory
 - **ReadinessPage**: a page or tab whose action (Run, Generate, Push, Approve, Import, Export, Check, Transfer) needs prerequisites. Built.
 - **ReviewPage**: every review page; it composes ReadinessPage. Separate job.
 - **ExplorerPage**: import and browse; one import state on every explorer (nothing imported, importing, imported with «Import again» in ⋯, stale or failed, format not supported), the source badge, navigation (kit Tree) beside the content. Built; inventory `AIAssisted/docs/explorer-inventory.md`.
-- **DashboardPage**: overviews and Testoversikt. Separate job.
+- **DashboardPage**: overviews and Testoversikt; title row with scope badges, «Updated» and refresh, one purpose line, KPI tiles (number, label of at most 3 words, kit tone, tooltip, click-through), status bars, at most 5 «needs attention» items, sections in a grid, the empty state. Built; inventory `AIAssisted/docs/dashboard-inventory.md`.
 
 Status, prerequisites, summaries, pickers and diagrams also reuse the shared piece: the ReadinessEngine (`AIAssisted/shared`) and the kit ReadinessPill and
 ReadinessCard, ContextBar, EnvironmentPicker and SourcePicker, the kit Diagram, and StatusBar. A page never builds its own «prerequisites /
@@ -104,6 +104,7 @@ Shared components take a `Language` parameter. Write «testplan / testplaner» a
 | G6c / G6d | 0 | `g6c-readiness-outside-template`; inventory completeness; G6d (skipped) = the baseline is empty | same |
 | G7 | 3, 8 | `g7-small-font`, `g7-far-end-status` | same |
 | G-EX1 / G-EX2 | 0, 1 | `ExplorerPageTests` (every explorer in `explorer-inventory.md` renders through ExplorerPage; its files hold no old-school UI) | `ui-template-baseline.json` (their entries removed) |
+| G-DB1 / G-DB2 / G-DB3 | 0, 1, 6 | `DashboardPageTests` (every dashboard in `dashboard-inventory.md` renders through DashboardPage; its files hold no old-school UI; the tile counts equal the detail data they open) | `ui-template-baseline.json` (their entries removed) |
 | G8 | 17 | `FeatureVisibilityInventoryTests`, `UserGuidePageTests` | none |
 
 Run before every commit: `dotnet <BirkNext.Web.Tests.dll> -filterVSTest "FullyQualifiedName~UiRulesGuardTests|FullyQualifiedName~UiTemplateSourceScanTests|FullyQualifiedName~ReadinessPageTests"`.

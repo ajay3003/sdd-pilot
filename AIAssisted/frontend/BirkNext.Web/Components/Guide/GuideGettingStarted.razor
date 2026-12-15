@@ -55,6 +55,26 @@
         <article class="ug-card"><h3>Snapshots and provenance</h3><p>A Source Analysis snapshot is an immutable record with a fingerprint, timestamp and provenance. New analysis creates another snapshot; it never rewrites history. Current, historical, stale, needs refresh and not comparable are different states. A snapshot is not a deployment.</p></article>
         <article class="ug-card"><h3>Analyzers, providers, engines, extensions</h3><p>An analyzer interprets source; a provider connects to or observes a system; an engine executes a test; an extension supplies project-specific behavior. Available does not mean used, and supported does not mean applicable. M01 – Gradert tilgang (Kode 6/7) is the review of graded access provided by the M2LB child-security-classification extension; its classification evidence is shared with other extensions such as Skolenærvær Testing.</p></article>
     </div>
+    <h3 id="dashboards" class="ug-subtitle" lang="nb">Oversikter: Testoversikt, Teknisk testoversikt og dashbord</h3>
+    <div lang="nb" data-testid="guide-dashboards">
+    <p data-testid="guide-dashboards-lead">Alle oversiktene i BirkNext — Testoversikt, Teknisk testoversikt, Project Dashboard, Delivery Overview,
+        Technology &amp; Analysis Coverage og All modules — er bygget likt, så du leser dem på samme måte. Prosjektet og testmiljøet velger du øverst i
+        BirkNext; oversikten gjentar dem ikke.</p>
+    <ol class="ug-list" data-testid="guide-dashboards-layout">
+        <li><strong>Tittelraden.</strong> Tittelen, hva tallene gjelder (for eksempel «Hele prosjektet»), når tallene ble lest («Oppdatert 14:02») og pilen
+            som leser dem på nytt.</li>
+        <li><strong>Én linje om hva siden er til,</strong> og «Slik gjør du», som åpner denne veiledningen.</li>
+        <li><strong>Filteret,</strong> for eksempel modulen. Det endrer tallene under, ikke prosjektet.</li>
+        <li><strong>Nøkkeltallene.</strong> Et tall, et kort navn og en farge. Pek på tallet for hvordan det telles; klikk på det for listen bak tallet. Listen
+            har like mange som tallet. Mens tallene leses, står grå plassholdere der tallene kommer, så ingenting hopper.</li>
+        <li><strong>Statusstolpen.</strong> Bestått grønn, Feilet rød, Blokkert oransje, Ikke kjørt grå, Uten testtilfelle lys skravert. Pek på stolpen for tallene.</li>
+        <li><strong>«Trenger oppmerksomhet».</strong> Høyst fem ting, hver med én knapp. «Vis alle» åpner resten.</li>
+        <li><strong>Seksjonene.</strong> Kort med en overskrift, et antall og «Vis alle». Lange seksjoner er lukket til du åpner dem.</li>
+        <li><strong>Første gang.</strong> Er det ingenting å vise ennå, står det én linje og den første knappen du trenger (for eksempel «Importer»).</li>
+    </ol>
+    <p data-testid="guide-dashboards-customize">På Testoversikt og Teknisk testoversikt velger du selv hvilke nøkkeltall og seksjoner som vises, i «Tilpass testoversikten»
+        (eller System Settings › Test Planning). Valgene dine blir lagret og brukt neste gang.</p>
+    </div>
 </section>
 
 <section id="getting-started" class="ug-section ug-topic" data-topic="getting-started" aria-labelledby="getting-started-title">
@@ -409,7 +429,7 @@
         <li><strong>Add a rule for something narrower or wider.</strong> <em>+ Add rule</em> makes a rule for one user story in a document, or a pattern over many documents: <code>*</code> is any name within one folder and <code>**</code> any folders, so <code>*Adapter/specs/*</code> covers every adapter's specifications. A rule can be switched off to keep it without using it.</li>
         <li><strong>Limit the rules to some modules</strong> under <em>Where the rules apply</em>. Outside those modules everything is classified as before the rules. No module chosen means every module.</li>
         <li><strong>Check a title</strong> under <em>Try a title</em>: type a scenario or requirement title and see whether it would be Manual or Technical, and why.</li>
-        <li><strong>Watch <em>Needs attention</em>.</strong> A module that is new in the project, a module that is gone, and a rule that matches nothing are listed there, and Testoversikt shows a short notice about the classification rules under <em>Neste steg</em> until you save the rules again. Specifications outside every module are grouped as <em>Uten modultilknytning</em>.</li>
+        <li><strong>Watch <em>Needs attention</em>.</strong> A module that is new in the project, a module that is gone, and a rule that matches nothing are listed there, and Testoversikt shows a short notice about the classification rules at the top of the page until you save the rules again. Specifications outside every module are grouped as <em>Uten modultilknytning</em>.</li>
     </ol>
     <ul data-testid="guide-mt-rules-precedence">
         <li><strong>Which rule wins.</strong> A tester's own Manuell/Teknisk/Begge choice on a scenario always wins. Then a rule for one user story, then a rule for a whole document by its exact path, then a pattern; among equals, the first in the list.</li>
