@@ -57,8 +57,8 @@ public sealed class ExecutionExplorerPageTests : BunitContext
     {
         var page = Open("");
         page.Find("h1").TextContent.Should().Be("Test Execution & Evidence");
-        page.FindAll("[data-testid^=xr-area-]").Select(a => a.TextContent).Should().HaveCount(4);
-        page.Find("[data-testid=xr-area-overview]").GetAttribute("aria-current").Should().Be("page");
+        page.Find("[data-ui-explorer-page]").GetAttribute("data-import-state").Should().Be("NothingImported", "nothing has run in the workspace: the one empty state of the kit ExplorerPage");
+        page.FindAll("[data-testid^=xr-tab-]").Should().BeEmpty("the empty state replaces the areas");
         page.Find("[data-testid=xr-empty]").TextContent.Should().Contain("No execution results yet.").And.Contain("Actual test results appear here after an authorized execution.");
         page.FindAll("[data-testid=xr-empty-links] a").Select(a => a.GetAttribute("href")).Should().Equal("api-quality-review?view=contracts", "integration-suites?area=generate", "performance-test-review", "parquet-viewer");
         page.FindAll("[data-testid=xr-retention]").Should().BeEmpty("retention lives under Storage & Retention");
@@ -83,7 +83,11 @@ public sealed class ExecutionExplorerPageTests : BunitContext
         page.Find("[data-testid=xr-metric-stored] .xr-metric-value").TextContent.Should().Be("4.0 KB", "stored evidence is the measured JSON, never the table allocation");
         page.FindAll("[data-testid=xr-metric-tables]").Should().BeEmpty("database allocation belongs under Storage & Retention");
         page.Find("[data-testid=xr-static-count]").TextContent.Should().Contain("2 assessment(s)").And.Contain("not executions");
-        page.Find("[data-testid=xr-attention] [data-testid=xr-outcome]").TextContent.Should().Contain("✕").And.Contain("Failed");
+        var outcome = page.Find("[data-testid=xr-attention] [data-testid=xr-outcome]");
+        outcome.TextContent.Should().Contain("Failed");
+        outcome.QuerySelector("svg[data-icon]").Should().NotBeNull("an icon beside the label, so the outcome never depends on colour alone");
+        page.Find("[data-testid=xr-tab-overview]").GetAttribute("aria-current").Should().Be("page", "the four areas are the template's tabs");
+        page.FindAll("[data-testid^=xr-tab-]").Should().HaveCount(4);
         page.Find("[data-testid=xr-coverage-row]").TextContent.Should().Contain("of 3 integration run(s)").And.Contain("1 partial");
         page.Find("[data-testid=xr-provider-unavailable]").TextContent.Should().Contain("Performance");
         page.Find("[data-testid=xr-scope-project]").InnerHtml.Should().Contain("synth.skole");
@@ -122,7 +126,8 @@ public sealed class ExecutionExplorerPageTests : BunitContext
             Limitations = ["Subflow test: never a full end-to-end result."],
         }, null));
         var page = Open($"?source=CompositeE2E&id={runId:D}&dtab=timeline");
-        page.Find("[data-testid=xr-udetail-outcome]").TextContent.Should().Contain("◐").And.Contain("Partial");
+        page.Find("[data-testid=xr-udetail-outcome]").GetAttribute("data-outcome").Should().Be("Partial");
+        page.Find("[data-testid=xr-udetail-outcome]").TextContent.Should().Contain("Partial");
         page.Find("[data-testid=xr-open-calls]").GetAttribute("href").Should().Be($"execution-results?run={runId}");
         page.Find("[data-testid=xr-report]").GetAttribute("href").Should().EndWith($"/runs/CompositeE2E/{runId:D}/report");
         page.Find("[data-testid=xr-owner]").TextContent.Should().Be("Open in Integration Test Suites");
@@ -150,7 +155,7 @@ public sealed class ExecutionExplorerPageTests : BunitContext
     public void Legacy_history_links_open_storage_and_retention_and_the_header_keeps_one_name()
     {
         var page = Open("?hq=x");
-        page.Find("[data-testid=xr-area-storage]").GetAttribute("aria-current").Should().Be("page");
+        page.Find("[data-testid=xr-tab-storage]").GetAttribute("aria-current").Should().Be("page");
         page.Find("[data-testid=xr-storage-intro]").TextContent.Should().Contain("database tables are PostgreSQL's allocation");
         page.FindAll("[data-testid=xr-scope]").Should().BeEmpty("storage operations are not scoped by the result filters");
         _explorer.Verify(e => e.RunsAsync(It.IsAny<ExplorerFilter>(), It.IsAny<CancellationToken>()), Times.Never);

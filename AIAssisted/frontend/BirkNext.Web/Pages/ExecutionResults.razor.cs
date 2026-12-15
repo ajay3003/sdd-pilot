@@ -163,16 +163,16 @@ public partial class ExecutionResults
         _ => o.ToString(),
     };
 
-    /// <summary>A glyph beside every outcome so it never depends on colour alone.</summary>
-    internal static string OutcomeGlyph(ExplorerOutcome o) => o switch
+    /// <summary>A kit icon beside every outcome (with its label), so it never depends on colour alone.</summary>
+    internal static BirkNext.Ui.IconName OutcomeIcon(ExplorerOutcome o) => o switch
     {
-        ExplorerOutcome.Passed => "✓",
-        ExplorerOutcome.Failed or ExplorerOutcome.TimedOut or ExplorerOutcome.Interrupted => "✕",
-        ExplorerOutcome.Partial => "◐",
-        ExplorerOutcome.Blocked => "⊘",
-        ExplorerOutcome.UnknownOutcome => "?",
-        ExplorerOutcome.Running => "…",
-        _ => "–",
+        ExplorerOutcome.Passed => BirkNext.Ui.IconName.CheckmarkCircle,
+        ExplorerOutcome.Failed or ExplorerOutcome.TimedOut or ExplorerOutcome.Interrupted => BirkNext.Ui.IconName.XMarkOctagon,
+        ExplorerOutcome.Partial => BirkNext.Ui.IconName.ExclamationmarkTriangle,
+        ExplorerOutcome.Blocked => BirkNext.Ui.IconName.MinusCircle,
+        ExplorerOutcome.UnknownOutcome => BirkNext.Ui.IconName.QuestionmarkCircle,
+        ExplorerOutcome.Running => BirkNext.Ui.IconName.Hourglass,
+        _ => BirkNext.Ui.IconName.Minus,
     };
 
     internal static string OutcomeTone(ExplorerOutcome o) => o switch

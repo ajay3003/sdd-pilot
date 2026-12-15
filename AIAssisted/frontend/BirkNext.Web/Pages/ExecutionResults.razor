@@ -12,319 +12,75 @@
 @* Test Execution & Evidence: actual execution results across the BirkNext test modules (a read-only projection over their own stores), kept apart
    from static assessments. Four areas: Overview · Runs & Results · Evidence & Traceability · Storage & Retention. A REST/GraphQL run opens the
    call explorer (?run=, ?call=): what was actually sent and received, redacted before storage. Opening anything never executes, re-sends or
-   changes a result; execution stays in the owning module. State lives in the URL. *@
-<div class="xr" data-testid="xr-page" aria-busy="@(_loading ? "true" : "false")">
-    <header class="xr-hero" data-testid="xr-header">
-        <div class="xr-hero-text">
-            <h1>Test Execution &amp; Evidence</h1>
-            <p class="xr-muted">Actual execution results, verification outcomes and traceable evidence. <BirkNext.Web.Components.HelpLink Topic="execution-results" Text="How to read results" /></p>
-        </div>
+   changes a result; execution stays in the owning module. State lives in the URL.
+   2026-12-15: renders through the kit ExplorerPage. The page reads the test modules' own stores (nothing is imported): an empty workspace without
+   scope filters is the one NothingImported state (with the links to where tests run), a host without the evidence service is Failed, everything
+   else is Imported. The four areas are the template's tabs; the scope filters are the Scope; the explanations live in the user guide
+   (#execution-results). *@
+<ExplorerPage Title="Test Execution &amp; Evidence" Purpose="Actual execution results, verification outcomes and evidence from every test module."
+              GuideHref="@UserGuideContent.Href("execution-results")" GuideText="How to read results" TestIdPrefix="xr" Language="en"
+              SourceName="Results of the test modules" SourceTip="Read from each test module's own store; nothing is imported or executed here." ShowReimport="false"
+              ImportState="@PageState" Loading="@(_loading && !_loadedOnce)" LoadingText="Reading execution results …"
+              EmptyIcon="IconName.Inbox" EmptyTitle="No execution results yet." EmptyMessage="Actual test results appear here after an authorized execution."
+              EmptyReason="NoResults" ShowImportAction="false"
+              StateTitle="Test Execution &amp; Evidence is not available" StateReason="@_error"
+              TabItems="@AreaTabs" SelectedTab="@Area" TabsLabel="Test Execution &amp; Evidence areas"
+              aria-busy="@(_loading ? "true" : "false")">
+    <TitleContent>
         @if (RunId is null && ExplorerSourceQuery is null)
         {
-            <div class="xr-hero-actions">
-                <a class="btn-secondary" href="@AreaHref("runs")" data-testid="xr-view-runs">View runs</a>
-                <a class="btn-secondary" href="api-quality-review?view=contracts" data-testid="xr-open-tests">Open tests</a>
-            </div>
+            <Button Href="@AreaHref("runs")" Size="UiSize.Sm" data-testid="xr-view-runs">View runs</Button>
+            <Button Href="api-quality-review?view=contracts" Size="UiSize.Sm" Title="Contract checks run in API Quality Review" data-testid="xr-open-tests">Open tests</Button>
         }
-    </header>
-
-    @if (_error is not null) { <p class="xr-error" role="alert" data-testid="xr-error">@_error</p> }
-    @if (_message is not null) { <p class="xr-message" role="status" data-testid="xr-message">@_message</p> }
-
-    @if (RunId is null && ExplorerSourceQuery is { } detailSource && ExplorerIdQuery is { Length: > 0 } detailId)
-    {
-        @UnifiedDetail(detailSource, detailId)
-    }
-    else if (RunId is null)
-    {
-        @if (Area != "storage")
+    </TitleContent>
+    <EmptyActions>@EmptyLinks()</EmptyActions>
+    <Scope>
+        @if (RunId is null && ExplorerSourceQuery is null && Area != "storage")
         {
             <div class="xr-scope" role="group" aria-label="Scope" data-testid="xr-scope">
-                <label>Project
-                    <select class="form-control" data-testid="xr-scope-project" value="@(ProjectQuery ?? "")" @onchange='e => GoArea(project: e.Value?.ToString() ?? "")'>
-                        <option value="">All projects in this workspace</option>
-                        @foreach (var p in _overview?.Projects ?? []) { <option value="@p">@p</option> }
-                    </select>
-                </label>
-                <label>Environment
-                    <select class="form-control" data-testid="xr-scope-env" value="@(EnvQuery ?? "")" @onchange='e => GoArea(env: e.Value?.ToString() ?? "")'>
-                        <option value="">All Target Environments</option>
-                        @foreach (var env in _overview?.Environments ?? []) { <option value="@env">@env</option> }
-                    </select>
-                </label>
-                <label>Time range
-                    <select class="form-control" data-testid="xr-scope-range" value="@(RangeQuery ?? "")" @onchange='e => GoArea(range: e.Value?.ToString() ?? "")'>
-                        <option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
-                    </select>
-                </label>
+                <BirkNext.Ui.Select Label="Project (filter)" TestId="xr-scope-project" Value="@(ProjectQuery ?? "")" ValueChanged="(string v) => GoArea(project: v)"
+                                    EmptyText="All projects in this workspace" Items="@Options(_overview?.Projects ?? [])" Help="Results recorded for this project" />
+                <BirkNext.Ui.Select Label="Environment (filter)" TestId="xr-scope-env" Value="@(EnvQuery ?? "")" ValueChanged="(string v) => GoArea(env: v)"
+                                    EmptyText="All Target Environments" Items="@Options(_overview?.Environments ?? [])" Help="The Target Environment a run executed against" />
+                <BirkNext.Ui.Select Label="Time range (filter)" TestId="xr-scope-range" Value="@(RangeQuery ?? "")" ValueChanged="(string v) => GoArea(range: v)"
+                                    EmptyText="Any time" Items="@RangeOptions" />
                 @if (!string.IsNullOrEmpty(ProjectQuery))
                 {
-                    <label class="xr-check xr-inline"><input type="checkbox" data-testid="xr-scope-unattributed" checked="@UnattributedQuery" @onchange="e => GoArea(unattributed: e.Value is true)" /> Include runs without a recorded project</label>
+                    <Checkbox Label="Include runs without a recorded project" Checked="@UnattributedQuery" CheckedChanged="(bool on) => GoArea(unattributed: on)" TestId="xr-scope-unattributed" />
                 }
-                <p class="xr-muted xr-scope-note" data-testid="xr-scope-note">@ScopeNote</p>
+                <span class="xr-muted xr-scope-note" data-testid="xr-scope-note">@ScopeNote</span>
             </div>
         }
-        <nav class="xr-areas" aria-label="Test Execution & Evidence areas" data-testid="xr-areas">
-            @foreach (var (key, label, hint) in Areas)
+    </Scope>
+    <Notices>
+        @if (_error is not null && Api is not null) { <Alert Severity="AlertSeverity.Danger" data-testid="xr-error">@_error</Alert> }
+        @if (_message is not null) { <Alert Severity="AlertSeverity.Success" data-testid="xr-message">@_message</Alert> }
+    </Notices>
+    <ChildContent>
+        <div class="xr">
+            @if (RunId is null && ExplorerSourceQuery is { } detailSource && ExplorerIdQuery is { Length: > 0 } detailId)
             {
-                <a href="@AreaHref(key)" class="xr-area @(Area == key ? "is-active" : "")" aria-current="@(Area == key ? "page" : null)" data-testid="@($"xr-area-{key}")">
-                    <span class="xr-area-label">@label</span><span class="xr-area-hint">@hint</span></a>
+                @UnifiedDetail(detailSource, detailId)
             }
-        </nav>
-        @if (Area == "runs") { @RunsArea() }
-        else if (Area == "evidence") { @EvidenceArea() }
-        else if (Area == "overview") { @OverviewArea() }
-        else
-        {
-            <p class="xr-muted xr-area-intro" data-testid="xr-storage-intro">Low-frequency operations on stored REST/GraphQL execution evidence: storage, protection, export, deletion and retention. Stored size is the JSON evidence BirkNext measured; database tables are PostgreSQL's allocation (indexes, TOAST, free space) — not evidence.</p>
-            @StorageView()
-            <section class="xr-card" aria-labelledby="xr-runs-heading" data-testid="xr-runs">
-                <h2 id="xr-runs-heading">Run history</h2>
-                <div class="xr-filters" role="group" aria-label="Filter runs">
-                    <label>Search <input type="search" class="form-control" data-testid="xr-run-search" value="@HistorySearch" @onchange="e => GoHistory(search: e.Value?.ToString() ?? string.Empty)" placeholder="Run name" /></label>
-                    @Select("Outcome", "xr-run-filter-state", HistoryState, v => GoHistory(state: v), Enum.GetNames<ExecutionState>())
-                    <label>From <input type="date" class="form-control" data-testid="xr-run-from" value="@HistoryFrom" @onchange="e => GoHistory(from: e.Value?.ToString() ?? string.Empty)" /></label>
-                    <label>To <input type="date" class="form-control" data-testid="xr-run-to" value="@HistoryTo" @onchange="e => GoHistory(to: e.Value?.ToString() ?? string.Empty)" /></label>
-                    <label class="xr-check"><input type="checkbox" data-testid="xr-run-protected" checked="@HistoryProtected" @onchange="e => GoHistory(protectedOnly: e.Value is true)" /> Protected only</label>
-                </div>
-                @if (_runs is null) { <p class="xr-muted">Loading…</p> }
-                else if (_runs.Count == 0) { <p class="xr-muted" data-testid="xr-runs-empty">@(HasHistoryFilter ? "No run matches the filters." : "No runs yet. Runs are started from Contract Testing or a review (for example API Quality Review); their evidence appears here.")</p> }
+            else if (RunId is null)
+            {
+                @if (Area == "runs") { @RunsArea() }
+                else if (Area == "evidence") { @EvidenceArea() }
+                else if (Area == "overview") { @OverviewArea() }
                 else
                 {
-                    <div class="xr-bulk" role="group" aria-label="Selected runs" data-testid="xr-bulk">
-                        <span data-testid="xr-selected-count">@_selectedRuns.Count selected</span>
-                        <button type="button" class="btn-secondary" data-testid="xr-export-selected" disabled="@(_selectedRuns.Count == 0 || _busy)" @onclick="ExportSelectedAsync">Export selected</button>
-                        <button type="button" class="btn-secondary" data-testid="xr-delete-selected" disabled="@(_selectedRuns.Count == 0 || _busy)" @onclick="() => AskDelete(DeleteScope.Selected)">Delete selected…</button>
-                        <button type="button" class="btn-secondary" data-testid="xr-delete-eligible" disabled="@(_busy)" @onclick="AskDeleteEligibleAsync">Delete all eligible runs of an environment…</button>
-                    </div>
-                    @DeleteConfirmation()
-                    <div class="xr-scroll">
-                        <table class="xr-table" data-testid="xr-runs-table">
-                            <caption class="visually-hidden">Saved execution runs, newest first</caption>
-                            <thead><tr><th scope="col"><input type="checkbox" aria-label="Select every listed run" data-testid="xr-select-all" checked="@(_runs.Count > 0 && _runs.All(r => _selectedRuns.Contains(r.RunId)))" @onchange="e => SelectAll(e.Value is true)" /></th>
-                                <th scope="col">Run</th><th scope="col">Outcome</th><th scope="col">Calls</th><th scope="col">Attempts</th><th scope="col">Environment</th><th scope="col">Started</th><th scope="col">Protected</th></tr></thead>
-                            <tbody>
-                                @foreach (var r in _runs)
-                                {
-                                    <tr data-testid="xr-run-row" data-run="@r.RunId" data-state="@r.State" data-protected="@(r.Protected ? "true" : "false")">
-                                        <td><input type="checkbox" aria-label="@($"Select {r.Name}")" data-testid="xr-run-select" checked="@_selectedRuns.Contains(r.RunId)" @onchange="e => Toggle(r.RunId, e.Value is true)" /></td>
-                                        <th scope="row"><a href="@Href(run: r.RunId)" data-testid="xr-run-open">@r.Name</a></th>
-                                        <td><span class="xr-pill xr-@Tone(r.State)">@Label(r.State)</span></td>
-                                        <td>@r.Counts.Planned@(r.DatasetRows > 0 ? $" ({r.DatasetRows} rows)" : "")</td><td>@r.Counts.Attempts</td><td>@r.EnvironmentId</td><td>@r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
-                                        <td><button type="button" class="btn-secondary xr-small" data-testid="xr-run-protect" aria-pressed="@(r.Protected ? "true" : "false")" disabled="@_busy" @onclick="() => ProtectAsync(r.RunId, !r.Protected)">@(r.Protected ? "Protected" : "Protect")</button></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                    <p class="xr-muted xr-area-intro" data-testid="xr-storage-intro">Stored size is the measured JSON evidence; database tables are PostgreSQL's allocation, not evidence.</p>
+                    @StorageView()
+                    @RunHistory()
                 }
-            </section>
-        }
-    }
-    else if (_detail is { } d)
-    {
-        var run = d.Run;
-        <nav class="xr-crumbs" aria-label="Breadcrumb"><a href="@Href(clearRun: true)" data-testid="xr-back-runs">Runs &amp; Results</a> / @if (CallId is not null) { <a href="@Href(clearCall: true)" data-testid="xr-back-calls">@run.Name</a><span> / call</span> } else { <span>@run.Name</span> }</nav>
-        <section class="xr-card" aria-labelledby="xr-run-heading" data-testid="xr-run" data-state="@run.State">
-            <div class="xr-head">
-                <h2 id="xr-run-heading">@run.Name <span class="xr-pill xr-@Tone(run.State)" data-testid="xr-run-state">@Label(run.State)</span>@if (run.Protected) { <span class="xr-pill xr-info" data-testid="xr-run-protected-pill">Protected</span> }</h2>
-                <div class="xr-actions">
-                    <a class="btn-secondary" href="@Api!.ExportUrl(run.RunId)" data-testid="xr-export" download>Export redacted evidence</a>
-                    <button type="button" class="btn-secondary" data-testid="xr-verify" disabled="@_busy" @onclick="VerifyAsync">Verify stored evidence</button>
-                    <button type="button" class="btn-secondary" data-testid="xr-protect" disabled="@_busy" @onclick="() => ProtectAsync(run.RunId, !run.Protected)">@(run.Protected ? "Remove protection" : "Protect")</button>
-                    <button type="button" class="btn-secondary" data-testid="xr-delete-run" disabled="@(_busy || run.Protected)" title="@(run.Protected ? "Protected runs are not deleted; remove the protection first." : null)" @onclick="() => AskDelete(DeleteScope.Run)">Delete run…</button>
-                </div>
-            </div>
-            @if (_scope == DeleteScope.Run) { @DeleteConfirmation() }
-            @if (_integrity is { } integrity)
-            {
-                <p class="@(integrity.Intact ? "xr-message" : "xr-error")" role="status" data-testid="xr-integrity" data-intact="@(integrity.Intact ? "true" : "false")">
-                    @(integrity.Intact ? $"Intact: {integrity.BodiesChecked} stored body(ies) match their recorded SHA-256" : $"{integrity.Mismatches.Count} stored body(ies) do not match their recorded SHA-256: {string.Join(" ", integrity.Mismatches)}")@(integrity.BodiesRemoved > 0 ? $"; {integrity.BodiesRemoved} removed by their owner" : "").
-                </p>
             }
-            <p class="xr-muted" data-testid="xr-run-meta">@run.EnvironmentId (@(run.EnvironmentType ?? "unclassified")) · @run.TargetOrigin · started @run.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")@(run.CompletedAt is { } done ? $" · {(done - run.StartedAt).TotalSeconds:0.0} s" : "") · authentication: @(run.AuthenticationMode ?? "None") · redaction @run.RedactionVersion</p>
-            <p class="xr-muted" data-testid="xr-run-identity">
-                @run.Definitions definition(s) · @(run.DatasetRows > 0 ? $"{run.DatasetRows} dataset row(s) · " : "")@(run.ChainRef is { } chain ? $"chain {chain} · " : "")@(run.ContractRefs.Count > 0 ? $"contracts {string.Join(", ", run.ContractRefs)} · " : "")@(run.StopOnFirstFailure ? "stops at the first failure · " : "")sessions: <span data-testid="xr-auth-sessions">@(run.AuthenticationSessions.Count == 0 ? "none" : string.Join(", ", run.AuthenticationSessions))</span>@(run.ReauthenticationWaitSeconds > 0 ? $" · waits up to {run.ReauthenticationWaitSeconds} s for a new sign-in" : "")
-            </p>
-            <dl class="xr-kpis" data-testid="xr-kpis">
-                @Kpi("Logical calls", run.Counts.Planned, "planned")
-                @Kpi("Attempts", run.Counts.Attempts, "attempts", run.WireTransmissions > run.Counts.Attempts ? $"{run.WireTransmissions} sent on the wire" : null)
-                @Kpi("Passed", run.Counts.Passed, "passed")
-                @Kpi("Failed", run.Counts.Failed, "failed")
-                @Kpi("Errors", run.Counts.Errors + run.Counts.TimedOut, "errors")
-                @Kpi("Blocked", run.Counts.Blocked, "blocked")
-                @Kpi("Not assessed", run.Counts.NotAssessed + run.Counts.Skipped, "notassessed")
-                @Kpi("Evidence complete", run.CallsWithCompleteEvidence, "evidence", $"of {run.Counts.Planned}")
-            </dl>
-        </section>
-
-        @if (CallId is null) { @ManifestPanel(run) }
-
-        @if (CallId is null)
-        {
-            <section class="xr-card" aria-labelledby="xr-calls-heading" data-testid="xr-calls">
-                <h2 id="xr-calls-heading">Calls <span class="xr-muted" data-testid="xr-call-count">(@d.TotalCalls)</span></h2>
-                <div class="xr-filters" role="group" aria-label="Filter calls">
-                    <label>Search <input type="search" class="form-control" data-testid="xr-search" value="@Search" @onchange='e => Go(search: e.Value?.ToString() ?? "")' placeholder="Call name" /></label>
-                    @Select("Status", "xr-filter-state", State, v => Go(state: v), Enum.GetNames<ExecutionState>())
-                    @Select("Type", "xr-filter-protocol", Protocol, v => Go(protocol: v), Enum.GetNames<ExecutionProtocol>())
-                    @Select("Method", "xr-filter-method", Method, v => Go(method: v), ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
-                    @Select("Sort", "xr-sort", Sort, v => Go(sort: v), ["sequence", "duration", "status"], includeAll: false)
-                </div>
-                <table class="xr-table" data-testid="xr-calls-table">
-                    <caption class="visually-hidden">Logical calls of the run</caption>
-                    <thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Call</th><th scope="col">Status</th><th scope="col">HTTP</th><th scope="col">Duration</th><th scope="col">Attempts</th><th scope="col">Auth</th><th scope="col">Row / step</th></tr></thead>
-                    <tbody>
-                        @foreach (var c in d.Calls)
-                        {
-                            var last = c.Attempts.LastOrDefault();
-                            <tr data-testid="xr-call-row" data-seq="@c.Sequence" data-state="@c.State">
-                                <td>@c.Sequence</td>
-                                <td>@(c.Definition.Protocol == ExecutionProtocol.GraphQl ? $"GraphQL {(c.Definition.GraphQlQuery?.TrimStart().StartsWith("mutation") == true ? "mutation" : "query")}" : c.Definition.Method)</td>
-                                <th scope="row"><a href="@Href(call: c.CallId)" data-testid="xr-call-open">@c.Definition.Name</a></th>
-                                <td><span class="xr-pill xr-@Tone(c.State)" data-testid="xr-call-state">@Label(c.State)</span></td>
-                                <td data-testid="xr-call-http">@(last?.Response?.StatusCode.ToString() ?? (last is null ? "not sent" : last.Transport.ToString()))</td>
-                                <td>@(last?.Response is { } r ? $"{r.DurationMs} ms" : "—")</td>
-                                <td data-testid="xr-call-attempts">@c.Attempts.Count</td>
-                                <td data-testid="xr-call-auth">@AuthLabel(c.Authentication)</td>
-                                <td class="xr-mono" data-testid="xr-call-row-ref">@(c.Definition.StepId is { } step ? $"step {step}" : c.Definition.DatasetRow?.Split('#').LastOrDefault() ?? "—")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-                <nav class="xr-pager" aria-label="Pages" data-testid="xr-pager">
-                    <button type="button" class="btn-secondary" disabled="@(Page <= 1)" data-testid="xr-prev" @onclick="() => Go(page: Page - 1)">Previous</button>
-                    <span>Page @Page of @Math.Max(1, (int)Math.Ceiling(d.TotalCalls / (double)PageSize))</span>
-                    <button type="button" class="btn-secondary" disabled="@(Page * PageSize >= d.TotalCalls)" data-testid="xr-next" @onclick="() => Go(page: Page + 1)">Next</button>
-                </nav>
-            </section>
-        }
-        else if (_call is { } call)
-        {
-            var last = call.Attempts.LastOrDefault();
-            <section class="xr-card" aria-labelledby="xr-call-heading" data-testid="xr-call" data-state="@call.State">
-                <h2 id="xr-call-heading">#@call.Sequence @call.Definition.Name <span class="xr-pill xr-@Tone(call.State)" data-testid="xr-call-detail-state">@Label(call.State)</span></h2>
-                @if (call.Reason is { } reason) { <p class="xr-muted" data-testid="xr-call-reason">@reason</p> }
-                <div class="xr-tabs" role="tablist" aria-label="Call evidence">
-                    @foreach (var (key, label) in Tabs)
-                    {
-                        <button type="button" role="tab" id="@($"xr-tab-{key}")" aria-selected="@(Tab == key ? "true" : "false")" aria-controls="xr-tabpanel" tabindex="@(Tab == key ? "0" : "-1")"
-                                class="xr-tab @(Tab == key ? "is-active" : "")" data-testid="@($"xr-tab-{key}")" @onclick="() => Go(tab: key)">@label</button>
-                    }
-                </div>
-                <div id="xr-tabpanel" role="tabpanel" aria-labelledby="@($"xr-tab-{Tab}")" class="xr-panel" data-testid="xr-tabpanel" data-tab="@Tab">
-                    @switch (Tab)
-                    {
-                        case "response":
-                            if (last?.Response is { } resp) { @ResponseView(resp) }
-                            else { <p data-testid="xr-no-response">@(last is null ? "Not sent: this call was blocked before any request." : $"No response was received ({last.Transport}). {last.Error}")</p> }
-                            break;
-                        case "assertions":
-                            if (call.Assertions.Count == 0) { <p data-testid="xr-no-assertions">No assertions are configured, so this call is not assessed (never a pass by default).</p> }
-                            else
-                            {
-                                <table class="xr-table" data-testid="xr-assertions">
-                                    <caption class="visually-hidden">Assertion outcomes, failed first</caption>
-                                    <thead><tr><th scope="col">Outcome</th><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Why</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var a in call.Assertions.OrderBy(a => a.Outcome != AssertionOutcome.Failed))
-                                        {
-                                            <tr data-testid="xr-assertion" data-outcome="@a.Outcome"><td><span class="xr-pill xr-@(a.Outcome == AssertionOutcome.Passed ? "ok" : a.Outcome == AssertionOutcome.Failed ? "bad" : "neutral")">@a.Outcome</span></td>
-                                                <td>@a.Kind @a.Operator @a.Target</td><td class="xr-mono">@a.Expected</td><td class="xr-mono">@(a.Actual ?? "—")</td><td>@a.Explanation</td></tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            }
-                            break;
-                        case "attempts":
-                            <ol class="xr-timeline" data-testid="xr-attempts">
-                                @foreach (var at in call.Attempts)
-                                {
-                                    <li data-testid="xr-attempt" data-transport="@at.Transport">
-                                        <strong>Attempt @at.AttemptNumber</strong> · @at.Transport@(at.Response is { } r ? $" · HTTP {r.StatusCode} · {r.DurationMs} ms" : "")@(at.RetryReason is { } rr ? $" · {rr}" : "")@(at.Error is { } err ? $" · {err}" : "")
-                                        <label class="xr-check"><input type="checkbox" data-testid="xr-compare-pick" checked="@_picked.Contains(at.AttemptNumber)" @onchange="() => Pick(at.AttemptNumber)" /> Compare</label>
-                                    </li>
-                                }
-                            </ol>
-                            @if (call.Attempts.Count == 0) { <p>Not sent: blocked before any request.</p> }
-                            <button type="button" class="btn-secondary" data-testid="xr-compare" disabled="@(_picked.Count != 2)" @onclick="CompareAsync">Compare selected attempts</button>
-                            @if (_comparison is { } cmp)
-                            {
-                                <ul class="xr-list" data-testid="xr-comparison">@if (cmp.Differences.Count == 0) { <li>No differences in the stored evidence.</li> } @foreach (var x in cmp.Differences) { <li>@x</li> }</ul>
-                                <p class="xr-muted">Equal stored evidence does not prove equal domain state.</p>
-                            }
-                            break;
-                        case "contract":
-                            @if (call.ContractValidation.Count == 0) { <p class="xr-muted" data-testid="xr-contract-none">No contract check for this call (it is not linked to a contract operation, or checks are off).</p> }
-                            @foreach (var report in call.ContractValidation)
-                            {
-                                <div class="xr-panel" data-testid="xr-contract-report" data-direction="@report.Direction" data-state="@report.State">
-                                    <h3 class="xr-h3">@report.Direction · <span class="xr-pill @(report.State == ContractValidationState.Valid ? "xr-ok" : report.State == ContractValidationState.Invalid ? "xr-bad" : "xr-neutral")">@report.State</span></h3>
-                                    <p class="xr-muted">@report.Summary</p>
-                                    <p class="xr-muted xr-mono">@report.ContractRef@(report.SchemaRef is { } sr ? $" · {sr}" : "")</p>
-                                    @if (report.Findings.Count > 0)
-                                    {
-                                        <table class="xr-table" data-testid="xr-contract-findings">
-                                            <thead><tr><th scope="col">Tier</th><th scope="col">Where</th><th scope="col">Finding</th><th scope="col">Contract</th></tr></thead>
-                                            <tbody>@foreach (var f in report.Findings) { <tr><td>@f.Tier</td><td class="xr-mono">@f.InstancePath</td><td>@f.Message</td><td class="xr-mono">@f.SchemaPath</td></tr> }</tbody>
-                                        </table>
-                                    }
-                                    @if (report.Unsupported.Count > 0) { <p class="xr-muted" data-testid="xr-contract-unsupported">Not evaluated: @string.Join(", ", report.Unsupported)</p> }
-                                </div>
-                            }
-                            break;
-                        case "evidence":
-                            <dl class="xr-facts" data-testid="xr-evidence">
-                                <div><dt>Operation</dt><dd>@(call.Definition.OperationRef ?? "not linked to a contract operation")</dd></div>
-                                <div><dt>Test data</dt><dd data-testid="xr-test-data">@(call.Definition.TestDataRefs.Count > 0 ? string.Join(", ", call.Definition.TestDataRefs) : "none")</dd></div>
-                                <div><dt>Source snapshot</dt><dd>@(run.SourceSnapshotId?.ToString() ?? "not recorded")</dd></div>
-                                <div><dt>Environment</dt><dd>@run.EnvironmentId · @run.TargetOrigin</dd></div>
-                                <div><dt>Authentication</dt><dd data-testid="xr-auth">@(run.AuthenticationMode ?? "None")@(run.AuthenticationReference is { Length: > 0 } ar && ar != "none" ? $" · {ar}" : "")</dd></div>
-                                <div><dt>Authentication outcome</dt><dd data-testid="xr-call-auth-outcome">@AuthLabel(call.Authentication)@(call.Attempts.Select(a => a.AuthenticationSession).OfType<string>().Distinct().ToList() is { Count: > 0 } sessions ? $" · {string.Join(", ", sessions)}" : "")</dd></div>
-                                <div><dt>Dataset row</dt><dd data-testid="xr-dataset-row">@(call.Definition.DatasetRow ?? "not data-driven")</dd></div>
-                                @if (call.Definition.StepId is { } stepId) { <div><dt>Chain step</dt><dd data-testid="xr-step">@stepId@(call.Definition.DependsOn.Count > 0 ? $" · depends on {string.Join(", ", call.Definition.DependsOn)}" : "")</dd></div> }
-                                <div><dt>Test revision</dt><dd data-testid="xr-definition">@(call.Definition.DefinitionVersion ?? "—")</dd></div>
-                                <div><dt>Capture policy</dt><dd>@run.CapturePolicy · @run.RedactionVersion</dd></div>
-                                <div><dt>Response body hash</dt><dd class="xr-mono">@(last?.Response?.Body?.Sha256 ?? "—")</dd></div>
-                                <div><dt>Capture</dt><dd data-testid="xr-capture">request @(last?.Request?.Body?.Completeness.ToString() ?? (last?.Request is null ? "not sent" : "no body")) · response @(last?.Response?.Body?.Completeness.ToString() ?? "none")</dd></div>
-                                <div><dt>Timing</dt><dd>Client elapsed time only; DNS/connect/TLS/first byte: not captured</dd></div>
-                            </dl>
-                            @if (call.Definition.ResolvedValues.Count > 0)
-                            {
-                                <h3 class="xr-h3">Values used</h3>
-                                <table class="xr-table xr-compact" data-testid="xr-resolved">
-                                    <caption class="visually-hidden">Input values resolved for this call, with type and source</caption>
-                                    <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Source</th><th scope="col">Value (redacted preview)</th></tr></thead>
-                                    <tbody>@foreach (var v in call.Definition.ResolvedValues) { <tr data-testid="xr-resolved-row"><td class="xr-mono">@v.Name</td><td>@v.Type</td><td>@v.Source</td><td class="xr-mono">@v.Preview</td></tr> }</tbody>
-                                </table>
-                            }
-                            @if (call.Outputs.Count > 0)
-                            {
-                                <h3 class="xr-h3">Outputs for later steps</h3>
-                                <table class="xr-table xr-compact" data-testid="xr-outputs">
-                                    <caption class="visually-hidden">Outputs extracted from the response</caption>
-                                    <thead><tr><th scope="col">Output</th><th scope="col">From</th><th scope="col">Type</th><th scope="col">Value or problem</th></tr></thead>
-                                    <tbody>@foreach (var o in call.Outputs) { <tr data-testid="xr-output" data-found="@(o.Found ? "true" : "false")"><td class="xr-mono">@o.Name</td><td>@o.Source @o.Path</td><td>@o.Type</td><td class="xr-mono">@(o.Found ? o.Preview : o.Problem)</td></tr> }</tbody>
-                                </table>
-                            }
-                            @if (call.Attempts.Any(a => a.Request?.Body?.Text is not null || a.Response?.Body?.Text is not null))
-                            {
-                                <p>
-                                    <button type="button" class="btn-secondary" data-testid="xr-remove-bodies" disabled="@(_busy || run.Protected)" @onclick="RemoveBodiesAsync">@(_confirmBodies ? "Confirm: remove the stored bodies of this call" : "Remove stored bodies…")</button>
-                                    <span class="xr-muted">Status, headers, sizes, hashes, assertions and outputs stay; the run's other calls are not changed.</span>
-                                </p>
-                            }
-                            break;
-                        default:
-                            if (last?.Request is { } req) { @RequestView(req, call.Definition) }
-                            else { <p data-testid="xr-not-sent">Not sent: this call was blocked before any request. @call.Reason</p> }
-                            break;
-                    }
-                </div>
-            </section>
-        }
-    }
-</div>
+            else if (_detail is { } d)
+            {
+                @RunDetail(d)
+            }
+        </div>
+    </ChildContent>
+</ExplorerPage>
 
 @code {
     [SupplyParameterFromQuery(Name = "run")] public Guid? RunId { get; set; }
@@ -338,8 +94,9 @@
     [SupplyParameterFromQuery(Name = "page")] public int? PageQuery { get; set; }
 
     private const int PageSize = 25;
-    private static readonly (string Key, string Label)[] Tabs = [("request", "Request"), ("response", "Response"), ("assertions", "Assertions"), ("attempts", "Attempts"), ("contract", "Contract"), ("evidence", "Evidence")];
-    private string Tab => Tabs.Any(t => t.Key == TabQuery) ? TabQuery! : "request";
+    private static readonly (string Key, string Label)[] CallTabs = [("request", "Request"), ("response", "Response"), ("assertions", "Assertions"), ("attempts", "Attempts"), ("contract", "Contract"), ("evidence", "Evidence")];
+    private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabItem> CallTabItems = [.. CallTabs.Select(t => new BirkNext.Ui.Tabs.TabItem(t.Key, t.Label))];
+    private string Tab => CallTabs.Any(t => t.Key == TabQuery) ? TabQuery! : "request";
     private string Sort => SortQuery is "duration" or "status" ? SortQuery : "sequence";
     private int Page => Math.Max(1, PageQuery ?? 1);
     private IExecutionEvidenceApiService? Api => Services.GetService(typeof(IExecutionEvidenceApiService)) as IExecutionEvidenceApiService;
@@ -352,7 +109,7 @@
 
     private enum DeleteScope { None, Selected, Eligible, Run }
 
-    private bool _loading = true, _busy, _confirmBodies;
+    private bool _loading = true, _loadedOnce, _busy, _confirmBodies;
     private string? _error, _message, _typedConfirm, _eligibleEnvironment;
     private DeleteScope _scope;
     private readonly HashSet<Guid> _selectedRuns = [];
@@ -374,7 +131,7 @@
     protected override async Task OnParametersSetAsync()
     {
         _loading = true; _error = null; _comparison = null; _integrity = null; _confirmBodies = false;
-        if (Api is not { } api) { _error = "Test Execution & Evidence is not available in this host."; _loading = false; return; }
+        if (Api is not { } api) { _error = "Test Execution & Evidence is not available in this host."; _loading = false; _loadedOnce = true; return; }
         if (RunId is null && Area != "storage")
         {
             _detail = null; _call = null;
@@ -400,6 +157,7 @@
             }
         }
         _loading = false;
+        _loadedOnce = true;
     }
 
     private void Go(string? state = null, string? protocol = null, string? method = null, string? search = null, string? sort = null, int? page = null, string? tab = null)
@@ -505,21 +263,20 @@
     private RenderFragment DeleteConfirmation() => __builder =>
     {
         if (_scope == DeleteScope.None) return;
+        var count = ConfirmCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         <div class="xr-confirm" role="group" aria-label="Confirm deletion" data-testid="xr-delete-confirm">
             @if (_scope == DeleteScope.Eligible)
             {
-                <label>Environment
-                    <select class="form-control" data-testid="xr-eligible-env" value="@_eligibleEnvironment" @onchange="e => SetEligibleEnvironmentAsync(e.Value?.ToString())">
-                        @foreach (var env in (_runs ?? []).Select(r => r.EnvironmentId).Distinct().Order()) { <option value="@env">@env</option> }
-                    </select>
-                </label>
+                <BirkNext.Ui.Select Label="Environment" TestId="xr-eligible-env" Value="@_eligibleEnvironment" ValueChanged="SetEligibleEnvironmentAsync"
+                                    Items="@Options((_runs ?? []).Select(r => r.EnvironmentId).Distinct().Order())" />
                 @if (_eligible is { } p) { <p data-testid="xr-eligible-preview">@p.Runs finished, unprotected run(s) with @p.Calls call(s), @Bytes(p.Bytes) of stored evidence. Kept: @p.ProtectedKept protected, @p.RunningKept running.</p> }
             }
-            else if (_scope == DeleteScope.Selected) { <p>Delete @_selectedRuns.Count selected run(s) and all their calls, attempts, bodies and assertions. Protected and running runs are skipped and listed.</p> }
-            else { <p>Delete this run and all its calls, attempts, bodies and assertions. Other runs are not changed.</p> }
-            <label>Type <strong>@ConfirmCount</strong> to confirm <input class="form-control xr-narrow" data-testid="xr-delete-typed" value="@_typedConfirm" @oninput="e => _typedConfirm = e.Value?.ToString()" /></label>
-            <button type="button" class="btn-danger" data-testid="xr-delete-confirm-button" disabled="@(_busy || ConfirmCount == 0 || _typedConfirm != ConfirmCount.ToString(System.Globalization.CultureInfo.InvariantCulture))" @onclick="DeleteAsync">Delete</button>
-            <button type="button" class="btn-secondary" data-testid="xr-delete-cancel" @onclick="() => _scope = DeleteScope.None">Cancel</button>
+            else if (_scope == DeleteScope.Selected) { <p>Delete @_selectedRuns.Count selected run(s) with all their evidence. Protected and running runs are skipped.</p> }
+            else { <p>Delete this run with all its evidence. Other runs are not changed.</p> }
+            <TextInput Label="@($"Type {count} to confirm")" TestId="xr-delete-typed" Value="@_typedConfirm" ValueChanged="(string v) => _typedConfirm = v" Class="xr-narrow" />
+            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" data-testid="xr-delete-confirm-button" Disabled="@(_busy || ConfirmCount == 0 || _typedConfirm != count)"
+                    DisabledReason="@(ConfirmCount == 0 ? "Nothing to delete." : "Type the number shown first.")" OnClick="DeleteAsync">Delete</Button>
+            <Button data-testid="xr-delete-cancel" OnClick="() => _scope = DeleteScope.None">Cancel</Button>
         </div>
     };
 
@@ -569,6 +326,8 @@
 
     private void SetRetentionMode(string? value) => _retentionMode = Enum.TryParse<RetentionMode>(value, out var mode) ? mode : RetentionMode.Disabled;
 
+    private void SetRetentionPreset(string? value) { if (int.TryParse(value, out var days)) _retentionDays = days; }
+
     private async Task SaveRetentionAsync()
     {
         if (Api is not { } api) return;
@@ -596,6 +355,11 @@
         await OnParametersSetAsync();
     }
 
+    private static readonly IReadOnlyList<BirkNext.Ui.Select.Item> RetentionModes =
+        [new(nameof(RetentionMode.Disabled), "Disabled"), new(nameof(RetentionMode.Days), "Keep for a number of days")];
+
+    private static readonly IReadOnlyList<BirkNext.Ui.Select.Item> RetentionPresets = [new("7", "7"), new("30", "30"), new("90", "90")];
+
     private RenderFragment StorageView() => __builder =>
     {
         <section class="xr-card" aria-labelledby="xr-storage-heading" data-testid="xr-storage">
@@ -613,49 +377,303 @@
                 </dl>
                 <p class="xr-muted" data-testid="xr-storage-location">@u.Location @u.Note@(u.Oldest is { } o && u.Newest is { } n ? $" Oldest run {o.ToLocalTime():yyyy-MM-dd HH:mm}, newest {n.ToLocalTime():yyyy-MM-dd HH:mm}." : "")</p>
             }
-            <details class="xr-details" data-testid="xr-retention">
-                <summary>Retention</summary>
-                <p class="xr-muted">Default: disabled — nothing is deleted automatically. With a period, older finished runs become candidates; you preview them and apply it yourself. Protected and running runs are always kept.</p>
+            <Details Summary="Retention" Class="xr-details" data-testid="xr-retention">
+                <p class="xr-muted">Off by default: nothing is deleted automatically. Protected and running runs are always kept.</p>
                 <div class="xr-filters">
-                    <label>Retention
-                        <select class="form-control" data-testid="xr-retention-mode" value="@_retentionMode" @onchange="e => SetRetentionMode(e.Value?.ToString())">
-                            <option value="@RetentionMode.Disabled">Disabled</option><option value="@RetentionMode.Days">Keep for a number of days</option>
-                        </select>
-                    </label>
+                    <BirkNext.Ui.Select Label="Retention" TestId="xr-retention-mode" Value="@_retentionMode.ToString()" ValueChanged="SetRetentionMode" Items="@RetentionModes" />
                     @if (_retentionMode == RetentionMode.Days)
                     {
-                        <label>Days
-                            <select class="form-control" data-testid="xr-retention-preset" value="@(_retentionDays is 7 or 30 or 90 ? _retentionDays.ToString() : "")" @onchange="e => _retentionDays = int.TryParse(e.Value?.ToString(), out var d) ? d : _retentionDays">
-                                <option value="">Custom</option><option value="7">7</option><option value="30">30</option><option value="90">90</option>
-                            </select>
-                        </label>
-                        <label>Custom days <input type="number" min="1" max="3650" class="form-control xr-narrow" data-testid="xr-retention-days" @bind="_retentionDays" /></label>
+                        <BirkNext.Ui.Select Label="Days" TestId="xr-retention-preset" Value="@(_retentionDays is 7 or 30 or 90 ? _retentionDays.ToString() : "")" ValueChanged="SetRetentionPreset"
+                                            EmptyText="Custom" Items="@RetentionPresets" />
+                        <NumberInput TValue="int?" Label="Custom days" TestId="xr-retention-days" Value="@_retentionDays" ValueChanged="(int? v) => _retentionDays = v" Class="xr-narrow" min="1" max="3650" />
                     }
-                    <button type="button" class="btn-secondary" data-testid="xr-retention-save" disabled="@_busy" @onclick="SaveRetentionAsync">Save retention</button>
-                    <button type="button" class="btn-secondary" data-testid="xr-retention-preview" disabled="@(_busy || _retention?.Mode != RetentionMode.Days)" @onclick="PreviewRetentionAsync">Preview (dry run)</button>
+                    <Button data-testid="xr-retention-save" Disabled="@_busy" DisabledReason="Saving …" OnClick="SaveRetentionAsync">Save retention</Button>
+                    <Button data-testid="xr-retention-preview" Disabled="@(_busy || _retention?.Mode != RetentionMode.Days)" DisabledReason="Save a retention period in days first."
+                            Title="Shows what would be deleted; deletes nothing" OnClick="PreviewRetentionAsync">Preview (dry run)</Button>
                 </div>
                 @if (_retention is { UpdatedAt: { } at } saved) { <p class="xr-muted" data-testid="xr-retention-current">Saved: @(saved.Mode == RetentionMode.Days ? $"{saved.Days} days" : "disabled") · @at.ToLocalTime().ToString("yyyy-MM-dd HH:mm") by @saved.UpdatedBy</p> }
                 @if (_retentionPreview is { } p)
                 {
+                    var runs = p.Runs.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     <div class="xr-confirm" data-testid="xr-retention-result">
                         <p>@p.Explanation</p>
                         <p data-testid="xr-retention-counts">@p.Runs run(s), @p.Calls call(s), @Bytes(p.Bytes) would be deleted. Kept: @p.ProtectedKept protected, @p.RunningKept running.</p>
                         @if (p.Runs > 0)
                         {
-                            <label>Type <strong>@p.Runs</strong> to apply <input class="form-control xr-narrow" data-testid="xr-retention-typed" value="@_typedConfirm" @oninput="e => _typedConfirm = e.Value?.ToString()" /></label>
-                            <button type="button" class="btn-danger" data-testid="xr-retention-apply" disabled="@(_busy || _typedConfirm != p.Runs.ToString(System.Globalization.CultureInfo.InvariantCulture))" @onclick="ApplyRetentionAsync">Apply retention</button>
+                            <TextInput Label="@($"Type {runs} to apply")" TestId="xr-retention-typed" Value="@_typedConfirm" ValueChanged="(string v) => _typedConfirm = v" Class="xr-narrow" />
+                            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" data-testid="xr-retention-apply" Disabled="@(_busy || _typedConfirm != runs)"
+                                    DisabledReason="Type the number shown first." OnClick="ApplyRetentionAsync">Apply retention</Button>
                         }
                     </div>
                 }
-            </details>
+            </Details>
             @if (_audit is { Count: > 0 } audit)
             {
-                <details class="xr-details" data-testid="xr-audit">
-                    <summary>Audit trail</summary>
+                <Details Summary="Audit trail" Class="xr-details" data-testid="xr-audit">
                     <ul class="xr-list">@foreach (var a in audit) { <li data-testid="xr-audit-entry">@a.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @a.Action · @a.Scope · @a.Runs run(s), @a.Calls call(s), @Bytes(a.Bytes) · @a.Initiator</li> }</ul>
-                </details>
+                </Details>
             }
         </section>
+    };
+
+    private static readonly IReadOnlyList<string> StateNames = Enum.GetNames<ExecutionState>();
+
+    private RenderFragment RunHistory() => __builder =>
+    {
+        <section class="xr-card" aria-labelledby="xr-runs-heading" data-testid="xr-runs">
+            <h2 id="xr-runs-heading">Run history</h2>
+            <div class="xr-filters" role="group" aria-label="Filter runs">
+                <TextInput Label="Search" Type="search" TestId="xr-run-search" Value="@HistorySearch" Placeholder="Run name" OnChange="e => GoHistory(search: e.Value?.ToString() ?? string.Empty)" />
+                @FilterSelect("Outcome", "xr-run-filter-state", HistoryState, v => GoHistory(state: v), StateNames)
+                <TextInput Label="From" Type="date" TestId="xr-run-from" Value="@HistoryFrom" OnChange="e => GoHistory(from: e.Value?.ToString() ?? string.Empty)" />
+                <TextInput Label="To" Type="date" TestId="xr-run-to" Value="@HistoryTo" OnChange="e => GoHistory(to: e.Value?.ToString() ?? string.Empty)" />
+                <Checkbox Label="Protected only" TestId="xr-run-protected" Checked="@HistoryProtected" CheckedChanged="(bool on) => GoHistory(protectedOnly: on)" />
+            </div>
+            @if (_runs is null) { <Spinner Label="Reading saved runs …" /> }
+            else if (_runs.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="IconName.Inbox" data-testid="xr-runs-empty"
+                            Title="@(HasHistoryFilter ? "No run matches the filters." : "No runs yet.")"
+                            Message="@(HasHistoryFilter ? null : "Runs started in Contract Testing or a review appear here.")" />
+            }
+            else
+            {
+                <div class="xr-bulk" role="group" aria-label="Selected runs" data-testid="xr-bulk">
+                    <span data-testid="xr-selected-count">@_selectedRuns.Count selected</span>
+                    <Button data-testid="xr-export-selected" Disabled="@(_selectedRuns.Count == 0 || _busy)" DisabledReason="Select one or more runs first." OnClick="ExportSelectedAsync">Export selected</Button>
+                    <Button data-testid="xr-delete-selected" Disabled="@(_selectedRuns.Count == 0 || _busy)" DisabledReason="Select one or more runs first." OnClick="() => AskDelete(DeleteScope.Selected)">Delete selected…</Button>
+                    <Button data-testid="xr-delete-eligible" Disabled="@(_busy)" DisabledReason="Busy …" OnClick="AskDeleteEligibleAsync"
+                            Title="Every finished, unprotected run of one environment">Delete all eligible runs of an environment…</Button>
+                </div>
+                @DeleteConfirmation()
+                <Table Caption="Saved execution runs, newest first" Class="xr-table" data-testid="xr-runs-table">
+                    <thead><tr><th scope="col"><Checkbox AriaLabel="Select every listed run" TestId="xr-select-all" Checked="@(_runs.Count > 0 && _runs.All(r => _selectedRuns.Contains(r.RunId)))" CheckedChanged="SelectAll" /></th>
+                        <th scope="col">Run</th><th scope="col">Outcome</th><th scope="col">Calls</th><th scope="col">Attempts</th><th scope="col">Environment</th><th scope="col">Started</th><th scope="col">Protected</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _runs)
+                        {
+                            <tr data-testid="xr-run-row" data-run="@r.RunId" data-state="@r.State" data-protected="@(r.Protected ? "true" : "false")">
+                                <td><Checkbox AriaLabel="@($"Select {r.Name}")" TestId="xr-run-select" Checked="@_selectedRuns.Contains(r.RunId)" CheckedChanged="(bool on) => Toggle(r.RunId, on)" /></td>
+                                <th scope="row"><a href="@Href(run: r.RunId)" data-testid="xr-run-open">@r.Name</a></th>
+                                <td><Tag Text="@Label(r.State)" Color="@ToneColor(Tone(r.State))" /></td>
+                                <td>@r.Counts.Planned@(r.DatasetRows > 0 ? $" ({r.DatasetRows} rows)" : "")</td><td>@r.Counts.Attempts</td><td>@r.EnvironmentId</td><td>@r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td><Button Size="UiSize.Sm" data-testid="xr-run-protect" Pressed="@r.Protected" Disabled="@_busy" DisabledReason="Busy …"
+                                            Title="A protected run is kept by bulk deletion and retention" OnClick="() => ProtectAsync(r.RunId, !r.Protected)">@(r.Protected ? "Protected" : "Protect")</Button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
+            }
+        </section>
+    };
+
+    private RenderFragment RunDetail(ExecutionRunDetail d) => __builder =>
+    {
+        var run = d.Run;
+        <nav class="xr-crumbs" aria-label="Breadcrumb"><a href="@Href(clearRun: true)" data-testid="xr-back-runs">Runs &amp; Results</a> / @if (CallId is not null) { <a href="@Href(clearCall: true)" data-testid="xr-back-calls">@run.Name</a><span> / call</span> } else { <span>@run.Name</span> }</nav>
+        <section class="xr-card" aria-labelledby="xr-run-heading" data-testid="xr-run" data-state="@run.State">
+            <div class="xr-head">
+                <h2 id="xr-run-heading">@run.Name <Tag Text="@Label(run.State)" Color="@ToneColor(Tone(run.State))" data-testid="xr-run-state" />@if (run.Protected) { <Tag Text="Protected" Color="UiColor.Info" data-testid="xr-run-protected-pill" /> }</h2>
+                <div class="xr-actions">
+                    <Button Href="@Api!.ExportUrl(run.RunId)" data-testid="xr-export" download="@true">Export redacted evidence</Button>
+                    <Button data-testid="xr-verify" Disabled="@_busy" DisabledReason="Busy …" Title="Checks every stored body against its recorded SHA-256" OnClick="VerifyAsync">Verify stored evidence</Button>
+                    <Button data-testid="xr-protect" Disabled="@_busy" DisabledReason="Busy …" OnClick="() => ProtectAsync(run.RunId, !run.Protected)">@(run.Protected ? "Remove protection" : "Protect")</Button>
+                    <Button data-testid="xr-delete-run" Disabled="@(_busy || run.Protected)" DisabledReason="@(run.Protected ? "Protected runs are not deleted; remove the protection first." : "Busy …")"
+                            OnClick="() => AskDelete(DeleteScope.Run)">Delete run…</Button>
+                </div>
+            </div>
+            @if (_scope == DeleteScope.Run) { @DeleteConfirmation() }
+            @if (_integrity is { } integrity)
+            {
+                <Alert Severity="@(integrity.Intact ? AlertSeverity.Success : AlertSeverity.Danger)" data-testid="xr-integrity" data-intact="@(integrity.Intact ? "true" : "false")">
+                    @(integrity.Intact ? $"Intact: {integrity.BodiesChecked} stored body(ies) match their recorded SHA-256" : $"{integrity.Mismatches.Count} stored body(ies) do not match their recorded SHA-256: {string.Join(" ", integrity.Mismatches)}")@(integrity.BodiesRemoved > 0 ? $"; {integrity.BodiesRemoved} removed by their owner" : "").
+                </Alert>
+            }
+            <p class="xr-muted" data-testid="xr-run-meta">@run.EnvironmentId (@(run.EnvironmentType ?? "unclassified")) · @run.TargetOrigin · started @run.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")@(run.CompletedAt is { } done ? $" · {(done - run.StartedAt).TotalSeconds:0.0} s" : "") · authentication: @(run.AuthenticationMode ?? "None") · redaction @run.RedactionVersion</p>
+            <p class="xr-muted" data-testid="xr-run-identity">
+                @run.Definitions definition(s) · @(run.DatasetRows > 0 ? $"{run.DatasetRows} dataset row(s) · " : "")@(run.ChainRef is { } chain ? $"chain {chain} · " : "")@(run.ContractRefs.Count > 0 ? $"contracts {string.Join(", ", run.ContractRefs)} · " : "")@(run.StopOnFirstFailure ? "stops at the first failure · " : "")sessions: <span data-testid="xr-auth-sessions">@(run.AuthenticationSessions.Count == 0 ? "none" : string.Join(", ", run.AuthenticationSessions))</span>@(run.ReauthenticationWaitSeconds > 0 ? $" · waits up to {run.ReauthenticationWaitSeconds} s for a new sign-in" : "")
+            </p>
+            <dl class="xr-kpis" data-testid="xr-kpis">
+                @Kpi("Logical calls", run.Counts.Planned, "planned")
+                @Kpi("Attempts", run.Counts.Attempts, "attempts", run.WireTransmissions > run.Counts.Attempts ? $"{run.WireTransmissions} sent on the wire" : null)
+                @Kpi("Passed", run.Counts.Passed, "passed")
+                @Kpi("Failed", run.Counts.Failed, "failed")
+                @Kpi("Errors", run.Counts.Errors + run.Counts.TimedOut, "errors")
+                @Kpi("Blocked", run.Counts.Blocked, "blocked")
+                @Kpi("Not assessed", run.Counts.NotAssessed + run.Counts.Skipped, "notassessed")
+                @Kpi("Evidence complete", run.CallsWithCompleteEvidence, "evidence", $"of {run.Counts.Planned}")
+            </dl>
+        </section>
+
+        @if (CallId is null)
+        {
+            @ManifestPanel(run)
+            @CallList(d)
+        }
+        else if (_call is { } call)
+        {
+            @CallView(run, call)
+        }
+    };
+
+    private RenderFragment CallList(ExecutionRunDetail d) => __builder =>
+    {
+        var pages = Math.Max(1, (int)Math.Ceiling(d.TotalCalls / (double)PageSize));
+        <section class="xr-card" aria-labelledby="xr-calls-heading" data-testid="xr-calls">
+            <h2 id="xr-calls-heading">Calls <span class="xr-muted" data-testid="xr-call-count">(@d.TotalCalls)</span></h2>
+            <div class="xr-filters" role="group" aria-label="Filter calls">
+                <TextInput Label="Search" Type="search" TestId="xr-search" Value="@Search" Placeholder="Call name" OnChange="e => Go(search: e.Value?.ToString() ?? string.Empty)" />
+                @FilterSelect("Status", "xr-filter-state", State, v => Go(state: v), StateNames)
+                @FilterSelect("Type", "xr-filter-protocol", Protocol, v => Go(protocol: v), Enum.GetNames<ExecutionProtocol>())
+                @FilterSelect("Method", "xr-filter-method", Method, v => Go(method: v), ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+                @FilterSelect("Sort", "xr-sort", Sort, v => Go(sort: v), ["sequence", "duration", "status"], includeAll: false)
+            </div>
+            <Table Caption="Logical calls of the run" Class="xr-table" data-testid="xr-calls-table">
+                <thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Call</th><th scope="col">Status</th><th scope="col">HTTP</th><th scope="col">Duration</th><th scope="col">Attempts</th><th scope="col">Auth</th><th scope="col">Row / step</th></tr></thead>
+                <tbody>
+                    @foreach (var c in d.Calls)
+                    {
+                        var last = c.Attempts.LastOrDefault();
+                        <tr data-testid="xr-call-row" data-seq="@c.Sequence" data-state="@c.State">
+                            <td>@c.Sequence</td>
+                            <td>@(c.Definition.Protocol == ExecutionProtocol.GraphQl ? $"GraphQL {(c.Definition.GraphQlQuery?.TrimStart().StartsWith("mutation") == true ? "mutation" : "query")}" : c.Definition.Method)</td>
+                            <th scope="row"><a href="@Href(call: c.CallId)" data-testid="xr-call-open">@c.Definition.Name</a></th>
+                            <td><Tag Text="@Label(c.State)" Color="@ToneColor(Tone(c.State))" data-testid="xr-call-state" /></td>
+                            <td data-testid="xr-call-http">@(last?.Response?.StatusCode.ToString() ?? (last is null ? "not sent" : last.Transport.ToString()))</td>
+                            <td>@(last?.Response is { } r ? $"{r.DurationMs} ms" : "—")</td>
+                            <td data-testid="xr-call-attempts">@c.Attempts.Count</td>
+                            <td data-testid="xr-call-auth">@AuthLabel(c.Authentication)</td>
+                            <td class="xr-mono" data-testid="xr-call-row-ref">@(c.Definition.StepId is { } step ? $"step {step}" : c.Definition.DatasetRow?.Split('#').LastOrDefault() ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <nav class="xr-pager" aria-label="Pages" data-testid="xr-pager">
+                <Button data-testid="xr-prev" Disabled="@(Page <= 1)" DisabledReason="This is the first page." OnClick="() => Go(page: Page - 1)">Previous</Button>
+                <span>Page @Page of @pages</span>
+                <Button data-testid="xr-next" Disabled="@(Page * PageSize >= d.TotalCalls)" DisabledReason="This is the last page." OnClick="() => Go(page: Page + 1)">Next</Button>
+            </nav>
+        </section>
+    };
+
+    private RenderFragment CallView(ExecutionRunSummary run, ExecutionCallRecord call) => __builder =>
+    {
+        var last = call.Attempts.LastOrDefault();
+        <section class="xr-card" aria-labelledby="xr-call-heading" data-testid="xr-call" data-state="@call.State">
+            <h2 id="xr-call-heading">#@call.Sequence @call.Definition.Name <Tag Text="@Label(call.State)" Color="@ToneColor(Tone(call.State))" data-testid="xr-call-detail-state" /></h2>
+            @if (call.Reason is { } reason) { <p class="xr-muted" data-testid="xr-call-reason">@reason</p> }
+            <Tabs Items="@CallTabItems" Selected="@Tab" SelectedChanged="(string key) => Go(tab: key)" Label="Call evidence" IdPrefix="xr-tab-" PanelId="xr-tabpanel" TestIdPrefix="xr-tab-" />
+            <div id="xr-tabpanel" role="tabpanel" aria-labelledby="@($"xr-tab-{Tab}")" class="xr-panel" data-testid="xr-tabpanel" data-tab="@Tab">
+                @switch (Tab)
+                {
+                    case "response":
+                        if (last?.Response is { } resp) { @ResponseView(resp) }
+                        else { <p data-testid="xr-no-response">@(last is null ? "Not sent: this call was blocked before any request." : $"No response was received ({last.Transport}). {last.Error}")</p> }
+                        break;
+                    case "assertions":
+                        if (call.Assertions.Count == 0) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="No assertions configured" Message="This call is not assessed: never a pass by default." data-testid="xr-no-assertions" /> }
+                        else
+                        {
+                            <Table Caption="Assertion outcomes, failed first" Class="xr-table" data-testid="xr-assertions">
+                                <thead><tr><th scope="col">Outcome</th><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Why</th></tr></thead>
+                                <tbody>
+                                    @foreach (var a in call.Assertions.OrderBy(a => a.Outcome != AssertionOutcome.Failed))
+                                    {
+                                        <tr data-testid="xr-assertion" data-outcome="@a.Outcome"><td><Tag Text="@a.Outcome.ToString()" Color="@(a.Outcome == AssertionOutcome.Passed ? UiColor.Success : a.Outcome == AssertionOutcome.Failed ? UiColor.Danger : UiColor.Neutral)" /></td>
+                                            <td>@a.Kind @a.Operator @a.Target</td><td class="xr-mono">@a.Expected</td><td class="xr-mono">@(a.Actual ?? "—")</td><td>@a.Explanation</td></tr>
+                                    }
+                                </tbody>
+                            </Table>
+                        }
+                        break;
+                    case "attempts":
+                        <ol class="xr-timeline" data-testid="xr-attempts">
+                            @foreach (var at in call.Attempts)
+                            {
+                                <li data-testid="xr-attempt" data-transport="@at.Transport">
+                                    <strong>Attempt @at.AttemptNumber</strong> · @at.Transport@(at.Response is { } r ? $" · HTTP {r.StatusCode} · {r.DurationMs} ms" : "")@(at.RetryReason is { } rr ? $" · {rr}" : "")@(at.Error is { } err ? $" · {err}" : "")
+                                    <Checkbox Label="Compare" TestId="xr-compare-pick" Checked="@_picked.Contains(at.AttemptNumber)" CheckedChanged="(bool _) => Pick(at.AttemptNumber)" Class="xr-check" />
+                                </li>
+                            }
+                        </ol>
+                        @if (call.Attempts.Count == 0) { <EmptyState Compact="true" Icon="IconName.MinusCircle" Title="Not sent" Message="The call was blocked before any request." /> }
+                        <Button data-testid="xr-compare" Disabled="@(_picked.Count != 2)" DisabledReason="Pick exactly two attempts to compare." OnClick="CompareAsync">Compare selected attempts</Button>
+                        @if (_comparison is { } cmp)
+                        {
+                            <ul class="xr-list" data-testid="xr-comparison" title="Equal stored evidence does not prove equal domain state">@if (cmp.Differences.Count == 0) { <li>No differences in the stored evidence.</li> } @foreach (var x in cmp.Differences) { <li>@x</li> }</ul>
+                        }
+                        break;
+                    case "contract":
+                        @if (call.ContractValidation.Count == 0) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="No contract check for this call" Message="Not linked to a contract operation, or checks are off." data-testid="xr-contract-none" /> }
+                        @foreach (var report in call.ContractValidation)
+                        {
+                            <div class="xr-panel" data-testid="xr-contract-report" data-direction="@report.Direction" data-state="@report.State">
+                                <h3 class="xr-h3">@report.Direction · <Tag Text="@report.State.ToString()" Color="@(report.State == ContractValidationState.Valid ? UiColor.Success : report.State == ContractValidationState.Invalid ? UiColor.Danger : UiColor.Neutral)" /></h3>
+                                <p class="xr-muted">@report.Summary</p>
+                                <p class="xr-muted xr-mono">@report.ContractRef@(report.SchemaRef is { } sr ? $" · {sr}" : "")</p>
+                                @if (report.Findings.Count > 0)
+                                {
+                                    <Table Caption="Contract findings" Class="xr-table" data-testid="xr-contract-findings">
+                                        <thead><tr><th scope="col">Tier</th><th scope="col">Where</th><th scope="col">Finding</th><th scope="col">Contract</th></tr></thead>
+                                        <tbody>@foreach (var f in report.Findings) { <tr><td>@f.Tier</td><td class="xr-mono">@f.InstancePath</td><td>@f.Message</td><td class="xr-mono">@f.SchemaPath</td></tr> }</tbody>
+                                    </Table>
+                                }
+                                @if (report.Unsupported.Count > 0) { <p class="xr-muted" data-testid="xr-contract-unsupported">Not evaluated: @string.Join(", ", report.Unsupported)</p> }
+                            </div>
+                        }
+                        break;
+                    case "evidence":
+                        @EvidenceFacts(run, call, last)
+                        break;
+                    default:
+                        if (last?.Request is { } req) { @RequestView(req, call.Definition) }
+                        else { <EmptyState Compact="true" Icon="IconName.MinusCircle" Title="Not sent" Message="@($"This call was blocked before any request. {call.Reason}".Trim())" data-testid="xr-not-sent" /> }
+                        break;
+                }
+            </div>
+        </section>
+    };
+
+    private RenderFragment EvidenceFacts(ExecutionRunSummary run, ExecutionCallRecord call, ExecutionAttempt? last) => __builder =>
+    {
+        <dl class="xr-facts" data-testid="xr-evidence">
+            <div><dt>Operation</dt><dd>@(call.Definition.OperationRef ?? "not linked to a contract operation")</dd></div>
+            <div><dt>Test data</dt><dd data-testid="xr-test-data">@(call.Definition.TestDataRefs.Count > 0 ? string.Join(", ", call.Definition.TestDataRefs) : "none")</dd></div>
+            <div><dt>Source snapshot</dt><dd>@(run.SourceSnapshotId?.ToString() ?? "not recorded")</dd></div>
+            <div><dt>Environment</dt><dd>@run.EnvironmentId · @run.TargetOrigin</dd></div>
+            <div><dt>Authentication</dt><dd data-testid="xr-auth">@(run.AuthenticationMode ?? "None")@(run.AuthenticationReference is { Length: > 0 } ar && ar != "none" ? $" · {ar}" : "")</dd></div>
+            <div><dt>Authentication outcome</dt><dd data-testid="xr-call-auth-outcome">@AuthLabel(call.Authentication)@(call.Attempts.Select(a => a.AuthenticationSession).OfType<string>().Distinct().ToList() is { Count: > 0 } sessions ? $" · {string.Join(", ", sessions)}" : "")</dd></div>
+            <div><dt>Dataset row</dt><dd data-testid="xr-dataset-row">@(call.Definition.DatasetRow ?? "not data-driven")</dd></div>
+            @if (call.Definition.StepId is { } stepId) { <div><dt>Chain step</dt><dd data-testid="xr-step">@stepId@(call.Definition.DependsOn.Count > 0 ? $" · depends on {string.Join(", ", call.Definition.DependsOn)}" : "")</dd></div> }
+            <div><dt>Test revision</dt><dd data-testid="xr-definition">@(call.Definition.DefinitionVersion ?? "—")</dd></div>
+            <div><dt>Capture policy</dt><dd>@run.CapturePolicy · @run.RedactionVersion</dd></div>
+            <div><dt>Response body hash</dt><dd class="xr-mono">@(last?.Response?.Body?.Sha256 ?? "—")</dd></div>
+            <div><dt>Capture</dt><dd data-testid="xr-capture">request @(last?.Request?.Body?.Completeness.ToString() ?? (last?.Request is null ? "not sent" : "no body")) · response @(last?.Response?.Body?.Completeness.ToString() ?? "none")</dd></div>
+            <div><dt>Timing</dt><dd>Client elapsed time only; DNS/connect/TLS/first byte: not captured</dd></div>
+        </dl>
+        @if (call.Definition.ResolvedValues.Count > 0)
+        {
+            <h3 class="xr-h3">Values used</h3>
+            <Table Caption="Input values resolved for this call, with type and source" Compact="true" Class="xr-table xr-compact" data-testid="xr-resolved">
+                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Source</th><th scope="col">Value (redacted preview)</th></tr></thead>
+                <tbody>@foreach (var v in call.Definition.ResolvedValues) { <tr data-testid="xr-resolved-row"><td class="xr-mono">@v.Name</td><td>@v.Type</td><td>@v.Source</td><td class="xr-mono">@v.Preview</td></tr> }</tbody>
+            </Table>
+        }
+        @if (call.Outputs.Count > 0)
+        {
+            <h3 class="xr-h3">Outputs for later steps</h3>
+            <Table Caption="Outputs extracted from the response" Compact="true" Class="xr-table xr-compact" data-testid="xr-outputs">
+                <thead><tr><th scope="col">Output</th><th scope="col">From</th><th scope="col">Type</th><th scope="col">Value or problem</th></tr></thead>
+                <tbody>@foreach (var o in call.Outputs) { <tr data-testid="xr-output" data-found="@(o.Found ? "true" : "false")"><td class="xr-mono">@o.Name</td><td>@o.Source @o.Path</td><td>@o.Type</td><td class="xr-mono">@(o.Found ? o.Preview : o.Problem)</td></tr> }</tbody>
+            </Table>
+        }
+        @if (call.Attempts.Any(a => a.Request?.Body?.Text is not null || a.Response?.Body?.Text is not null))
+        {
+            <div class="xr-actions">
+                <Button data-testid="xr-remove-bodies" Disabled="@(_busy || run.Protected)" DisabledReason="@(run.Protected ? "Protected runs keep their bodies; remove the protection first." : "Busy …")"
+                        Title="Status, headers, sizes, hashes, assertions and outputs stay; the run's other calls are not changed" OnClick="RemoveBodiesAsync">@(_confirmBodies ? "Confirm: remove the stored bodies of this call" : "Remove stored bodies…")</Button>
+            </div>
+        }
     };
 
     private static RenderFragment KpiText(string label, string value, string key) => __builder =>
@@ -682,12 +700,11 @@
             _ => ("Currency unknown", "neutral"),
         };
         <section class="xr-card" aria-labelledby="xr-manifest-heading" data-testid="xr-manifest" data-applicability="@(a?.Applicability.ToString() ?? "Unknown")">
-            <h2 id="xr-manifest-heading">Executed against <span class="xr-pill xr-@tone" data-testid="xr-applicability">@label</span></h2>
+            <h2 id="xr-manifest-heading">Executed against <Tag Text="@label" Color="@ToneColor(tone)" data-testid="xr-applicability" /></h2>
             <p class="xr-muted" data-testid="xr-applicability-text">The @Label(run.State).ToLowerInvariant() result is unchanged. @(a?.Explanation ?? "No execution manifest was recorded for this run.")</p>
             @if (_manifest is { } m)
             {
-                <table class="xr-table" data-testid="xr-manifest-table">
-                    <caption class="visually-hidden">Definitions this run executed against</caption>
+                <Table Caption="Definitions this run executed against" Class="xr-table" data-testid="xr-manifest-table">
                     <thead><tr><th scope="col">Kind</th><th scope="col">Pinned reference</th><th scope="col">Stated by</th><th scope="col">Now</th></tr></thead>
                     <tbody>
                         @foreach (var dep in m.Dependencies)
@@ -701,7 +718,7 @@
                             </tr>
                         }
                     </tbody>
-                </table>
+                </Table>
                 <p class="xr-muted" data-testid="xr-manifest-build">BirkNext @m.Build.Version (@(m.Build.SourceCommit.Length > 12 ? m.Build.SourceCommit[..12] : m.Build.SourceCommit)) · dependency fingerprint <code>@(m.DependencyFingerprint.Length > 12 ? m.DependencyFingerprint[..12] : m.DependencyFingerprint)</code> · @m.SchemaVersion</p>
             }
         </section>
@@ -729,26 +746,37 @@
         _ => "neutral",
     };
 
+    /// <summary>The page's tone words in the kit's colours (the text always says the state; colour only supports it).</summary>
+    private static UiColor ToneColor(string tone) => tone switch
+    {
+        "ok" => UiColor.Success,
+        "bad" => UiColor.Danger,
+        "warn" => UiColor.Warning,
+        "info" => UiColor.Info,
+        _ => UiColor.Neutral,
+    };
+
     private static RenderFragment Kpi(string label, int value, string key, string? note = null) => __builder =>
     {
         <div class="xr-kpi" data-testid="@($"xr-kpi-{key}")"><dt>@label</dt><dd><span class="xr-kpi-value">@value</span>@if (note is not null) { <span class="xr-kpi-note" data-testid="xr-kpi-note">@note</span> }</dd></div>
     };
 
-    private RenderFragment Select(string label, string testId, string? value, Action<string> set, IEnumerable<string> options, bool includeAll = true) => __builder =>
+    private static IReadOnlyList<BirkNext.Ui.Select.Item> Options(IEnumerable<string> values) => [.. values.Select(v => new BirkNext.Ui.Select.Item(v, v))];
+
+    private static readonly IReadOnlyList<BirkNext.Ui.Select.Item> RangeOptions =
+        [new("1", "Last 24 hours"), new("7", "Last 7 days"), new("30", "Last 30 days"), new("90", "Last 90 days")];
+
+    private RenderFragment FilterSelect(string label, string testId, string? value, Action<string> set, IEnumerable<string> options, bool includeAll = true) => __builder =>
     {
-        <label>@label
-            <select class="form-control" data-testid="@testId" value="@(value ?? (includeAll ? "" : "sequence"))" @onchange="e => set(e.Value?.ToString() ?? string.Empty)">
-                @if (includeAll) { <option value="">All</option> }
-                @foreach (var o in options) { <option value="@o">@o</option> }
-            </select>
-        </label>
+        <BirkNext.Ui.Select Label="@label" TestId="@testId" Value="@(value ?? (includeAll ? "" : "sequence"))" ValueChanged="(string v) => set(v)"
+                            EmptyText="@(includeAll ? "All" : null)" Items="@Options(options)" />
     };
 
     private static RenderFragment Headers(List<CapturedHeader> headers, string testId) => __builder =>
     {
-        <table class="xr-table xr-compact" data-testid="@testId"><caption class="visually-hidden">Headers</caption><tbody>
+        <Table Caption="Headers" Compact="true" Class="xr-table xr-compact" data-testid="@testId"><tbody>
             @foreach (var h in headers) { <tr><th scope="row">@h.Name</th><td class="xr-mono">@h.Value@if (h.Redacted) { <span class="xr-redacted" data-testid="xr-redacted"> redacted</span> }</td></tr> }
-        </tbody></table>
+        </tbody></Table>
     };
 
     private static RenderFragment Body(CapturedBody? body, string testId) => __builder =>
@@ -798,12 +826,37 @@
 @code {
     // ── Test Execution & Evidence fragments (markup only; state and loading in ExecutionResults.razor.cs) ─────────────────────────────────────
 
-    private RenderFragment OutcomeBadge(ExplorerOutcome o, string? testId = null) => __builder =>
+    /// <summary>The template's state: a host without the evidence service is Failed; a workspace where nothing has run (no scope filter set) is the
+    /// one empty state; everything else is readable.</summary>
+    private ExplorerImportState PageState =>
+        Api is null ? ExplorerImportState.Failed
+        : RunId is null && ExplorerSourceQuery is null && Area == "overview" && _overview is { TotalRuns: 0, StaticAssessments: 0 } && !HasScopeFilter ? ExplorerImportState.NothingImported
+        : ExplorerImportState.Imported;
+
+    private bool HasScopeFilter => !string.IsNullOrEmpty(ProjectQuery) || !string.IsNullOrEmpty(EnvQuery) || !string.IsNullOrEmpty(RangeQuery);
+
+    /// <summary>The four areas are the template's tabs (links: the area lives in the URL); a run or result detail has none.</summary>
+    private IReadOnlyList<BirkNext.Ui.Tabs.TabItem>? AreaTabs => RunId is null && ExplorerSourceQuery is null
+        ? [.. Areas.Select(a => new BirkNext.Ui.Tabs.TabItem(a.Key, a.Label, Href: AreaHref(a.Key), Tip: a.Hint))]
+        : null;
+
+    /// <summary>Where tests run: the empty state's actions (this page never runs anything).</summary>
+    private RenderFragment EmptyLinks() => __builder =>
     {
-        <span class="xr-pill xr-@OutcomeTone(o)" data-testid="@(testId ?? "xr-outcome")" data-outcome="@o"><span aria-hidden="true">@OutcomeGlyph(o)</span> @OutcomeLabel(o)</span>
+        <span class="xr-empty-links" data-testid="xr-empty-links">
+            <Button Href="api-quality-review?view=contracts" Size="UiSize.Sm" data-testid="xr-go-contract-testing">Contract checks</Button>
+            <Button Href="integration-suites?area=generate" Size="UiSize.Sm" data-testid="xr-go-integration-suites">Generate Integration Test Suite</Button>
+            <Button Href="performance-test-review" Size="UiSize.Sm" data-testid="xr-go-performance">Performance Test Review</Button>
+            <Button Href="parquet-viewer" Size="UiSize.Sm" data-testid="xr-go-parquet">Parquet Quality Review</Button>
+        </span>
     };
 
-    private RenderFragment Metric(string key, string label, string value, string? note = null, string? tone = null) => __builder =>
+    private RenderFragment OutcomeBadge(ExplorerOutcome o, string? testId = null) => __builder =>
+    {
+        <Tag Text="@OutcomeLabel(o)" Icon="@OutcomeIcon(o)" Color="@ToneColor(OutcomeTone(o))" data-testid="@(testId ?? "xr-outcome")" data-outcome="@o" />
+    };
+
+    private RenderFragment MetricTile(string key, string label, string value, string? note = null, string? tone = null) => __builder =>
     {
         <div class="xr-metric @(tone is null ? "" : $"xr-metric-{tone}")" data-testid="@($"xr-metric-{key}")"><dt>@label</dt><dd><span class="xr-metric-value">@value</span>@if (note is not null) { <span class="xr-metric-note">@note</span> }</dd></div>
     };
@@ -813,52 +866,50 @@
         var down = providers.Where(p => p.State == ProviderState.Unavailable).ToList();
         if (down.Count > 0)
         {
-            <p class="xr-error" role="alert" data-testid="xr-provider-unavailable">Not shown because their store could not be read: @string.Join(", ", down.Select(p => SourceLabel(p.Source))). The other results are complete.</p>
+            <Alert Severity="AlertSeverity.Warning" data-testid="xr-provider-unavailable">Not shown because their store could not be read: @string.Join(", ", down.Select(p => SourceLabel(p.Source))). The other results are complete.</Alert>
         }
         foreach (var l in limitations) { <p class="xr-muted" data-testid="xr-limitation">@l</p> }
     };
 
+    private RenderFragment ExplorerError() => __builder =>
+    {
+        <Alert Severity="AlertSeverity.Danger" data-testid="xr-explorer-error">@_explorerError</Alert>
+    };
+
     private RenderFragment OverviewArea() => __builder =>
     {
-        if (_explorerError is not null && _overview is null) { <p class="xr-error" role="alert" data-testid="xr-explorer-error">@_explorerError</p> return; }
-        if (_overview is not { } o) { <p class="xr-muted">Loading…</p> return; }
+        if (_explorerError is not null && _overview is null) { <Alert Severity="AlertSeverity.Danger" data-testid="xr-explorer-error">@_explorerError</Alert> return; }
+        if (_overview is not { } o) { <Spinner Label="Reading execution results …" /> return; }
         <section class="xr-card" aria-labelledby="xr-overview-heading" data-testid="xr-overview">
             <h2 id="xr-overview-heading" class="visually-hidden">Execution overview</h2>
             @if (o.TotalRuns == 0 && o.StaticAssessments == 0)
             {
-                <div class="xr-empty" data-testid="xr-empty">
-                    <h3>No execution results yet.</h3>
-                    <p>Actual test results appear here after an authorized execution.</p>
-                    <ul class="xr-empty-links" data-testid="xr-empty-links">
-                        <li><a href="api-quality-review?view=contracts" data-testid="xr-go-contract-testing">Contract checks</a></li>
-                        <li><a href="integration-suites?area=generate" data-testid="xr-go-integration-suites">Generate Integration Test Suite</a></li>
-                        <li><a href="performance-test-review" data-testid="xr-go-performance">Performance Test Review</a></li>
-                        <li><a href="parquet-viewer" data-testid="xr-go-parquet">Parquet Quality Review</a></li>
-                    </ul>
-                </div>
+                <EmptyState Compact="true" Icon="IconName.Inbox" Title="No execution results in this scope." Message="Change the scope filters, or run tests where they live." data-testid="xr-empty">
+                    <Actions>@EmptyLinks()</Actions>
+                </EmptyState>
             }
             else
             {
                 <dl class="xr-metrics" data-testid="xr-primary-metrics">
-                    @Metric("total", "Total runs", o.TotalRuns.ToString(), o.RunningRuns > 0 ? $"{o.RunningRuns} running" : null)
-                    @Metric("passed", "Passed", o.PassedRuns.ToString(), null, "ok")
-                    @Metric("failed", "Failed", o.FailedRuns.ToString(), null, o.FailedRuns > 0 ? "bad" : null)
-                    @Metric("partial", "Partially verified", o.PartialRuns.ToString(), null, o.PartialRuns > 0 ? "warn" : null)
-                    @Metric("notassessed", "Not assessed", o.NotAssessedRuns.ToString(), o.BlockedRuns > 0 ? $"{o.BlockedRuns} blocked" : null)
-                    @Metric("tests", "Tests executed", o.TestsExecuted.ToString(), "passed + failed")
-                    @Metric("latest", "Latest execution", o.Latest is { } l ? Ago(l.StartedAt) : "–", o.Latest is { } l2 ? OutcomeLabel(l2.Outcome) : null)
+                    @MetricTile("total", "Total runs", o.TotalRuns.ToString(), o.RunningRuns > 0 ? $"{o.RunningRuns} running" : null)
+                    @MetricTile("passed", "Passed", o.PassedRuns.ToString(), null, "ok")
+                    @MetricTile("failed", "Failed", o.FailedRuns.ToString(), null, o.FailedRuns > 0 ? "bad" : null)
+                    @MetricTile("partial", "Partially verified", o.PartialRuns.ToString(), null, o.PartialRuns > 0 ? "warn" : null)
+                    @MetricTile("notassessed", "Not assessed", o.NotAssessedRuns.ToString(), o.BlockedRuns > 0 ? $"{o.BlockedRuns} blocked" : null)
+                    @MetricTile("tests", "Tests executed", o.TestsExecuted.ToString(), "passed + failed")
+                    @MetricTile("latest", "Latest execution", o.Latest is { } l ? Ago(l.StartedAt) : "–", o.Latest is { } l2 ? OutcomeLabel(l2.Outcome) : null)
                 </dl>
                 @if (_overviewUsage is { } u)
                 {
                     <dl class="xr-metrics xr-metrics-secondary" data-testid="xr-secondary-metrics" aria-label="REST and GraphQL execution evidence">
-                        @Metric("calls", "Logical calls", u.LogicalCalls.ToString())
-                        @Metric("attempts", "Attempts", u.Attempts.ToString())
-                        @Metric("stored", "Stored evidence", Bytes(u.StoredBytes), "measured JSON")
-                        @Metric("protected", "Protected runs", u.ProtectedRuns.ToString())
-                        @Metric("candidates", "Retention candidates", u.RetentionCandidates.ToString())
+                        @MetricTile("calls", "Logical calls", u.LogicalCalls.ToString())
+                        @MetricTile("attempts", "Attempts", u.Attempts.ToString())
+                        @MetricTile("stored", "Stored evidence", Bytes(u.StoredBytes), "measured JSON")
+                        @MetricTile("protected", "Protected runs", u.ProtectedRuns.ToString())
+                        @MetricTile("candidates", "Retention candidates", u.RetentionCandidates.ToString())
                     </dl>
                 }
-                @if (o.StaticAssessments > 0) { <p class="xr-muted" data-testid="xr-static-count">@o.StaticAssessments assessment(s) (static reviews and data-file validations) are kept apart: they are not executions and are not counted above.</p> }
+                @if (o.StaticAssessments > 0) { <p class="xr-muted" data-testid="xr-static-count">@o.StaticAssessments assessment(s) are kept apart: they are not executions and are not counted above.</p> }
             }
         </section>
         @if (o.Attention.Count > 0)
@@ -876,22 +927,19 @@
     {
         <section class="xr-card" aria-labelledby="xr-coverage-heading" data-testid="xr-coverage">
             <h2 id="xr-coverage-heading">Results by kind</h2>
-            <p class="xr-muted">Each kind has its own denominator; there is no single score across unrelated test types.</p>
-            <div class="xr-scroll">
-                <table class="xr-table">
-                    <caption class="visually-hidden">Results per kind of evidence with explicit denominators</caption>
-                    <thead><tr><th scope="col">Kind</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Partial</th><th scope="col">Not assessed</th><th scope="col">Blocked</th><th scope="col">What is missing</th></tr></thead>
-                    <tbody>
-                        @foreach (var c in rows)
-                        {
-                            <tr data-testid="xr-coverage-row" data-category="@c.Category">
-                                <th scope="row">@CategoryLabel(c.Category)<span class="xr-denominator">@c.Denominator</span></th>
-                                <td>@c.Passed</td><td>@c.Failed</td><td>@c.Partial</td><td>@c.NotAssessed</td><td>@c.Blocked</td><td>@(c.Missing ?? "–")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <p class="xr-muted">One denominator per kind.</p>
+            <Table Caption="Results per kind of evidence with explicit denominators" Class="xr-table">
+                <thead><tr><th scope="col">Kind</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Partial</th><th scope="col">Not assessed</th><th scope="col">Blocked</th><th scope="col">What is missing</th></tr></thead>
+                <tbody>
+                    @foreach (var c in rows)
+                    {
+                        <tr data-testid="xr-coverage-row" data-category="@c.Category">
+                            <th scope="row">@CategoryLabel(c.Category)<span class="xr-denominator">@c.Denominator</span></th>
+                            <td>@c.Passed</td><td>@c.Failed</td><td>@c.Partial</td><td>@c.NotAssessed</td><td>@c.Blocked</td><td>@(c.Missing ?? "–")</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
         </section>
     };
 
@@ -904,68 +952,66 @@
             </div>
             <div class="xr-runcard-side">
                 @OutcomeBadge(r.Outcome)
-                <span class="xr-runcard-counts" data-testid="xr-urun-counts" title="@($"{r.Total} {r.CountLabel}")">@r.Passed ✓ · @r.Failed ✕ · @r.NotAssessed – <span class="xr-muted">of @r.Total @r.CountLabel</span></span>
+                <span class="xr-runcard-counts" data-testid="xr-urun-counts" title="@($"{r.Total} {r.CountLabel}")">@r.Passed passed · @r.Failed failed · @r.NotAssessed not assessed <span class="xr-muted">of @r.Total @r.CountLabel</span></span>
             </div>
         </li>
     };
 
-    private RenderFragment Chip(string label, bool on, string href, string testId, string value) => __builder =>
+    /// <summary>A filter that is a link (the filter lives in the URL): pressed when on.</summary>
+    private RenderFragment FilterLink(string label, bool on, string href, string testId, string value) => __builder =>
     {
-        <a class="xr-chip @(on ? "is-on" : "")" href="@href" aria-pressed="@(on ? "true" : "false")" role="button" data-testid="@testId" data-value="@value">@label</a>
+        <Button Href="@href" Size="UiSize.Sm" Variant="@(on ? ButtonVariant.Primary : ButtonVariant.Secondary)" role="button" aria-pressed="@(on ? "true" : "false")"
+                data-testid="@testId" data-value="@value">@label</Button>
     };
 
     private RenderFragment RunsArea() => __builder =>
     {
+        var lastPage = _page is { } pg0 && RunPage * RunPageSize >= pg0.Total;
         <section class="xr-card" aria-labelledby="xr-uruns-heading" data-testid="xr-uruns">
             <div class="xr-head"><h2 id="xr-uruns-heading">Runs &amp; Results</h2>
                 <span class="xr-muted" data-testid="xr-uruns-total" role="status">@(_page is { } pg ? $"{pg.Total} result(s)" : "")</span></div>
             <div class="xr-filters" role="group" aria-label="Filter results">
-                <label>Search <input type="search" class="form-control" data-testid="xr-urun-search" value="@RunSearchQuery" placeholder="Name, ID, suite or contract" @onchange='e => GoRuns(search: e.Value?.ToString() ?? "")' /></label>
-                <label>Evidence
-                    <select class="form-control" data-testid="xr-urun-evidence" value="@(RunEvidenceQuery ?? "")" @onchange='e => GoRuns(evidence: e.Value?.ToString() ?? "")'>
-                        <option value="">Any</option>@foreach (var ev in Enum.GetValues<EvidenceCompleteness>()) { <option value="@ev">@ev</option> }
-                    </select>
-                </label>
-                <label class="xr-check xr-inline"><input type="checkbox" data-testid="xr-urun-protected" checked="@RunProtectedQuery" @onchange="e => GoRuns(prot: e.Value is true)" /> Protected only</label>
-                <label class="xr-check xr-inline"><input type="checkbox" data-testid="xr-urun-static" checked="@StaticQuery" @onchange="e => GoRuns(includeStatic: e.Value is true)" /> Include static assessments</label>
+                <TextInput Label="Search" Type="search" TestId="xr-urun-search" Value="@RunSearchQuery" Placeholder="Name, ID, suite or contract" OnChange="e => GoRuns(search: e.Value?.ToString() ?? string.Empty)" />
+                <BirkNext.Ui.Select Label="Evidence" TestId="xr-urun-evidence" Value="@(RunEvidenceQuery ?? "")" ValueChanged="(string v) => GoRuns(evidence: v)" EmptyText="Any"
+                                    Items="@Options(Enum.GetNames<EvidenceCompleteness>())" />
+                <Checkbox Label="Protected only" TestId="xr-urun-protected" Checked="@RunProtectedQuery" CheckedChanged="(bool on) => GoRuns(prot: on)" />
+                <Checkbox Label="Include static assessments" TestId="xr-urun-static" Checked="@StaticQuery" CheckedChanged="(bool on) => GoRuns(includeStatic: on)" />
             </div>
-            <div class="xr-chips" role="group" aria-label="Type" data-testid="xr-urun-types">
-                @foreach (var s in Enum.GetValues<ExplorerSource>()) { @Chip(SourceLabel(s), RunSources.Contains(s), Query(area: "runs", sources: ToggleCsv(RunSources, s), page: 1), "xr-chip-source", s.ToString()) }
+            <div class="xr-filter-row" role="group" aria-label="Type" data-testid="xr-urun-types">
+                @foreach (var s in Enum.GetValues<ExplorerSource>()) { @FilterLink(SourceLabel(s), RunSources.Contains(s), Query(area: "runs", sources: ToggleCsv(RunSources, s), page: 1), "xr-chip-source", s.ToString()) }
             </div>
-            <div class="xr-chips" role="group" aria-label="Outcome" data-testid="xr-urun-outcomes">
+            <div class="xr-filter-row" role="group" aria-label="Outcome" data-testid="xr-urun-outcomes">
                 @foreach (var o in OutcomeChips)
-                { @Chip(OutcomeLabel(o), RunOutcomes.Contains(o), Query(area: "runs", outcomes: ToggleCsv(RunOutcomes, o), page: 1), "xr-chip-outcome", o.ToString()) }
+                { @FilterLink(OutcomeLabel(o), RunOutcomes.Contains(o), Query(area: "runs", outcomes: ToggleCsv(RunOutcomes, o), page: 1), "xr-chip-outcome", o.ToString()) }
             </div>
-            @if (_explorerError is not null) { <p class="xr-error" role="alert" data-testid="xr-explorer-error">@_explorerError</p> }
-            else if (_page is null) { <p class="xr-muted">Loading…</p> }
+            @if (_explorerError is not null) { @ExplorerError() }
+            else if (_page is null) { <Spinner Label="Reading execution results …" /> }
             else if (_page.Runs.Count == 0)
             {
-                <p class="xr-muted" data-testid="xr-uruns-empty">@(_page.Total == 0 && string.IsNullOrEmpty(RunSearchQuery) && RunSources.Count == 0 && RunOutcomes.Count == 0 ? "No execution results in this scope yet." : "No result matches the filters.")</p>
+                <EmptyState Compact="true" Icon="IconName.MagnifyingGlass" data-testid="xr-uruns-empty"
+                            Title="@(_page.Total == 0 && string.IsNullOrEmpty(RunSearchQuery) && RunSources.Count == 0 && RunOutcomes.Count == 0 ? "No execution results in this scope yet." : "No result matches the filters.")" />
             }
             else
             {
-                <div class="xr-scroll">
-                    <table class="xr-table xr-results" data-testid="xr-uruns-table">
-                        <caption class="visually-hidden">Execution results, newest first</caption>
-                        <thead><tr><th scope="col">Run</th><th scope="col">Type</th><th scope="col">Started</th><th scope="col">Duration</th><th scope="col">Outcome</th>
-                            <th scope="col">Tests</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Not assessed</th><th scope="col">Environment</th><th scope="col">Evidence</th></tr></thead>
-                        <tbody>
-                            @foreach (var r in _page.Runs)
-                            {
-                                <tr data-testid="xr-urun" data-source="@r.Source" data-outcome="@r.Outcome" data-id="@r.SourceRunId" data-protected="@(r.Protected ? "true" : "false")">
-                                    <th scope="row"><a href="@DetailHref(r)" data-testid="xr-urun-open">@r.Name</a><span class="xr-subline">@r.DisplayId@(r.ProjectKey is { } pk ? $" · {pk}" : "")@(r.Protected ? " · protected" : "")</span></th>
-                                    <td>@SourceLabel(r.Source)@if (!IsExecution(r)) { <span class="xr-subline" data-testid="xr-urun-assessment">assessment</span> }</td>
-                                    <td>@Ago(r.StartedAt)</td><td>@Duration(r.DurationMs)</td><td>@OutcomeBadge(r.Outcome)</td>
-                                    <td>@r.Total <span class="xr-subline">@r.CountLabel</span></td><td>@r.Passed</td><td>@r.Failed</td><td>@r.NotAssessed</td><td>@r.EnvironmentId</td><td>@r.Evidence</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                <Table Caption="Execution results, newest first" Class="xr-table xr-results" data-testid="xr-uruns-table">
+                    <thead><tr><th scope="col">Run</th><th scope="col">Type</th><th scope="col">Started</th><th scope="col">Duration</th><th scope="col">Outcome</th>
+                        <th scope="col">Tests</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Not assessed</th><th scope="col">Environment</th><th scope="col">Evidence</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _page.Runs)
+                        {
+                            <tr data-testid="xr-urun" data-source="@r.Source" data-outcome="@r.Outcome" data-id="@r.SourceRunId" data-protected="@(r.Protected ? "true" : "false")">
+                                <th scope="row"><a href="@DetailHref(r)" data-testid="xr-urun-open">@r.Name</a><span class="xr-subline">@r.DisplayId@(r.ProjectKey is { } pk ? $" · {pk}" : "")@(r.Protected ? " · protected" : "")</span></th>
+                                <td>@SourceLabel(r.Source)@if (!IsExecution(r)) { <span class="xr-subline" data-testid="xr-urun-assessment">assessment</span> }</td>
+                                <td>@Ago(r.StartedAt)</td><td>@Duration(r.DurationMs)</td><td>@OutcomeBadge(r.Outcome)</td>
+                                <td>@r.Total <span class="xr-subline">@r.CountLabel</span></td><td>@r.Passed</td><td>@r.Failed</td><td>@r.NotAssessed</td><td>@r.EnvironmentId</td><td>@r.Evidence</td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
                 <nav class="xr-pager" aria-label="Pages" data-testid="xr-upager">
-                    <a class="btn-secondary @(RunPage <= 1 ? "is-disabled" : "")" aria-disabled="@(RunPage <= 1 ? "true" : "false")" href="@(RunPage <= 1 ? null : Query(area: "runs", page: RunPage - 1))" data-testid="xr-uprev">Previous</a>
+                    <Button Href="@(RunPage <= 1 ? null : Query(area: "runs", page: RunPage - 1))" Disabled="@(RunPage <= 1)" DisabledReason="This is the first page." data-testid="xr-uprev">Previous</Button>
                     <span data-testid="xr-upage">Page @RunPage of @Math.Max(1, (int)Math.Ceiling(_page.Total / (double)RunPageSize))</span>
-                    <a class="btn-secondary @(RunPage * RunPageSize >= _page.Total ? "is-disabled" : "")" aria-disabled="@(RunPage * RunPageSize >= _page.Total ? "true" : "false")" href="@(RunPage * RunPageSize >= _page.Total ? null : Query(area: "runs", page: RunPage + 1))" data-testid="xr-unext">Next</a>
+                    <Button Href="@(lastPage ? null : Query(area: "runs", page: RunPage + 1))" Disabled="@lastPage" DisabledReason="This is the last page." data-testid="xr-unext">Next</Button>
                 </nav>
             }
             @if (_page is { } p2) { @ProviderNotes(p2.Providers, p2.Limitations) }
@@ -981,7 +1027,7 @@
     {
         <section class="xr-card" aria-labelledby="xr-trace-heading" data-testid="xr-trace-area">
             <h2 id="xr-trace-heading">Evidence &amp; Traceability</h2>
-            <p class="xr-muted">Each result links only to references its owner recorded: contract and test versions, Test Data versions, source snapshots, suites, stages, requirements. Nothing is inferred from names or timing.</p>
+            <p class="xr-muted">Only references the owner recorded.</p>
             @if (_page is { Runs.Count: > 0 } pg)
             {
                 <ul class="xr-runlist" data-testid="xr-trace-runs">
@@ -991,13 +1037,13 @@
                             <div class="xr-runcard-main"><span class="xr-runcard-name">@r.Name</span>
                                 <span class="xr-runcard-meta">@SourceLabel(r.Source) · @Ago(r.StartedAt)@(r.SuiteRef is { } s ? $" · {s}" : "")@(r.ContractRefs.Count > 0 ? $" · {string.Join(", ", r.ContractRefs.Take(3))}" : "")</span></div>
                             <div class="xr-runcard-side">@OutcomeBadge(r.Outcome)
-                                <a class="btn-secondary xr-small" href="@DetailHref(r, "trace")" data-testid="xr-trace-open">Trace</a>
-                                @if (r.Capabilities.Contains(ExplorerCapability.Timeline)) { <a class="btn-secondary xr-small" href="@DetailHref(r, "timeline")" data-testid="xr-timeline-open">Timeline</a> }</div>
+                                <Button Href="@DetailHref(r, "trace")" Size="UiSize.Sm" data-testid="xr-trace-open">Trace</Button>
+                                @if (r.Capabilities.Contains(ExplorerCapability.Timeline)) { <Button Href="@DetailHref(r, "timeline")" Size="UiSize.Sm" data-testid="xr-timeline-open">Timeline</Button> }</div>
                         </li>
                     }
                 </ul>
             }
-            else if (_page is not null) { <p class="xr-muted" data-testid="xr-trace-empty">No results in this scope to trace yet.</p> }
+            else if (_page is not null) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="No results in this scope to trace yet." data-testid="xr-trace-empty" /> }
         </section>
         @if (_overview is { Coverage.Count: > 0 } o) { @CoverageTable(o.Coverage) }
     };
@@ -1007,42 +1053,37 @@
         <nav class="xr-crumbs" aria-label="Breadcrumb"><a href="@AreaHref("runs")" data-testid="xr-back-uruns">Runs &amp; Results</a> / <span>@(_unified?.Run.Name ?? id)</span></nav>
         if (_unified is not { } d)
         {
-            if (_explorerError is not null) { <p class="xr-error" role="alert" data-testid="xr-explorer-error">@_explorerError</p> }
-            else { <p class="xr-muted">Loading…</p> }
+            if (_explorerError is not null) { @ExplorerError() }
+            else { <Spinner Label="Opening the result …" /> }
             return;
         }
         var r = d.Run;
         <section class="xr-card" aria-labelledby="xr-udetail-heading" data-testid="xr-udetail" data-source="@r.Source" data-outcome="@r.Outcome">
             <div class="xr-head">
-                <h2 id="xr-udetail-heading">@r.Name @OutcomeBadge(r.Outcome, "xr-udetail-outcome")@if (r.Protected) { <span class="xr-pill xr-info">Protected</span> }</h2>
+                <h2 id="xr-udetail-heading">@r.Name @OutcomeBadge(r.Outcome, "xr-udetail-outcome")@if (r.Protected) { <Tag Text="Protected" Color="UiColor.Info" /> }</h2>
                 <div class="xr-actions">
-                    @if (d.ExecutionRunId is { } runId) { <a class="btn-primary" href="@($"execution-results?run={runId}")" data-testid="xr-open-calls">Calls, request &amp; response</a> }
-                    @if (Explorer is { } ex) { <a class="btn-secondary" href="@ex.ReportUrl(r.Source, r.SourceRunId)" download data-testid="xr-report">Download report</a> }
-                    <a class="btn-secondary" href="@r.OwnerHref" data-testid="xr-owner">Open in @r.OwnerLabel</a>
+                    @if (d.ExecutionRunId is { } runId) { <Button Variant="ButtonVariant.Primary" Href="@($"execution-results?run={runId}")" data-testid="xr-open-calls">Calls, request &amp; response</Button> }
+                    @if (Explorer is { } ex) { <Button Href="@ex.ReportUrl(r.Source, r.SourceRunId)" data-testid="xr-report" download="@true">Download report</Button> }
+                    <Button Href="@r.OwnerHref" data-testid="xr-owner">Open in @r.OwnerLabel</Button>
                 </div>
             </div>
             <p class="xr-muted" data-testid="xr-udetail-meta">@SourceLabel(r.Source) (@CategoryLabel(r.Category)@(IsExecution(r) ? "" : " — an assessment, not an execution")) · owner status <strong>@r.SourceStatus</strong> · started @Ago(r.StartedAt) · @Duration(r.DurationMs) · environment @(r.EnvironmentId.Length > 0 ? r.EnvironmentId : "not recorded") · project @(r.ProjectKey ?? "not recorded")@(r.SuiteRef is { } sr ? $" · {sr}" : "")</p>
             @if (r.OutcomeReason is { Length: > 0 } why) { <p data-testid="xr-udetail-reason">@why</p> }
             <dl class="xr-metrics">
-                @Metric("u-total", Cap(r.CountLabel), r.Total.ToString())
-                @Metric("u-passed", "Passed", r.Passed.ToString(), null, "ok")
-                @Metric("u-failed", "Failed", r.Failed.ToString(), null, r.Failed > 0 ? "bad" : null)
-                @Metric("u-notassessed", "Not assessed", r.NotAssessed.ToString())
-                @Metric("u-evidence", "Evidence", r.Evidence.ToString())
+                @MetricTile("u-total", Cap(r.CountLabel), r.Total.ToString())
+                @MetricTile("u-passed", "Passed", r.Passed.ToString(), null, "ok")
+                @MetricTile("u-failed", "Failed", r.Failed.ToString(), null, r.Failed > 0 ? "bad" : null)
+                @MetricTile("u-notassessed", "Not assessed", r.NotAssessed.ToString())
+                @MetricTile("u-evidence", "Evidence", r.Evidence.ToString())
             </dl>
-            <div class="xr-tabs" role="tablist" aria-label="Result details">
-                @foreach (var (key, label) in DetailTabs(d))
-                {
-                    <a role="tab" href="@UnifiedDetailHref(key)" aria-selected="@(DetailTab == key ? "true" : "false")" class="xr-tab @(DetailTab == key ? "is-active" : "")" data-testid="@($"xr-dtab-{key}")">@label</a>
-                }
-            </div>
+            <Tabs Items="@DetailTabItems(d)" Selected="@DetailTab" Label="Result details" TestIdPrefix="xr-dtab-" />
             <div role="tabpanel" class="xr-panel" data-testid="xr-dpanel" data-tab="@DetailTab">
                 @if (DetailTab == "items")
                 {
                     <ol class="xr-items" data-testid="xr-items">
                         @foreach (var item in d.Items)
                         {
-                            <li data-testid="xr-item" data-outcome="@item.Outcome"><strong>@item.Name</strong> <span class="xr-pill xr-neutral">@item.Kind</span> <span class="xr-pill xr-@ItemTone(item.Outcome)">@item.Outcome</span>
+                            <li data-testid="xr-item" data-outcome="@item.Outcome"><strong>@item.Name</strong> <Tag Text="@item.Kind" /> <Tag Text="@item.Outcome" Color="@ToneColor(ItemTone(item.Outcome))" />
                                 @if (item.DurationMs is { } ms) { <span class="xr-muted"> · @Duration(ms)</span> }
                                 @if (item.Detail is { Length: > 0 } det) { <span class="xr-subline">@det</span> }</li>
                         }
@@ -1055,7 +1096,7 @@
                         {
                             <li data-testid="xr-tl-event" data-observed="@(t.At is null ? "false" : "true")" data-outcome="@t.Outcome">
                                 <span class="xr-tl-time">@(t.At is { } at ? at.ToLocalTime().ToString("HH:mm:ss.fff") : "not observed")</span>
-                                <span class="xr-tl-stage">@t.Stage</span><span>@t.Action</span><span class="xr-pill xr-@ItemTone(t.Outcome)">@t.Outcome</span>
+                                <span class="xr-tl-stage">@t.Stage</span><span>@t.Action</span><Tag Text="@t.Outcome" Color="@ToneColor(ItemTone(t.Outcome))" />
                                 <span class="xr-subline">@(t.EvidenceRef is { } er ? $"evidence {er} · " : "")correlation: @t.Correlation</span>
                             </li>
                         }
@@ -1063,14 +1104,13 @@
                 }
                 else if (DetailTab == "trace")
                 {
-                    @if (d.Traceability.Count == 0) { <p class="xr-muted" data-testid="xr-trace-none">The owner recorded no references for this result.</p> }
+                    @if (d.Traceability.Count == 0) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="No recorded references" Message="The owner recorded no references for this result." data-testid="xr-trace-none" /> }
                     else
                     {
-                        <table class="xr-table" data-testid="xr-trace">
-                            <caption class="visually-hidden">Recorded references of this result</caption>
+                        <Table Caption="Recorded references of this result" Class="xr-table" data-testid="xr-trace">
                             <thead><tr><th scope="col">Kind</th><th scope="col">Reference</th><th scope="col">Relationship</th></tr></thead>
                             <tbody>@foreach (var t in d.Traceability) { <tr data-testid="xr-trace-row" data-kind="@t.Kind"><td>@t.Kind</td><td class="xr-mono">@if (t.Href is { } h) { <a href="@h">@t.Reference</a> } else { @t.Reference }</td><td>@t.Relationship</td></tr> }</tbody>
-                        </table>
+                        </Table>
                     }
                 }
                 else if (DetailTab == "technical")
@@ -1092,8 +1132,9 @@
             </div>
             @if (d.Limitations.Count > 0)
             {
-                <details class="xr-details" data-testid="xr-udetail-limitations" open="@(r.Outcome is not ExplorerOutcome.Passed)"><summary>Limitations (@d.Limitations.Count)</summary>
-                    <ul class="xr-list">@foreach (var l in d.Limitations) { <li>@l</li> }</ul></details>
+                <Details Summary="@($"Limitations ({d.Limitations.Count})")" Open="@(r.Outcome is not ExplorerOutcome.Passed)" Class="xr-details" data-testid="xr-udetail-limitations">
+                    <ul class="xr-list">@foreach (var l in d.Limitations) { <li>@l</li> }</ul>
+                </Details>
             }
         </section>
     };
@@ -1102,28 +1143,30 @@
     {
         <div class="xr-compare" data-testid="xr-ucompare">
             <h3 class="xr-h3">Compare with an earlier run</h3>
-            @if (_compareCandidates is not { Count: > 0 } candidates) { <p class="xr-muted" data-testid="xr-ucompare-none">No other run of the same definition in this environment.</p> }
+            @if (_compareCandidates is not { Count: > 0 } candidates) { <EmptyState Compact="true" Icon="IconName.Inbox" Title="Nothing to compare with" Message="No other run of the same definition in this environment." data-testid="xr-ucompare-none" /> }
             else
             {
-                <ul class="xr-chips" data-testid="xr-ucompare-candidates">
-                    @foreach (var c in candidates) { <li><a class="xr-chip @(CompareQuery == c.SourceRunId ? "is-on" : "")" href="@DetailHref(d.Run, "summary", c.SourceRunId)" data-testid="xr-ucompare-pick">@Ago(c.StartedAt) · @OutcomeLabel(c.Outcome)</a></li> }
-                </ul>
+                <div class="xr-filter-row" role="group" aria-label="Earlier runs" data-testid="xr-ucompare-candidates">
+                    @foreach (var c in candidates) { @FilterLink($"{Ago(c.StartedAt)} · {OutcomeLabel(c.Outcome)}", CompareQuery == c.SourceRunId, DetailHref(d.Run, "summary", c.SourceRunId), "xr-ucompare-pick", c.SourceRunId) }
+                </div>
             }
             @if (_compareResult is { } cmp)
             {
-                if (!cmp.Comparable) { <p class="xr-error" data-testid="xr-ucompare-refused">Not comparable: @string.Join(" ", cmp.Reasons)</p> }
+                if (!cmp.Comparable) { <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="xr-ucompare-refused">Not comparable: @string.Join(" ", cmp.Reasons)</Alert> }
                 else
                 {
-                    <table class="xr-table" data-testid="xr-ucompare-table">
-                        <caption class="visually-hidden">Changes from the earlier run to this one</caption>
+                    <Table Caption="Changes from the earlier run to this one" Class="xr-table" data-testid="xr-ucompare-table">
                         <thead><tr><th scope="col">Test</th><th scope="col">Earlier</th><th scope="col">This run</th><th scope="col">Change</th><th scope="col">Detail</th></tr></thead>
                         <tbody>@foreach (var row in cmp.Rows) { <tr data-testid="xr-ucompare-row" data-change="@row.Change"><td>@row.Name</td><td>@(row.Baseline ?? "–")</td><td>@(row.Current ?? "–")</td><td>@row.Change</td><td>@(row.Detail ?? "")</td></tr> }</tbody>
-                    </table>
+                    </Table>
                 }
                 foreach (var l in cmp.Limitations) { <p class="xr-muted">@l</p> }
             }
         </div>
     };
+
+    private IReadOnlyList<BirkNext.Ui.Tabs.TabItem> DetailTabItems(ExplorerRunDetail d) =>
+        [.. DetailTabs(d).Select(t => new BirkNext.Ui.Tabs.TabItem(t.Key, t.Label, Href: UnifiedDetailHref(t.Key)))];
 
     private static IEnumerable<(string Key, string Label)> DetailTabs(ExplorerRunDetail d)
     {

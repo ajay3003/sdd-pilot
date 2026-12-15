@@ -187,7 +187,8 @@ public sealed class HelpCenterTests : BunitContext
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), "<(?:BirkNext\\.Web\\.Components\\.)?HelpLink Topic=\"([^\"]+)\"").Select(m => (File: Path.GetFileName(f), Topic: m.Groups[1].Value)))
             .ToList();
         // 2026-12-15: UI Test Automation and Backup & Transfer link their guide article through the ReadinessPage template (GuideHref) now.
-        uses.Select(u => u.File).Should().Contain(["IntegrationSuitesPage.razor", "ExecutionResults.razor", "ApplicationBuildCard.razor"]);
+        // Test Execution & Evidence links it through the ExplorerPage template (GuideHref) since the remaining-explorers migration.
+        uses.Select(u => u.File).Should().Contain(["IntegrationSuitesPage.razor", "ApplicationBuildCard.razor"]);
         // Dynamic topics (@expr) come from RecommendedActionHelp / ProjectQualityStages, whose every topic is checked in ProjectQualityTests.
         uses = [.. uses.Where(u => !u.Topic.StartsWith('@'))];
         uses.Should().OnlyContain(u => UserGuideContent.TopicFor(u.Topic) != null, string.Join(", ", uses.Where(u => UserGuideContent.TopicFor(u.Topic) == null)));
