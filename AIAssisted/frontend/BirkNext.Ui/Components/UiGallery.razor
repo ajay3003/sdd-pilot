@@ -247,6 +247,12 @@
             </Action>
             <Results><p>Latest run 13.12 14:02 · 3 findings.</p></Results>
         </ReadinessPage>
+        <ReadinessPage Title="Workspace example" TitleTestId="gallery-workspace-title" Purpose="Review evidence from the selected workspace." GuideHref="#klarhet" Report="@_galleryReady" TestIdPrefix="gallery-rp-workspace">
+            <Navigation><p>Workspace stages: <a href="#">Plan</a> · <a href="#">Review</a></p></Navigation>
+            <Notices><Alert Severity="AlertSeverity.Info" Live="false">This notice applies to every view.</Alert></Notices>
+            <Setup><p>Select the evidence to review.</p></Setup>
+            <Action Context="action"><Button Variant="ButtonVariant.Primary" Disabled="@(action.DisabledReason is not null)" DisabledReason="@action.DisabledReason">Run</Button></Action>
+        </ReadinessPage>
     </Card>
 
     <Card Title="ExplorerPage" Icon="IconName.FolderFile" Description="The explorer template: title with the source badge and «changed since the previous import», one purpose line, one import state (nothing imported, importing, imported with a ⋯ menu, stale, failed, format not supported), then toolbar, navigation beside the content, details." data-ui-component="ExplorerPage">
