@@ -526,6 +526,26 @@
             @foreach (var icon in Enum.GetValues<IconName>()) { <span class="ui-gallery-icon" title="@icon"><Icon Name="icon" /><span>@icon</span></span> }
         </div>
     </Card>
+
+    @* ── 2026-12-15 ReviewPage + Diagram (the review template job; one self-contained block, sample data in ReviewGallerySample.cs) ── *@
+    <Card Title="Diagram" Icon="IconName.Branching" Description="The kit diagram, built from data: nodes in columns by depth, edges as arrows, a count per node; a click selects a node (a review filters its findings)." data-ui-component="Diagram">
+        <Diagram Nodes="@ReviewGallerySample.Nodes" Edges="@ReviewGallerySample.Edges" Label="Example relations" TestId="gallery-diagram"
+                 Counts="@(new Dictionary<string, int> { ["orders"] = 2 })" />
+    </Card>
+
+    <Card Title="ReviewPage" Icon="IconName.MagnifyingGlass" Description="The review template on top of ReadinessPage: evidence and limit badges, the one pill, purpose, What was reviewed, scope, the one card, Run, the summary from the findings, merged findings by severity and area, extras, earlier runs." data-ui-component="ReviewPage">
+        <ReviewPage Title="Example review" Evidence="@(["YARP"])" EvidenceLimits="@(["Bicep"])" Purpose="Checks routes and timeouts before a release." GuideHref="#reviews"
+                    Report="@_galleryReady" TestIdPrefix="gallery-rv" DiagramNodes="@ReviewGallerySample.Nodes" DiagramEdges="@ReviewGallerySample.Edges"
+                    Findings="@ReviewGallerySample.Findings" Coverage="@ReviewGallerySample.Coverage" ResultIdentity="QA · 14 Dec 2026 12:00" HistoryCount="2" CompareHref="#reviews">
+            <Scope><p>Environment filter: QA, TEST.</p></Scope>
+            <Advanced><p>Timeout threshold: 30 s.</p></Advanced>
+            <Action Context="action">
+                <Button Variant="ButtonVariant.Primary" Disabled="@(action.DisabledReason is not null)" DisabledReason="@action.DisabledReason">Run review</Button>
+            </Action>
+            <History><p>14 Dec 12:00 · 3 findings. 13 Dec 09:00 · 4 findings.</p></History>
+        </ReviewPage>
+        <ReviewPage Title="Partly checked review" Findings="@ReviewGallerySample.NoFindings" Coverage="@ReviewGallerySample.PartialNoFindingsCoverage" TestIdPrefix="gallery-rv-partial" />
+    </Card>
 </div>
 
 @code {

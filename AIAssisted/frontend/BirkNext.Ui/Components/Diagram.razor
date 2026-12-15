@@ -1,0 +1,150 @@
+@* 2026-12-15 (ui-rules.md rule 13, «dynamic diagrams»): the kit diagram, built from data (nodes and edges the page reads from the analysed code),
+   never drawn by hand. Nodes are placed in columns by their depth along the edges (a source on the left, what it reaches to the right); each node
+   is a focusable button (Enter or Space), so a click can filter what the page shows (ReviewPage filters its findings). A count beside a node says
+   how many items concern it. Long labels are shortened, the full label is the node's tooltip and accessible name. *@
+<div class="@UiClass.Join("ui-diagram", Class)" data-ui-diagram data-testid="@TestId" @attributes="AdditionalAttributes">
+    @if (Nodes.Count == 0)
+    {
+        <p class="ui-diagram-empty" data-testid="@Part("empty")">@EmptyText</p>
+    }
+    else
+    {
+        var placement = Layout();
+        <svg class="ui-diagram-svg" role="group" aria-label="@Label" viewBox="@($"0 0 {placement.Width} {placement.Height}")" width="@(placement.Width)" height="@(placement.Height)" focusable="false">
+            <defs>
+                <marker id="@ArrowId" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" class="ui-diagram-arrow" />
+                </marker>
+            </defs>
+            @foreach (var edge in Edges)
+            {
+                if (!placement.Places.TryGetValue(edge.From, out var from) || !placement.Places.TryGetValue(edge.To, out var to)) continue;
+                var x1 = from.X + NodeWidth; var y1 = from.Y + NodeHeight / 2;
+                var x2 = to.X; var y2 = to.Y + NodeHeight / 2;
+                if (to.X <= from.X) { x1 = from.X + NodeWidth / 2; y1 = from.Y + NodeHeight; x2 = to.X + NodeWidth / 2; y2 = to.Y; }
+                var mid = (x1 + x2) / 2;
+                <path class="@UiClass.Join("ui-diagram-edge", IsActive(edge) ? "is-active" : null)" d="@Fmt($"M {x1} {y1} C {mid} {y1}, {mid} {y2}, {x2} {y2}")"
+                      marker-end="@($"url(#{ArrowId})")" data-from="@edge.From" data-to="@edge.To"><title>@EdgeTitle(edge)</title></path>
+            }
+            @foreach (var node in Nodes)
+            {
+                var place = placement.Places[node.Id];
+                var selected = node.Id == Selected;
+                var count = Counts?.GetValueOrDefault(node.Id) ?? 0;
+                <g class="@UiClass.Join("ui-diagram-node", selected ? "is-selected" : null, node.Color is { } c ? $"ui-color-{UiClass.Color(c)}" : null)"
+                   transform="@Fmt($"translate({place.X} {place.Y})")" role="button" tabindex="0" aria-pressed="@(selected ? "true" : "false")"
+                   aria-label="@NodeName(node, count)" data-node="@node.Id" data-testid="@Part("node")"
+                   @onclick="() => SelectAsync(node.Id)" @onkeydown="e => KeyAsync(e, node.Id)">
+                    <title>@NodeName(node, count)</title>
+                    <rect class="ui-diagram-box" width="@NodeWidth" height="@NodeHeight" rx="6" />
+                    @SvgText("ui-diagram-label", 10, NodeHeight / 2, Short(node.Label))
+                    @if (count > 0)
+                    {
+                        <circle class="ui-diagram-count" cx="@NodeWidth" cy="0" r="10" />
+                        @SvgText("ui-diagram-count-text", NodeWidth, 0, count > 99 ? "99+" : count.ToString(), "middle")
+                    }
+                </g>
+            }
+        </svg>
+    }
+</div>
+
+@code {
+    /// <summary>One box of the diagram: its id, the label, an optional kind (said in the tooltip), tooltip and colour.</summary>
+    public sealed record DiagramNode(string Id, string Label, string? Kind = null, string? Tip = null, UiColor? Color = null);
+
+    /// <summary>A relation from one node to another, with an optional label (its tooltip).</summary>
+    public sealed record DiagramEdge(string From, string To, string? Label = null);
+
+    public const int NodeWidth = 176, NodeHeight = 40, ColumnGap = 56, RowGap = 18, Margin = 12, MaxLabel = 22;
+
+    [Parameter, EditorRequired] public IReadOnlyList<DiagramNode> Nodes { get; set; } = [];
+    [Parameter] public IReadOnlyList<DiagramEdge> Edges { get; set; } = [];
+    /// <summary>The selected node (a click selects it, a second click clears the selection).</summary>
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string?> SelectedChanged { get; set; }
+    /// <summary>A count per node id (e.g. findings), shown as a small badge.</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Counts { get; set; }
+    /// <summary>The diagram's accessible name.</summary>
+    [Parameter] public string Label { get; set; } = "Diagram";
+    [Parameter] public string EmptyText { get; set; } = "Nothing to draw yet.";
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string ArrowId = $"ui-diagram-arrow-{Guid.NewGuid():N}";
+
+    private sealed record Place(int X, int Y);
+    private sealed record Placement(IReadOnlyDictionary<string, Place> Places, int Width, int Height);
+
+    /// <summary>Columns by depth (the longest path from a node without incoming edges; cycles stop at the first repeat), rows in the given order.</summary>
+    private Placement Layout()
+    {
+        var ids = Nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        var incoming = Edges.Where(e => ids.Contains(e.From) && ids.Contains(e.To) && e.From != e.To).ToLookup(e => e.To, e => e.From);
+        var depth = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Depth(string id, HashSet<string> path)
+        {
+            if (depth.TryGetValue(id, out var known)) return known;
+            if (!path.Add(id)) return 0;
+            var d = incoming[id].Select(from => Depth(from, path) + 1).DefaultIfEmpty(0).Max();
+            path.Remove(id);
+            return depth[id] = d;
+        }
+        foreach (var node in Nodes) Depth(node.Id, new HashSet<string>(StringComparer.Ordinal));
+        var rows = new Dictionary<int, int>();
+        var places = new Dictionary<string, Place>(StringComparer.Ordinal);
+        foreach (var node in Nodes)
+        {
+            if (places.ContainsKey(node.Id)) continue;
+            var column = depth.GetValueOrDefault(node.Id);
+            var row = rows.GetValueOrDefault(column);
+            rows[column] = row + 1;
+            places[node.Id] = new Place(Margin + column * (NodeWidth + ColumnGap), Margin + row * (NodeHeight + RowGap));
+        }
+        var columns = rows.Count == 0 ? 1 : rows.Keys.Max() + 1;
+        var maxRows = rows.Count == 0 ? 1 : rows.Values.Max();
+        return new Placement(places, Margin * 2 + columns * NodeWidth + (columns - 1) * ColumnGap + 12, Margin * 2 + maxRows * NodeHeight + (maxRows - 1) * RowGap);
+    }
+
+    private bool IsActive(DiagramEdge edge) => Selected is not null && (edge.From == Selected || edge.To == Selected);
+
+    private string EdgeTitle(DiagramEdge edge)
+    {
+        string Name(string id) => Nodes.FirstOrDefault(n => n.Id == id)?.Label ?? id;
+        return edge.Label is { Length: > 0 } label ? $"{Name(edge.From)} → {Name(edge.To)}: {label}" : $"{Name(edge.From)} → {Name(edge.To)}";
+    }
+
+    private static string NodeName(DiagramNode node, int count)
+    {
+        var name = node.Kind is { Length: > 0 } kind ? $"{node.Label} ({kind})" : node.Label;
+        if (node.Tip is { Length: > 0 } tip) name += $": {tip}";
+        return count > 0 ? $"{name} · {count}" : name;
+    }
+
+    private static string Short(string label) => label.Length <= MaxLabel ? label : label[..(MaxLabel - 1)] + "…";
+
+    private static string Fmt(FormattableString s) => FormattableString.Invariant(s);
+
+    private async Task SelectAsync(string id) => await SelectedChanged.InvokeAsync(id == Selected ? null : id);
+
+    private async Task KeyAsync(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e, string id)
+    {
+        if (e.Key is "Enter" or " ") await SelectAsync(id);
+    }
+
+    /// <summary>An SVG text element (Razor reserves the text tag, so it is built here).</summary>
+    private static RenderFragment SvgText(string css, int x, int y, string content, string? anchor = null) => builder =>
+    {
+        builder.OpenElement(0, "text");
+        builder.AddAttribute(1, "class", css);
+        builder.AddAttribute(2, "x", x.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.AddAttribute(3, "y", y.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.AddAttribute(4, "dominant-baseline", "central");
+        if (anchor is not null) builder.AddAttribute(5, "text-anchor", anchor);
+        builder.AddContent(6, content);
+        builder.CloseElement();
+    };
+
+    private string? Part(string part) => TestId is { Length: > 0 } prefix ? $"{prefix}-{part}" : null;
+}

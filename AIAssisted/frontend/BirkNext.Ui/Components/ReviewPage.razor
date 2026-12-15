@@ -1,0 +1,382 @@
+@* 2026-12-15 (user: «Similarly, a review template common to all review pages»): the kit page template for every review page. Rules:
+   AIAssisted/docs/ui-rules.md (rule 0). It COMPOSES ReadinessPage (the title row with the evidence badges and the ONE ReadinessPill, the purpose line
+   with the guide link, the ONE ReadinessCard and the Action with its disabled reason all come from there) and fixes the review layout in it:
+     1. title row: the generic title + evidence badges (what was detected) + the types that could not be read (a limit tag each) + the pill;
+     2. one purpose line (at most 15 words, a DEBUG check) + the guide link;
+     3. «What was reviewed»: the kit Diagram built from the analysed code; a click on a node filters the findings; folded when there are no relations;
+     4. Scope (the shared pickers; QA upper case, never production), then the folded advanced settings;
+     5. the ReadinessCard → the Action (Run review / Check again);
+     6. the result summary: the engine's state + kit MetricGroup by severity + coverage («Checked X of Y», «not checked: why»), from the SAME findings
+        list as 7 (ReviewFindings.Summarize), so it is never greener than the details; no findings with partial coverage is «Ready with limits»;
+     7. findings: kit cards grouped by severity, then by area; each card a short title + severity badge + environment badges + one fix, the evidence
+        in a «Where this comes from» fold-out (SourceRef); identical findings across environments are one card (ReviewFindings.Merge); an empty
+        severity group is one muted line;
+     8. the review's own extras (Contract Testing, Kjør som, testplans …) as kit Tabs through a slot;
+     9. history: the latest runs + «Compare» (CompareHref, where the review has a compare view), in a fold-out.
+   Built-in guarantees: one readiness, no banner per tab, the summary = the findings, the text budget, no flicker (the state is the reported one;
+   fold-outs are kit Details), no product names in the title (they are evidence), severity colours from the kit. *@
+<ReadinessPage Title="@Title" Evidence="@Evidence" Purpose="@Purpose" GuideHref="@GuideHref" GuideTitle="@GuideTitle" GuideText="@GuideText"
+               Report="@Report" OnPillClick="OnPillClick" OnCheckAgain="OnCheckAgain" OnFix="OnFix" CardGuideHref="@CardGuideHref" CardContent="@CardContent"
+               Latest="@Latest" LatestHref="@LatestHref" LatestLinkText="@LatestLinkText"
+               Loading="@Loading" LoadingText="@LoadingText" Error="@Error" Empty="@Empty" Action="@Action" ActionDisabledReason="@ActionDisabledReason"
+               Language="@Language" TestIdPrefix="@TestIdPrefix" Class="@UiClass.Join("ui-review-page", Class)" data-ui-review-page @attributes="AdditionalAttributes">
+    <TitleContent>
+        @if (EvidenceLimits is { Count: > 0 } limits)
+        {
+            <span class="ui-review-evidence-limits" data-testid="@Part("evidence-limits")">
+                @foreach (var limit in limits)
+                {
+                    <Tag Text="@limit" Variant="TagVariant.Outline" Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="@T("Found, but this review cannot read it: a limit of the review")" data-ui-evidence-limit="@limit" />
+                }
+            </span>
+        }
+        @TitleContent
+    </TitleContent>
+    <Setup>
+        @if (DiagramNodes is { Count: > 0 } nodes)
+        {
+            <Details Summary="@(DiagramTitle ?? T("What was reviewed"))" Icon="IconName.Branching" Open="@_diagramOpen" OpenChanged="v => _diagramOpen = v"
+                     SummaryTestId="@Part("what-reviewed-toggle")" Class="ui-review-reviewed" data-testid="@Part("what-reviewed")" data-relations="@(HasRelations ? "true" : "false")">
+                <Diagram Nodes="@nodes" Edges="@(DiagramEdges ?? [])" Selected="@_node" SelectedChanged="NodeChangedAsync" Counts="@NodeCounts"
+                         Label="@(DiagramTitle ?? T("What was reviewed"))" TestId="@Part("diagram")" />
+            </Details>
+        }
+        @if (Scope is not null) { <div class="ui-review-scope" data-ui-slot="scope" data-testid="@Part("scope")">@Scope</div> }
+        @if (Advanced is not null)
+        {
+            <Details Summary="@(AdvancedTitle ?? T("Advanced settings"))" Icon="IconName.Cog" Open="@_advancedOpen" OpenChanged="v => _advancedOpen = v"
+                     SummaryTestId="@Part("advanced-toggle")" Class="ui-review-advanced" data-testid="@Part("advanced")">@Advanced</Details>
+        }
+    </Setup>
+    <Results>
+        @if (Findings is not null)
+        {
+            var summary = Summary;
+            <section class="ui-review-summary" aria-label="@T("Result")" data-ui-review-summary data-state="@summary.State" data-testid="@Part("summary")">
+                <div class="ui-review-summary-head">
+                    <Tag Text="@StateLabel(summary.State)" Color="@ReadinessReport.ColorOf((ToolReadinessState)(int)summary.State)" Icon="@ReadinessReport.IconOf((ToolReadinessState)(int)summary.State)"
+                         Title="@summary.Line" data-testid="@Part("summary-state")" />
+                    <span class="ui-review-summary-line" data-testid="@Part("summary-line")">@SummaryLine(summary)</span>
+                    @if (ResultIdentity is { Length: > 0 } identity) { <span class="ui-review-identity" data-testid="@Part("result-identity")">@identity</span> }
+                </div>
+                <MetricGroup Label="@T("Findings by severity")" data-testid="@Part("metrics")">
+                    @foreach (var severity in ReviewFindings.SeverityOrder.Where(s => s != ReviewSeverity.Info || summary.Counts[s] > 0))
+                    {
+                        <Metric Label="@SeverityLabel(severity)" Value="@summary.Counts[severity].ToString()" data-severity="@severity" data-testid="@Part("metric")"
+                                Class="@($"ui-review-metric ui-color-{UiClass.Color(SeverityColor(severity))}")" />
+                    }
+                    @if (Coverage is { } coverage)
+                    {
+                        <Metric Label="@T("Checked")" Value="@($"{coverage.Checked} / {coverage.Total}")" Help="@CoverageLine(coverage)" data-partial="@(coverage.Partial ? "true" : "false")"
+                                data-testid="@Part("coverage")" ValueTestId="@Part("coverage-value")" />
+                    }
+                </MetricGroup>
+                @if (Coverage is { NotChecked.Count: > 0 } partial)
+                {
+                    <Details Quiet="true" Summary="@($"{T("Not checked")} ({partial.NotChecked.Count})")" SummaryTestId="@Part("not-checked-toggle")" data-testid="@Part("not-checked")">
+                        <ul class="ui-review-not-checked">
+                            @foreach (var gap in partial.NotChecked)
+                            {
+                                <li data-testid="@Part("not-checked-item")"><strong>@gap.What</strong> · <span class="ui-review-muted">@gap.Why</span></li>
+                            }
+                        </ul>
+                    </Details>
+                }
+            </section>
+        }
+    </Results>
+    <Details>
+        @if (Findings is not null)
+        {
+            var shown = Shown;
+            <section class="ui-review-findings" aria-label="@T("Findings")" data-ui-review-findings data-testid="@Part("findings")" data-count="@shown.Count">
+                @if (FindingsToolbar is not null || _node is not null)
+                {
+                    <div class="ui-review-toolbar">
+                        @if (_node is { } node)
+                        {
+                            <Tag Text="@($"{T("Only")}: {NodeLabel(node)}")" Color="UiColor.Info" Icon="IconName.Filter" data-testid="@Part("node-filter")" />
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => NodeChangedAsync(null)" Title="@T("Show the findings of every part")" data-testid="@Part("node-filter-clear")">@T("Show all")</Button>
+                        }
+                        @FindingsToolbar
+                    </div>
+                }
+                @if (shown.Count == 0)
+                {
+                    <p class="ui-review-muted" data-testid="@Part("no-findings")">@(_node is null ? (NoFindingsText ?? T("No findings.")) : T("No findings for this part."))</p>
+                }
+                else
+                {
+                    @foreach (var severity in ReviewFindings.SeverityOrder)
+                    {
+                        var group = shown.Where(f => f.Severity == severity).ToList();
+                        if (group.Count == 0)
+                        {
+                            if (severity != ReviewSeverity.Info) { <p class="ui-review-muted ui-review-empty-group" data-severity="@severity" data-testid="@Part("empty-group")">@($"{T("No")} {SeverityLabel(severity).ToLowerInvariant()} {T("findings")}.")</p> }
+                            continue;
+                        }
+                        <section class="ui-review-severity" data-severity="@severity" data-testid="@Part("severity-group")" aria-label="@SeverityLabel(severity)">
+                            <h3 class="ui-review-severity-title"><Tag Text="@SeverityLabel(severity)" Color="@SeverityColor(severity)" /> <span class="ui-review-muted">@group.Count</span></h3>
+                            @foreach (var area in group.GroupBy(f => f.Area))
+                            {
+                                <div class="ui-review-area" data-area="@area.Key" data-testid="@Part("area")">
+                                    @if (area.Key.Length > 0) { <h4 class="ui-review-area-title">@area.Key</h4> }
+                                    <div class="ui-review-cards">
+                                        @foreach (var finding in area) { @Card(finding) }
+                                    </div>
+                                </div>
+                            }
+                        </section>
+                    }
+                }
+            </section>
+        }
+    </Details>
+    <ChildContent>
+        @if (ExtraTabs is { Count: > 0 } tabs)
+        {
+            <section class="ui-review-extras" data-testid="@Part("extras")">
+                <Tabs Items="@tabs" Selected="@SelectedExtra" SelectedChanged="SelectedExtraChanged" Label="@(ExtrasLabel ?? T("More about this review"))" TestIdPrefix="@Part("extra-")" />
+                <div class="ui-review-extra" data-ui-slot="extras">@Extras</div>
+            </section>
+        }
+        else if (Extras is not null)
+        {
+            <section class="ui-review-extras" data-testid="@Part("extras")"><div class="ui-review-extra" data-ui-slot="extras">@Extras</div></section>
+        }
+        @ChildContent
+        @if (History is not null)
+        {
+            <Details Summary="@(HistoryCount is { } runs ? $"{T("Earlier runs")} ({runs})" : T("Earlier runs"))" Icon="IconName.Clock" Open="@_historyOpen" OpenChanged="v => _historyOpen = v"
+                     SummaryTestId="@Part("history-toggle")" Class="ui-review-history" data-testid="@Part("history")">
+                <ChildContent>
+                    @History
+                    @if (CompareHref is { Length: > 0 } compare)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.ArrowRightLeft" Href="@compare" Title="@T("Compare two runs of this review side by side")" data-testid="@Part("compare")">@T("Compare")</Button>
+                    }
+                </ChildContent>
+            </Details>
+        }
+    </ChildContent>
+</ReadinessPage>
+
+@code {
+    /// <summary>The purpose line's word limit (rule 3; ReadinessPage checks it too).</summary>
+    public const int PurposeMaxWords = ReadinessPage.PurposeMaxWords;
+
+    // ── Title and purpose (ReadinessPage) ────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The generic title (rule 5: no project or product names; those are <see cref="Evidence"/>).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>What was detected in the analysed code (YARP, Terraform, Wolverine, Azure Service Bus …): evidence badges beside the title.</summary>
+    [Parameter] public IReadOnlyList<string>? Evidence { get; set; }
+    /// <summary>What was found but cannot be read by this review: a warning tag each (a limit of the review).</summary>
+    [Parameter] public IReadOnlyList<string>? EvidenceLimits { get; set; }
+    /// <summary>More beside the title (e.g. Export).</summary>
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>What the review checks, for a tester, in one line of at most 15 words.</summary>
+    [Parameter] public string? Purpose { get; set; }
+    [Parameter] public string? GuideHref { get; set; }
+    [Parameter] public string? GuideTitle { get; set; }
+    [Parameter] public string? GuideText { get; set; }
+
+    // ── Readiness (ReadinessPage: one pill, one card) ────────────────────────────────────────────────────────────────────────────
+    [Parameter] public ReadinessReport? Report { get; set; }
+    [Parameter] public EventCallback OnPillClick { get; set; }
+    [Parameter] public EventCallback OnCheckAgain { get; set; }
+    [Parameter] public EventCallback<ReadinessNeed> OnFix { get; set; }
+    [Parameter] public string? CardGuideHref { get; set; } = "/user-guide#klarhet";
+    [Parameter] public RenderFragment? CardContent { get; set; }
+    [Parameter] public string? Latest { get; set; }
+    [Parameter] public string? LatestHref { get; set; }
+    [Parameter] public string? LatestLinkText { get; set; }
+    /// <summary>Run review / Check again. Its context carries the card's first blocker as the disabled reason.</summary>
+    [Parameter] public RenderFragment<ReadinessActionContext>? Action { get; set; }
+    [Parameter] public string? ActionDisabledReason { get; set; }
+
+    // ── 3. What was reviewed ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The parts the review read (from the analysed code). None: no «What was reviewed» fold-out.</summary>
+    [Parameter] public IReadOnlyList<Diagram.DiagramNode>? DiagramNodes { get; set; }
+    [Parameter] public IReadOnlyList<Diagram.DiagramEdge>? DiagramEdges { get; set; }
+    [Parameter] public string? DiagramTitle { get; set; }
+
+    // ── 4. Scope and setup ───────────────────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The shared pickers (SourcePicker, EnvironmentPicker «Environment filter») and the review's parameters (kit NumberInput with unit and tooltip).</summary>
+    [Parameter] public RenderFragment? Scope { get; set; }
+    /// <summary>Advanced settings, always folded at first.</summary>
+    [Parameter] public RenderFragment? Advanced { get; set; }
+    [Parameter] public string? AdvancedTitle { get; set; }
+
+    // ── 6–7. Result: summary and findings ────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The findings of the result shown; null = no result yet (no summary, no findings section).</summary>
+    [Parameter] public IReadOnlyList<ReviewFinding>? Findings { get; set; }
+    /// <summary>How much the result checked; partial coverage keeps «no findings» from being green.</summary>
+    [Parameter] public ReviewCoverage? Coverage { get; set; }
+    /// <summary>Which result this is (evidence · source · when), a muted line beside the summary state.</summary>
+    [Parameter] public string? ResultIdentity { get; set; }
+    /// <summary>Filters for the findings (e.g. decisions), above the groups.</summary>
+    [Parameter] public RenderFragment? FindingsToolbar { get; set; }
+    /// <summary>More on a finding's card after its fix (e.g. accept/dismiss decisions).</summary>
+    [Parameter] public RenderFragment<ReviewFinding>? FindingActions { get; set; }
+    [Parameter] public string? NoFindingsText { get; set; }
+
+    // ── 8–9. Extras and history ──────────────────────────────────────────────────────────────────────────────────────────────────
+    [Parameter] public IReadOnlyList<Tabs.TabItem>? ExtraTabs { get; set; }
+    [Parameter] public string? SelectedExtra { get; set; }
+    [Parameter] public EventCallback<string> SelectedExtraChanged { get; set; }
+    [Parameter] public string? ExtrasLabel { get; set; }
+    /// <summary>The selected extra tab's content (or the extras without tabs).</summary>
+    [Parameter] public RenderFragment? Extras { get; set; }
+    /// <summary>The latest runs (a picker or list); with <see cref="CompareHref"/> the «Compare» link.</summary>
+    [Parameter] public RenderFragment? History { get; set; }
+    [Parameter] public int? HistoryCount { get; set; }
+    /// <summary>Where two runs are compared side by side («Compare»); null: no link (the old Compare reviews page was retired, so each review
+    /// passes its own compare view when it has one).</summary>
+    [Parameter] public string? CompareHref { get; set; }
+    /// <summary>Content after the extras that is not part of the review layout.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? LoadingText { get; set; }
+    [Parameter] public string? Error { get; set; }
+    /// <summary>The first-run state (kit EmptyState with one line and the action); replaces the slots.</summary>
+    [Parameter] public RenderFragment? Empty { get; set; }
+
+    /// <summary>«en» (review pages, default) or «nb».</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    /// <summary>Prefix of the test ids («dr» gives dr-readiness-pill, dr-readiness-card, dr-summary, dr-findings, dr-finding, dr-history …).</summary>
+    [Parameter] public string? TestIdPrefix { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? _node;
+    private bool _diagramOpen;
+    private bool _diagramOpenSet;
+    private bool _advancedOpen;
+    private bool _historyOpen;
+
+    private bool HasRelations => DiagramEdges is { Count: > 0 };
+
+    protected override void OnParametersSet()
+    {
+        // Folded when there are no relations: set once from the data, then the reader's choice (no flip on later renders, rule 14).
+        if (!_diagramOpenSet && DiagramNodes is { Count: > 0 }) { _diagramOpen = HasRelations; _diagramOpenSet = true; }
+        if (_node is not null && DiagramNodes?.Any(n => n.Id == _node) != true) _node = null;
+    }
+
+    /// <summary>The merged findings (rule 12).</summary>
+    public IReadOnlyList<ReviewFinding> Merged => ReviewFindings.Merge(Findings);
+
+    /// <summary>The summary, from the same findings as the cards.</summary>
+    public ReviewSummary Summary => ReviewFindings.Summarize(Findings, Coverage);
+
+    private IReadOnlyList<ReviewFinding> Shown => _node is null ? Merged : Merged.Where(f => f.Nodes.Contains(_node)).ToList();
+
+    private IReadOnlyDictionary<string, int> NodeCounts =>
+        Merged.SelectMany(f => f.Nodes.Distinct()).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+
+    private async Task NodeChangedAsync(string? node)
+    {
+        _node = node;
+        await Task.CompletedTask;
+    }
+
+    private string NodeLabel(string id) => DiagramNodes?.FirstOrDefault(n => n.Id == id)?.Label ?? id;
+
+    private RenderFragment Card(ReviewFinding finding) => __builder =>
+    {
+        <Card Element="article" Compact="true" HeadingLevel="5" Title="@finding.Title" Color="@SeverityColor(finding.Severity)" Class="ui-review-finding"
+              data-finding="@finding.Id" data-severity="@finding.Severity" data-area="@finding.Area" data-testid="@Part("finding")">
+            <Header>
+                <span class="ui-review-badges">
+                    <Tag Text="@SeverityLabel(finding.Severity)" Color="@SeverityColor(finding.Severity)" Title="@finding.Tip" data-testid="@Part("finding-severity")" />
+                    @foreach (var environment in finding.Environments)
+                    {
+                        <Tag Text="@environment" Variant="TagVariant.Outline" Title="@T("Seen in this environment")" data-environment="@environment" data-testid="@Part("finding-environment")" />
+                    }
+                </span>
+            </Header>
+            <ChildContent>
+                @if (finding.Fix is { Length: > 0 } fix)
+                {
+                    <div class="ui-review-fix" data-testid="@Part("finding-fix")">
+                        @if (finding.FixHref is { Length: > 0 } href) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@href" Icon="IconName.ArrowRight">@fix</Button> }
+                        else { <span>@fix</span> }
+                    </div>
+                }
+                @if (FindingActions is not null) { <div class="ui-review-finding-actions">@FindingActions(finding)</div> }
+                @if (finding.Evidence.Count > 0)
+                {
+                    <Details Quiet="true" Summary="@T("Where this comes from")" SummaryTestId="@Part("finding-evidence-toggle")" data-testid="@Part("finding-evidence")">
+                        <ul class="ui-review-evidence">
+                            @foreach (var evidence in finding.Evidence)
+                            {
+                                <li>
+                                    <span>@evidence.Text</span>
+                                    @if (evidence.File is { Length: > 0 } file) { <SourceRef File="@file" Line="@evidence.Line" Href="@evidence.Href" /> }
+                                </li>
+                            }
+                        </ul>
+                    </Details>
+                }
+            </ChildContent>
+        </Card>
+    };
+
+    /// <summary>The kit severity colours: Critical and High danger, Medium warning, Low info, Info neutral.</summary>
+    public static UiColor SeverityColor(ReviewSeverity severity) => severity switch
+    {
+        ReviewSeverity.Critical or ReviewSeverity.High => UiColor.Danger,
+        ReviewSeverity.Medium => UiColor.Warning,
+        ReviewSeverity.Low => UiColor.Info,
+        _ => UiColor.Neutral,
+    };
+
+    private string SeverityLabel(ReviewSeverity severity) => T(ReviewFindings.Label(severity));
+
+    private string StateLabel(BirkNext.Readiness.ReadinessState state) => T(BirkNext.Readiness.ReadinessEngine.Label(state));
+
+    /// <summary>The summary's one line: Norwegian pages get the counts in Norwegian (the state is the engine's).</summary>
+    private string SummaryLine(ReviewSummary summary) => Language != "nb" ? summary.Line
+        : summary.Total == 0 ? (summary.Coverage is { Partial: true } c ? $"Ingen funn, men bare {c.Checked} av {c.Total} er sjekket." : "Ingen funn; alt er sjekket.")
+        : $"{summary.Total} funn.";
+
+    private string CoverageLine(ReviewCoverage coverage) => Language != "nb" ? coverage.Line : $"Sjekket {coverage.Checked} av {coverage.Total}";
+
+    private string? Part(string part) => TestIdPrefix is { Length: > 0 } prefix ? $"{prefix}-{part}" : null;
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "Found, but this review cannot read it: a limit of the review" => "Funnet, men denne gjennomgangen kan ikke lese det: en begrensning",
+        "What was reviewed" => "Hva som ble gjennomgått",
+        "Advanced settings" => "Avanserte innstillinger",
+        "Result" => "Resultat",
+        "Findings by severity" => "Funn etter alvorlighet",
+        "Checked" => "Sjekket",
+        "Not checked" => "Ikke sjekket",
+        "Findings" => "Funn",
+        "Only" => "Bare",
+        "Show the findings of every part" => "Vis funnene for alle deler",
+        "Show all" => "Vis alle",
+        "No findings." => "Ingen funn.",
+        "No findings for this part." => "Ingen funn for denne delen.",
+        "No" => "Ingen",
+        "findings" => "funn",
+        "More about this review" => "Mer om gjennomgangen",
+        "Earlier runs" => "Tidligere kjøringer",
+        "Compare two runs of this review side by side" => "Sammenlign to kjøringer side om side",
+        "Compare" => "Sammenlign",
+        "Seen in this environment" => "Sett i dette miljøet",
+        "Where this comes from" => "Hvor dette kommer fra",
+        "Critical" => "Kritisk",
+        "High" => "Høy",
+        "Medium" => "Middels",
+        "Low" => "Lav",
+        "Info" => "Info",
+        "Ready" => "Klar",
+        "Ready with limits" => "Klar med begrensninger",
+        "Not ready" => "Ikke klar",
+        "Checking…" => "Sjekker …",
+        _ => en,
+    };
+}

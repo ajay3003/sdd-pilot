@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- 2026-12-13: the shared readiness engine (pure, no dependencies); BirkNext.Web gets it through this project, the API links it itself. -->
     <Compile Include="../../shared/ReadinessEngine.cs" Link="Readiness/ReadinessEngine.cs" />
+    <!-- 2026-12-15: the shared review model (ReviewFinding, ReviewCoverage, ReviewFindings.Summarize) the kit ReviewPage renders. -->
+    <Compile Include="../../shared/ReviewFindings.cs" Link="Reviews/ReviewFindings.cs" />
   </ItemGroup>
 
   <ItemGroup>
