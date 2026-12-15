@@ -9,25 +9,32 @@
     Messaging Review → Testplans (2026-12-14): «Meldinger røyktest» (seeded once per application that uses Wolverine; then the testers' plan) and
     every case that names a Messaging Review check, judged against the snapshot's latest stand-in run. «Record in testplans» uses the shared
     write-back (Bestått / Feilet by «Messaging Review», once per case and snapshot; partly checked and not checked are never written).
+    2026-12-15 (redesign, text budget): compact case rows — title, the case id and a small «Manual» tag beside it, the checks it names and the result
+    beside them; the «names no stand-in check» explanation is ONE line above the list (and the Manual tag's tooltip); «Seeded» is the kit
+    «Fra BirkNext» badge with its tooltip.
 *@
-<section class="mr-testplans" aria-labelledby="mr-tp-h" data-testid="mr-testplans">
-    <h2 id="mr-tp-h">Testplans checked by Messaging Review</h2>
-    <p class="mr-muted" data-testid="mr-tp-source">
-        @if (_view?.Run is { } run) { <text>Judged against the stand-in run of <strong>@run.ArchiveName</strong> (@run.RanAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")). @MessagingReviewText.StandInBasis.</text> }
-        else if (_view?.Source is { Length: > 0 } source) { <text>No stand-in run for <strong>@source</strong> yet: run the checks under <a href="@P.Href(P.ViewChecks, SnapshotId)">Checks</a>, or record — the checks run first.</text> }
-        else { <text>No reviewed snapshot yet.</text> }
-    </p>
-    @if (_view?.SeedNote is { Length: > 0 } seed)
-    {
-        <p class="mr-small" data-testid="mr-tp-seed"><SeedTag /> @seed</p>
-    }
+<section class="mr-tab" aria-label="Testplans checked by Messaging Review" data-testid="mr-testplans">
+    <span class="mr-badges" data-testid="mr-tp-source">
+        @if (_view?.Run is { } run)
+        {
+            <Tag Text="@($"Stand-in run · {run.RanAt.ToLocalTime():dd.MM HH:mm}")" Icon="IconName.TestFlask" Color="UiColor.Info" Title="@($"Judged against the stand-in run of {run.ArchiveName}. {MessagingReviewText.StandInBasis}.")" />
+        }
+        else if (_view?.Source is { Length: > 0 } source)
+        {
+            <Tag Text="No stand-in run yet" Color="UiColor.Warning" Title="@($"No stand-in run for {source} yet: Record runs the checks first.")" />
+        }
+        @if (_view?.SeedNote is { Length: > 0 } seed)
+        {
+            <SeedTag Text="Fra BirkNext" Title="@seed" data-testid="mr-tp-seed" />
+        }
+    </span>
 
     @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="mr-tp-notice">@notice</Alert> }
 
-    <ActionBar Label="Record results" Summary="Bestått / Feilet on the cases whose checks the stand-in judged — once per case and snapshot." DisabledReason="@RecordReason" WhyTestId="mr-tp-why">
-        <Button Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again" data-testid="mr-tp-refresh">Refresh</Button>
-        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" Disabled="@(RecordReason is not null)" Busy="_recording" OnClick="RecordAsync" data-testid="mr-tp-record"
-                Title="@(RecordReason ?? "Write the stand-in result on the cases that name its checks")">Record in testplans</Button>
+    <ActionBar Label="Record results" Summary="Bestått / Feilet on the cases the stand-in judged, once per snapshot." DisabledReason="@RecordReason" WhyTestId="mr-tp-why">
+        <Button Icon="IconName.ArrowsCirclepath" Disabled="@_loading" DisabledReason="Reading the testplans …" OnClick="LoadAsync" Title="Read the testplans again" data-testid="mr-tp-refresh">Refresh</Button>
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" Disabled="@(RecordReason is not null)" DisabledReason="@RecordReason" Busy="_recording" OnClick="RecordAsync" data-testid="mr-tp-record"
+                Title="Write the stand-in result on the cases that name its checks">Record in testplans</Button>
     </ActionBar>
 
     @if (_error is { } error)
@@ -39,31 +46,39 @@
         @if (view.Plans.Count == 0)
         {
             <EmptyState Icon="IconName.ClipboardCheckmark" Title="No testplan uses Messaging Review" Compact="true" data-testid="mr-tp-none"
-                        Message="@($"«{MessagingReviewCaseChecks.PlanName}» is seeded when the project's import uses Wolverine. In a technical case you can also write the checks in «Sjekk i Messaging Review».")" />
+                        Message="@($"«{MessagingReviewCaseChecks.PlanName}» is added when the import uses Wolverine.")" />
         }
         else
         {
+            @if (view.Plans.Any(p => p.Cases.Any(c => c.Now is null)))
+            {
+                <p class="mr-muted" data-testid="mr-tp-manual-note">@ManualLine</p>
+            }
             @foreach (var plan in view.Plans.Skip(_page * PageSize).Take(PageSize))
             {
                 <Details Open="@(!plan.Archived)" data-testid="mr-tp-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
                          SummaryTitle="@(plan.Archived ? "Archived in Testplaner: shown, never written to" : "The cases that use Messaging Review")">
                     <SummaryContent>
-                        <span class="mr-check-name">@plan.PlanName</span>
-                        @if (plan.SeedKey is not null) { <SeedTag /> }
+                        <strong>@plan.PlanName</strong>
+                        @if (plan.SeedKey is not null) { <SeedTag Text="Fra BirkNext" Title="Added by BirkNext once for this application; yours to change, archive or delete." /> }
                         @if (plan.Archived) { <Tag Text="Archived" Title="Archived in Testplaner: shown, never written to" /> }
-                        <Tag Text="@($"{plan.Cases.Count} case{(plan.Cases.Count == 1 ? "" : "s")}")" Title="Cases that use Messaging Review" />
+                        <Tag Text="@($"{plan.Cases.Count} case{(plan.Cases.Count == 1 ? "" : "s")}")" Variant="TagVariant.Outline" Title="Cases that use Messaging Review" />
                     </SummaryContent>
                     <ChildContent>
-                        <CheckList Label="@plan.PlanName">
+                        <ul class="mr-rows">
                             @foreach (var c in plan.Cases)
                             {
-                                <CheckRow Label="@c.Title" TechnicalId="@(c.StableId.Length > 0 ? c.StableId : null)" TechnicalIdTooltip="The case's fixed test id"
-                                          Value="@Recorded(c)" Detail="@(c.Now?.Summary ?? "Names no stand-in check: a tester records the result (QA is checked by hand).")"
-                                          Status="@NowState(c)" StatusText="@NowText(c)" StatusTooltip="@NowTip(c)"
-                                          Tags="@c.Checks" TagsLabel="Checks" TagsTooltip="The Messaging Review checks this case names" data-testid="mr-tp-case" data-case="@c.CaseId" data-stable-id="@c.StableId"
-                                          data-now="@(c.Now?.Kind.ToString() ?? "Manual")" data-recorded="@(c.Recorded?.Status.ToString() ?? "None")" />
+                                <li class="mr-line" data-testid="mr-tp-case" data-case="@c.CaseId" data-stable-id="@c.StableId"
+                                    data-now="@(c.Now?.Kind.ToString() ?? "Manual")" data-recorded="@(c.Recorded?.Status.ToString() ?? "None")">
+                                    <strong>@c.Title</strong>
+                                    @if (c.StableId.Length > 0) { <Tag Text="@c.StableId" Variant="TagVariant.Outline" Title="The case's fixed test id" /> }
+                                    @if (c.Now is null) { <Tag Text="Manual" Size="UiSize.Sm" Title="@ManualLine" data-testid="mr-tp-manual" /> }
+                                    @foreach (var check in c.Checks) { <Tag Text="@check" Variant="TagVariant.Outline" Title="A Messaging Review check this case names" /> }
+                                    @if (c.Now is not null) { <Tag Text="@NowText(c)" Color="@NowColor(c)" Title="@(c.Now.Summary is { Length: > 0 } sum ? sum : NowTip(c))" data-testid="mr-tp-now" /> }
+                                    <span class="mr-muted" data-testid="mr-tp-recorded">@Recorded(c)</span>
+                                </li>
                             }
-                        </CheckList>
+                        </ul>
                     </ChildContent>
                 </Details>
             }
@@ -132,12 +147,15 @@
         var s => s.ToString()!,
     };
 
-    private static CheckState NowState(MessagingCheckedCaseView c) => c.Now?.Kind switch
+    /// <summary>The one line about manual cases (above the list, and the Manual tag's tooltip).</summary>
+    private const string ManualLine = "Manual cases name no stand-in check: a tester records them, and QA is checked by hand.";
+
+    private static UiColor NowColor(MessagingCheckedCaseView c) => c.Now?.Kind switch
     {
-        ReviewCaseVerdictKind.Passed => CheckState.Passed,
-        ReviewCaseVerdictKind.Failed => CheckState.Failed,
-        ReviewCaseVerdictKind.PartlyChecked => CheckState.Warning,
-        _ => CheckState.NotRun,
+        ReviewCaseVerdictKind.Passed => UiColor.Success,
+        ReviewCaseVerdictKind.Failed => UiColor.Danger,
+        ReviewCaseVerdictKind.PartlyChecked => UiColor.Warning,
+        _ => UiColor.Neutral,
     };
 
     private static string NowText(MessagingCheckedCaseView c) => c.Now?.Kind switch

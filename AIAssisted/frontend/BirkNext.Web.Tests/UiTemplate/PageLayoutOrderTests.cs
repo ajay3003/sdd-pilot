@@ -63,6 +63,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/PerformanceTestReview.razor", ["@SetupCard()", "@ReadinessSummaryCard()\n        <div class=\"ptc-next", "data-testid=\"pt-next-step\""] },
         { "Pages/PipelineReview.razor", ["@ReadinessSummaryCard()\n        <section class=\"prv-evidence\"", "data-testid=\"pr-scope\""] },
         { "Pages/DependencyReview.razor", ["<ReviewPage Title=\"Dependency Review\"", "    <Scope>", "    <Advanced>", "    <Action Context=\"action\">", "    <FindingsToolbar>", "    <Extras>", "    <History>", "</ReviewPage>"] },
+        { "Pages/MessagingReview.razor", ["<ReviewPage Title=\"Messaging Review\"", "    <Scope>", "    <Action Context=\"action\">", "    <Extras>", "</ReviewPage>"] },
     };
 
     [Theory]
@@ -101,8 +102,7 @@ public sealed class PageLayoutOrderTests
     [InlineData("Pages/PipelineReview.razor")]
     [InlineData("Pages/InfrastructureReview.razor")]
     [InlineData("Pages/ResilienceReview.razor")]
-    [InlineData("Pages/MessagingReview.razor")]
-    // Dependency Review (and Gateway Review, the same day) left this list on 2026-12-15: it renders through the kit ReviewPage, whose ReadinessPage holds the one pill and the
+    // Dependency Review, Gateway Review and Messaging Review left this list on 2026-12-15: they render through the kit ReviewPage, whose ReadinessPage holds the one pill and the
     // one card (ReviewPageTests G-RV1).
     public void Every_tool_page_has_the_readiness_pill_in_its_title_row_and_the_card(string file)
     {

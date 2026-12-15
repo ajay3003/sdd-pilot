@@ -84,25 +84,29 @@ public sealed class MessagingReviewWorkflowTests(ITestOutputHelper output) : IAs
             await steps.RunAsync("Handlers: policies with file:line, the default policy, the findings", async () =>
             {
                 await Assertions.Expect(page.GetByTestId("mr-handlers")).ToBeVisibleAsync(new() { Timeout = 240000 });
-                await Assertions.Expect(page.Locator("h1, [data-testid=mr-page] h1").First).ToContainTextAsync("Wolverine + Azure Service Bus", new() { Timeout = 60000 });
+                await Assertions.Expect(page.Locator("[data-testid=mr-page] h1").First).ToHaveTextAsync("Messaging Review", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("mr-evidence")).ToContainTextAsync("Wolverine", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("mr-evidence")).ToContainTextAsync("Azure Service Bus");
                 await Assertions.Expect(page.GetByTestId("mr-readiness-pill")).ToContainTextAsync("Ready with limits", new() { Timeout = 60000 });
                 var payments = page.Locator("[data-testid=mr-handler][data-handler='PaymentReceivedHandler.Handle']");
                 await Assertions.Expect(payments).ToContainTextAsync("Handlers.cs:");
-                await Assertions.Expect(page.Locator("[data-testid=mr-handler][data-handler='InvoiceCreatedHandler.Handle']")).ToContainTextAsync("default policy, not configured here");
+                await Assertions.Expect(page.Locator("[data-testid=mr-handler][data-handler='InvoiceCreatedHandler.Handle']")).ToContainTextAsync("No error policy");
                 var findings = page.GetByTestId("mr-findings");
-                await Assertions.Expect(findings.Locator("[data-testid=mr-finding][data-kind=SendWithoutOutbox]").First).ToBeVisibleAsync();
-                await Assertions.Expect(findings.Locator("[data-testid=mr-finding][data-kind=UnboundedRetry]").First).ToBeVisibleAsync();
+                await Assertions.Expect(findings.Locator("[data-testid=mr-finding][data-finding^='no-outbox:']").First).ToBeVisibleAsync();
+                await Assertions.Expect(findings.Locator("[data-testid=mr-finding][data-finding^='unbounded:']").First).ToBeVisibleAsync();
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "msg-handlers-1440.png"), FullPage = true });
                 return $"{await StableRender.AssertStableAsync(page, "Messaging Review after load")}";
             });
 
             await steps.RunAsync("Queues and topics against Terraform, production never shown", async () =>
             {
+                await page.GetByTestId("mr-extra-queues").ClickAsync();
                 var broker = page.GetByTestId("mr-broker");
+                await Assertions.Expect(broker).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=mr-broker-row][data-entity='payments']")).ToHaveAttributeAsync("data-state", "Matches", new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=mr-broker-row][data-entity='shipping-orders']")).ToHaveAttributeAsync("data-state", "InCodeNotInTerraform");
                 await Assertions.Expect(page.Locator("[data-testid=mr-broker-row][data-entity='legacy-export']")).ToHaveAttributeAsync("data-state", "InTerraformNotInCode");
-                await Assertions.Expect(page.GetByTestId("mr-broker-note")).ToContainTextAsync("Production is not shown");
+                await Assertions.Expect(page.GetByTestId("mr-broker-note")).ToHaveAttributeAsync("title", new Regex("Production is not shown"));
                 var html = await page.GetByTestId("mr-page").InnerHTMLAsync();
                 foreach (var value in Production) html.Should().NotContain(value, "production never reaches the page");
                 return "Matches / In code, not in Terraform / In Terraform, not used in code; production hidden";
@@ -110,10 +114,10 @@ public sealed class MessagingReviewWorkflowTests(ITestOutputHelper output) : IAs
 
             await steps.RunAsync("Checks: never QA, above the Run button; the stand-in runs", async () =>
             {
-                await page.GetByTestId("mr-view-checks").ClickAsync();
+                await page.GetByTestId("mr-extra-checks").ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("view=checks"), new() { Timeout = 60000 });
                 var honesty = page.GetByTestId("mr-never-qa");
-                await Assertions.Expect(honesty).ToContainTextAsync("Policy check on a stand-in", new() { Timeout = 60000 });
+                await Assertions.Expect(honesty).ToContainTextAsync("Stand-in only, never QA", new() { Timeout = 60000 });
                 var honestyBox = await honesty.BoundingBoxAsync();
                 var runBox = await page.GetByTestId("mr-run").BoundingBoxAsync();
                 honestyBox!.Y.Should().BeLessThan(runBox!.Y, "setup and explanation sit above the action");
@@ -126,7 +130,7 @@ public sealed class MessagingReviewWorkflowTests(ITestOutputHelper output) : IAs
 
             await steps.RunAsync("Testplans: «Meldinger røyktest» is seeded and the stand-in result is recorded once", async () =>
             {
-                await page.GetByTestId("mr-view-testplans").ClickAsync();
+                await page.GetByTestId("mr-extra-testplans").ClickAsync();
                 var plan = page.Locator("[data-testid=mr-tp-plan]", new() { HasText = "Meldinger røyktest" }).First;
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 var outbox = plan.Locator("[data-testid=mr-tp-case]", new() { HasText = "(outbox)" }).First;
@@ -142,14 +146,14 @@ public sealed class MessagingReviewWorkflowTests(ITestOutputHelper output) : IAs
 
             await steps.RunAsync("No horizontal scroll at 1440 and 390 px", async () =>
             {
-                await page.GetByTestId("mr-view-handlers").ClickAsync();
+                await page.GetByTestId("mr-extra-handlers").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("mr-handlers")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 var wide = await steps.NoHorizontalScrollAsync();
                 await page.SetViewportSizeAsync(390, 844);
                 await page.WaitForTimeoutAsync(300);
                 var narrow = await steps.NoHorizontalScrollAsync();
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "msg-handlers-390.png"), FullPage = true });
-                await page.GetByTestId("mr-view-checks").ClickAsync();
+                await page.GetByTestId("mr-extra-checks").ClickAsync();
                 var narrowChecks = await steps.NoHorizontalScrollAsync();
                 await page.SetViewportSizeAsync(1440, 900);
                 wide.Should().BeTrue("no horizontal scroll at 1440 px");

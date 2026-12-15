@@ -13,7 +13,7 @@ using P = BirkNext.Web.Services.MessagingReviewPresentation;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// Messaging Review page (2026-12-14): hidden by Feature Visibility (shows nothing, says why), setup above the views, one readiness (pill and card
+/// Messaging Review page (2026-12-14; 2026-12-15 kit ReviewPage): hidden by Feature Visibility (shows nothing, says why), setup above the views, one readiness (pill and card
 /// from the same report; never greener than the details), handlers with file:line and the default-policy text, the Terraform match without
 /// production, the stand-in checks (never QA) and the testplans view. Kit components only.
 /// </summary>
@@ -94,15 +94,91 @@ public sealed class MessagingReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void The_title_says_the_framework_and_setup_sits_above_the_views_content()
+    public void The_title_is_generic_the_framework_is_evidence_and_setup_sits_above_the_tabs()
     {
         var page = Page();
 
-        page.Markup.Should().Contain("Messaging Review · Wolverine + Azure Service Bus");
+        page.Find("h1").TextContent.Trim().Should().Be("Messaging Review", "products are evidence badges, never title words (rule 5)");
+        page.FindAll("[data-ui-evidence]").Select(e => e.GetAttribute("data-ui-evidence")).Should().Contain(["Wolverine", "Azure Service Bus", "2 handlers", "1 message type"]);
+        page.Find("[data-testid=mr-lead]").TextContent.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length.Should().BeLessThanOrEqualTo(15);
+        page.FindAll("[data-ui-review-page]").Should().ContainSingle("the page renders through the kit ReviewPage");
         var markup = page.Markup;
-        markup.IndexOf("data-testid=\"mr-setup\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"mr-handlers\"", StringComparison.Ordinal));
-        page.Find("[data-testid=mr-how-to-read]").HasAttribute("open").Should().BeFalse("«How to read this page» starts collapsed");
-        page.FindAll("[data-testid^=mr-view-]").Select(t => t.GetAttribute("data-testid")).Should().Contain(["mr-view-handlers", "mr-view-checks", "mr-view-testplans"]);
+        markup.IndexOf("data-testid=\"mr-setup\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"mr-run\"", StringComparison.Ordinal));
+        markup.IndexOf("data-testid=\"mr-run\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"mr-handlers\"", StringComparison.Ordinal));
+        page.FindAll("[data-testid^=mr-extra-]").Select(t => t.GetAttribute("data-testid")).Should().Contain(["mr-extra-handlers", "mr-extra-checks", "mr-extra-queues", "mr-extra-testplans"]);
+        page.FindAll("[data-testid=mr-snapshot]").Should().ContainSingle("the analysed source is chosen once, not per tab");
+        page.Find("[data-testid=mr-snapshot-trigger]").TextContent.Should().Contain("shop · ").And.NotContain(".zip");
+    }
+
+    [Fact]
+    public void The_summary_is_never_greener_than_a_framework_detected_but_not_reviewed()
+    {
+        // 2026-12-15 BLOCKER: a green «Nothing to check» over «Azure Service Bus SDK: detected, not reviewed».
+        _review = Review() with
+        {
+            Frameworks = [.. Review().Frameworks, new(MessagingFrameworkKind.AzureServiceBusSdk, "Azure Service Bus SDK", MessagingFrameworkSupport.DetectedNotReviewed, "client", [Ref(3)])],
+            Findings = [new("not-reviewed:AzureServiceBusSdk", MessagingFindingKind.DetectedNotReviewed, MessagingFindingSeverity.Info, "Azure Service Bus SDK: detected, not reviewed", "Review by hand.", "Azure Service Bus SDK", [Ref(3)])],
+            NotChecked = [new("Azure Service Bus SDK", "detected, not reviewed: its routes, retries and dead-lettering are not read")],
+        };
+        var page = Page();
+
+        page.Find("[data-testid=mr-summary]").GetAttribute("data-state").Should().Be(nameof(BirkNext.Readiness.ReadinessState.ReadyWithLimits));
+        page.Find("[data-testid=mr-summary-line]").TextContent.Should().Contain("Partly reviewed").And.Contain("Azure Service Bus SDK");
+        page.Find("[data-ui-evidence-limit]").GetAttribute("data-ui-evidence-limit").Should().Be("Azure Service Bus SDK");
+    }
+
+    [Fact]
+    public void The_message_flow_diagram_is_built_from_the_analysed_handlers()
+    {
+        var page = Page();
+        var nodes = page.FindAll("[data-testid=mr-diagram-node]").Select(n => n.GetAttribute("data-node")).ToList();
+        nodes.Should().Contain(["msg:PaymentReceived", "handler:h1"]);
+
+        _review = Review() with
+        {
+            Handlers = [.. Review().Handlers, new() { Id = "h3", Service = "OrderService", Class = "RefundHandler", Method = "Handle", MessageType = "PaymentReceived", Outbox = "Sends nothing", Evidence = Ref(60) }],
+        };
+        Page().FindAll("[data-testid=mr-diagram-node]").Select(n => n.GetAttribute("data-node")).Should().Contain("handler:h3", "a new handler is a new node");
+    }
+
+    [Fact]
+    public void The_default_view_stays_within_the_text_budget()
+    {
+        var page = Page();
+        VisibleWords(page.Find("[data-testid=mr-page]")).Should().BeLessThanOrEqualTo(TextBudget, "«Too much text» (BLOCKER): long explanations live in tooltips, fold-outs and the guide");
+    }
+
+    /// <summary>The words a reader sees on the default view (closed fold-outs, tooltips and hidden parts not counted). Only ever lowered.</summary>
+    internal const int TextBudget = 300;
+
+    private static IEnumerable<AngleSharp.Dom.IText> Texts(AngleSharp.Dom.INode node)
+    {
+        foreach (var child in node.ChildNodes)
+        {
+            if (child is AngleSharp.Dom.IText text) yield return text;
+            foreach (var inner in Texts(child)) yield return inner;
+        }
+    }
+
+    private static int VisibleWords(AngleSharp.Dom.IElement root)
+    {
+        var words = 0;
+        foreach (var text in Texts(root))
+        {
+            var hidden = false;
+            for (var e = text.ParentElement; e is not null && !hidden; e = e.ParentElement)
+            {
+                if (e.LocalName is "title" or "style" or "script" || e.HasAttribute("hidden")) hidden = true;
+                else if (e.LocalName == "details" && !e.HasAttribute("open"))
+                {
+                    var inSummary = false;
+                    for (var s = text.ParentElement; s is not null && s != e; s = s.ParentElement) if (s.LocalName == "summary") inSummary = true;
+                    hidden = !inSummary;
+                }
+            }
+            if (!hidden) words += text.Data.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        }
+        return words;
     }
 
     [Fact]
@@ -122,25 +198,29 @@ public sealed class MessagingReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void Handlers_show_policies_with_file_and_line_and_the_default_policy_text()
+    public void Handlers_are_cards_with_badges_and_the_code_names_behind_Where_this_comes_from()
     {
         var page = Page();
 
         page.FindAll("[data-testid=mr-handler]").Should().HaveCount(2);
-        page.Find("[data-testid=mr-policy-default]").TextContent.Should().Contain(MessagingReviewText.DefaultPolicy);
-        page.FindAll("[data-source-ref]").Should().NotBeEmpty().And.OnlyContain(e => e.GetAttribute("aria-label")!.StartsWith("Source: ", StringComparison.Ordinal));
-        page.Markup.Should().Contain("Handlers.cs:12");
-        page.Find("[data-testid=mr-findings]").TextContent.Should().Contain("handler without an error policy");
+        var missing = page.Find("[data-testid=mr-policy-default]");
+        missing.TextContent.Should().Contain("No error policy");
+        missing.GetAttribute("title").Should().Contain(MessagingReviewText.DefaultPolicy);
+        page.FindAll("[data-testid=mr-handler-evidence] [data-source-ref]").Should().NotBeEmpty("file:line is behind «Where this comes from»");
+        page.Find("[data-testid=mr-handler][data-handler='PaymentReceivedHandler.Handle'] h4").TextContent.Should().NotContain(".cs");
+        page.Find("[data-testid=mr-findings]").TextContent.Should().Contain("Handler without an error policy");
+        page.Find("[data-testid=mr-finding-fix]").TextContent.Should().NotBeNullOrWhiteSpace("each finding card says what to do");
     }
 
     [Fact]
     public void The_Terraform_match_shows_environments_and_never_production()
     {
-        var page = Page();
+        var page = Page(P.ViewQueues);
 
         page.FindAll("[data-testid=mr-broker-env]").Select(e => e.TextContent.Trim()).Should().Contain(["TT02", "QA"]);
         page.Find("[data-testid=mr-broker]").TextContent.Should().NotContainEquivalentOf("prod ").And.NotContain("PROD");
-        page.Find("[data-testid=mr-broker-note]").TextContent.Should().Contain(MessagingReviewText.ProductionHidden);
+        page.Find("[data-testid=mr-broker-note]").GetAttribute("title").Should().Contain(MessagingReviewText.ProductionHidden);
+        page.Find("[data-testid=mr-broker-row][data-entity=payments]").GetAttribute("data-state").Should().Be("Matches");
     }
 
     [Fact]
@@ -150,11 +230,11 @@ public sealed class MessagingReviewPageTests : BunitContext
 
         var markup = page.Markup;
         markup.IndexOf("data-testid=\"mr-never-qa\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"mr-run\"", StringComparison.Ordinal));
-        page.Find("[data-testid=mr-never-qa]").TextContent.Should().Contain(MessagingReviewText.StandInBasis);
+        page.Find("[data-testid=mr-never-qa]").GetAttribute("title").Should().Contain("QA");
         page.Find("[data-testid=mr-not-run]");
         page.Find("[data-testid=mr-run]").Click();
         page.WaitForAssertion(() => page.FindAll("[data-testid=mr-check]").Should().HaveCount(MessagingCheckIds.All.Count));
-        page.Find("[data-testid=mr-run-summary]").TextContent.Should().Contain("did what they say");
+        page.Find("[data-testid=mr-run-summary]").TextContent.Should().Contain("Passed what could be checked", "one check was not checked: never greener than the details");
     }
 
     [Fact]
@@ -171,7 +251,8 @@ public sealed class MessagingReviewPageTests : BunitContext
     {
         var page = Page(P.ViewTestplans);
 
-        page.WaitForAssertion(() => page.Find("[data-testid=mr-tp-seed]").TextContent.Should().Contain("Meldinger røyktest"));
+        page.WaitForAssertion(() => page.Find("[data-testid=mr-tp-seed]").GetAttribute("title").Should().Contain("Meldinger røyktest"));
+        page.Find("[data-testid=mr-tp-seed]").TextContent.Should().Contain("Fra BirkNext");
         page.Find("[data-testid=mr-tp-record]").HasAttribute("disabled").Should().BeTrue();
         page.Find("[data-testid=mr-tp-why]").TextContent.Should().NotBeNullOrWhiteSpace("a disabled button says why");
     }

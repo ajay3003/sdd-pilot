@@ -3,15 +3,21 @@
 @using BirkNext.Web.Services
 @using BirkNext.Web.Components.MessagingReview
 @using P = BirkNext.Web.Services.MessagingReviewPresentation
+@using MF = BirkNext.Web.Services.MessagingReviewFindings
 @inject IMessagingReviewApiService Api
 @inject FeatureVisibilityService FeatureViz
 @inject NavigationManager Nav
 
 @*
     2026-12-14 (user: «Build a new Verktøy tool, Messaging Review … Messaging failures are silent»): the project's asynchronous messaging read
-    from a Source Analysis snapshot (Handlers), the declared policies checked on a local stand-in (Checks — never QA or a real broker), and
-    «Meldinger røyktest» with the cases those checks prove (Testplans). Setup (source, readiness) above the action, results after it. English
-    (a Verktøy page); the testplan stays Norwegian. Feature Visibility «MessagingReview»: when it is off, the page says so and shows nothing else.
+    from a Source Analysis snapshot, the declared policies checked on a local stand-in (never QA or a real broker), and «Meldinger røyktest».
+    2026-12-15 (user: «need generic title — Wolverine and Azure Service Bus are evidence — can't understand what this page does — dynamic visual
+    diagram — messy UI fix — use BirkNext.ui — need tooltips»; «REVIEW TEMPLATE»): the page renders through the kit ReviewPage. Generic title,
+    the detected framework/broker/counts as evidence badges (a framework detected but not read is a limit badge), one purpose line, the message
+    flow (kit Diagram, built from the same review as the cards; a node click filters them), the analysed source as a kit SourcePicker once,
+    the stand-in setup line above «Run stand-in checks», one readiness (pill + card), the summary from the same findings as the cards, the
+    findings as kit cards, and Handlers / Checks / Queues and topics / Testplans as extra tabs. The adapter is Services/MessagingReviewFindings.cs.
+    Feature Visibility «MessagingReview»: when it is off, the page says so and shows nothing else.
 *@
 <PageTitle>Messaging Review</PageTitle>
 
@@ -27,85 +33,85 @@
 }
 else
 {
-<div class="mr-page" data-testid="mr-page" aria-busy="@(_loaded ? "false" : "true")">
-    <header class="mr-header">
-        <PageTitleRow Title="@P.PageTitle(_review)"><Status><ReadinessPill Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="mr-readiness-pill" /></Status></PageTitleRow>
-        <p class="mr-lead">@P.Lead</p>
-    </header>
-
-    <Tabs Items="@P.Views(_snapshotId, _review, _run)" Selected="@View" Label="Messaging Review views" TestIdPrefix="mr-view-" data-testid="mr-views" />
-
-    @* Setup: which analysed source, and whether the review can be trusted — above every action. *@
-    <section class="mr-setup" aria-label="Source and readiness" data-testid="mr-setup">
-        @if (_loaded && _sources.Snapshots.Count > 0)
-        {
-            <Select Label="Analysed source (filter)" Items="@SnapshotItems" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="mr-snapshot"
-                    Help="A Source Analysis snapshot. Messaging Review reads its messaging facts; nothing is uploaded or parsed again." />
-        }
-        <ReadinessCard Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="mr-readiness-card" OnCheckAgain="LoadAsync" Latest="@P.Latest(_run)" />
-        <Details Summary="How to read this page" Quiet="true" Icon="IconName.Information" data-testid="mr-how-to-read">
-            <ul class="mr-how">
-                <li><strong>Handlers</strong> is read from source only: which message goes to which queue or topic, who handles it, the error policy (retries, cooldowns, dead-lettering) and whether an outbox keeps messages and database changes together. Every fact shows where it is written (file:line).</li>
-                <li><strong>Default policy, not configured here</strong> means the source sets no policy for that handler. BirkNext does not guess the framework's default.</li>
-                <li><strong>Terraform match</strong> compares queue and topic names in code with Terraform's Service Bus per environment (QA, TT02, dev). Production is never shown; an environment BirkNext cannot recognise is hidden too.</li>
-                <li><strong>Checks</strong> run the declared policies on a stand-in inside BirkNext with synthetic handlers. It shows whether the policy does what it says; it is not the real service, and nothing is sent to QA.</li>
-                <li><strong>Testplans</strong>: «@BirkNext.TestPlanning.MessagingReviewCaseChecks.PlanName» is added once per application that uses Wolverine. Its QA cases are manual.</li>
-            </ul>
-        </Details>
-    </section>
-
-    @if (!_loaded)
-    {
-        <Spinner Label="Reading the analysed source …" data-testid="mr-loading" />
-    }
-    else if (!_sources.SourceAnalysisEnabled)
-    {
-        <EmptyState Icon="IconName.EyeSlash" Title="Source Analysis is turned off" Message="Messaging Review reads the messaging from Source Analysis snapshots. Turn Source Analysis on in Feature Visibility." data-testid="mr-no-source-analysis">
-            <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.Cog">Open Feature Visibility</Button></Actions>
-        </EmptyState>
-    }
-    else if (_sources.Snapshots.Count == 0)
-    {
-        <EmptyState Icon="IconName.FileImport" Title="No analysed source yet" Message="Import the project or analyse its source in Source Analysis; Messaging Review then reads its messaging." data-testid="mr-no-source">
-            <Actions><Button Href="/source-analysis" Icon="IconName.FileImport">Open Source Analysis</Button></Actions>
-        </EmptyState>
-    }
-    else if (_error is { } error)
-    {
-        <Alert Severity="AlertSeverity.Warning" Title="The review could not be read" data-testid="mr-error">@error</Alert>
-    }
-    else if (_review is { } review && review.State != MessagingReviewText.Reviewed && View != P.ViewTestplans)
-    {
-        <EmptyState Icon="@(review.State == MessagingReviewText.NeedsReanalysis ? IconName.ArrowsCirclepath : IconName.Inbox)"
-                    Title="@(review.State switch { MessagingReviewText.NeedsReanalysis => "Analyse the source again", MessagingReviewText.NoMessaging => "No messaging found", _ => "Detected, not reviewed" })"
-                    Message="@review.StateReason" data-testid="mr-state" data-state="@review.State">
-            @if (review.Frameworks.Count > 0)
+    var review = _review;
+    var reviewed = review is { State: MessagingReviewText.Reviewed or MessagingReviewText.NotReviewed };
+<ReviewPage Title="Messaging Review" Evidence="@(reviewed ? MF.Evidence(review!) : null)" EvidenceLimits="@(reviewed ? MF.EvidenceLimits(review!) : null)"
+            Purpose="@P.Purpose" GuideHref="/user-guide#messaging" Report="@ReadinessNow()" OnCheckAgain="LoadAsync" Latest="@P.Latest(_run)" TestIdPrefix="mr"
+            DiagramNodes="@(reviewed ? MF.Nodes(review!) : null)" DiagramEdges="@(reviewed ? MF.Edges(review!) : null)" DiagramTitle="Message flow"
+            Findings="@(reviewed ? MF.Findings(review!) : null)" Coverage="@(reviewed ? MF.Coverage(review!) : null)"
+            ResultIdentity="@(review is null ? null : $"{SourcePicker.ShortName(review.ArchiveName)} · {review.SourceAnalyzedAt.ToLocalTime():dd.MM HH:mm}")"
+            NoFindingsText="No findings in the declared messaging."
+            ExtraTabs="@(review is null ? null : P.Views(_snapshotId, review, _run))" SelectedExtra="@View" ExtrasLabel="Messaging Review views"
+            Loading="@(!_loaded)" LoadingText="Reading the analysed source …" Error="@_error" Class="mr-page" data-testid="mr-page">
+    <Scope>
+        <div class="mr-setup" data-testid="mr-setup">
+            @if (_sources.Snapshots.Count > 0)
             {
-                <ul class="mr-frameworks" data-testid="mr-frameworks">
-                    @foreach (var f in review.Frameworks)
-                    {
-                        <li><Tag Text="@f.Name" Color="@(f.Support == MessagingFrameworkSupport.Reviewed ? UiColor.Success : UiColor.Neutral)" Title="@f.Basis" />
-                            @(f.Support == MessagingFrameworkSupport.Reviewed ? "reviewed" : MessagingReviewText.DetectedNotReviewed)
-                            @foreach (var e in f.Evidence.Take(2)) { <text> </text><SourceRef File="@e.File" Line="@e.Line" Note="@e.Note" /> }</li>
-                    }
-                </ul>
+                <SourcePicker Options="@SourceOptions" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="mr-snapshot"
+                              Tooltip="Messaging Review reads its messaging facts; nothing is uploaded or parsed again." />
             }
-            @if (review.State == MessagingReviewText.NeedsReanalysis) { <Button Href="/source-analysis" Icon="IconName.ArrowsCirclepath">Open Source Analysis</Button> }
-        </EmptyState>
-    }
-    else if (View == P.ViewChecks && _review is { } checkedReview)
-    {
-        <MessagingChecksTab Review="@checkedReview" Run="@_run" Running="@_running" OnRun="RunChecksAsync" RunError="@_runError" />
-    }
-    else if (View == P.ViewTestplans)
-    {
-        <MessagingTestplansTab SnapshotId="@_snapshotId" Review="@_review" Run="@_run" />
-    }
-    else if (_review is { } reviewed)
-    {
-        <MessagingHandlersTab Review="@reviewed" Changes="@_changes" />
-    }
-</div>
+            @if (review is { State: MessagingReviewText.Reviewed } r)
+            {
+                <span class="mr-badges" data-testid="mr-standin-setup">
+                    <Tag Text="Stand-in only, never QA" Icon="IconName.TestFlask" Color="UiColor.Info" Title="@($"{MessagingReviewText.NeverQa} {MessagingReviewText.StandInHonesty}")" data-testid="mr-never-qa" />
+                    <Tag Text="@MF.Count(r.Handlers.Count, "handler")" Variant="TagVariant.Outline" Title="Message handlers found in the source" data-testid="mr-count-handlers" />
+                    <Tag Text="@MF.Count(MessagingCheckIds.All.Count, "check")" Variant="TagVariant.Outline" Title="Delivery, outbox, dead-letter, retry and duplicate delivery" data-testid="mr-count-checks" />
+                    <Tag Text="@($"{r.SendSites.Count(s => s.ChangesDatabase)} data-changing senders")" Variant="TagVariant.Outline" Title="Places that change data and send a message: the outbox check uses them" data-testid="mr-count-senders" />
+                </span>
+            }
+        </div>
+    </Scope>
+    <Action Context="action">
+        @if (review is not null)
+        {
+            var why = RunDisabledReason(action);
+            <div class="mr-actions">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(why is not null)" DisabledReason="@why" Busy="@_running" OnClick="RunChecksAsync" data-testid="mr-run"
+                        Title="Run the declared policies on the local stand-in in BirkNext; nothing is sent anywhere">Run stand-in checks</Button>
+                @if (_runError is { } runError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mr-run-error">@runError</Alert> }
+            </div>
+        }
+    </Action>
+    <Extras>
+        @if (!_sources.SourceAnalysisEnabled)
+        {
+            <EmptyState Icon="IconName.EyeSlash" Title="Source Analysis is turned off" Message="Turn Source Analysis on in Feature Visibility." data-testid="mr-no-source-analysis">
+                <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.Cog" Title="Open System Settings › Feature Visibility">Open Feature Visibility</Button></Actions>
+            </EmptyState>
+        }
+        else if (_sources.Snapshots.Count == 0)
+        {
+            <EmptyState Icon="IconName.FileImport" Title="No analysed source yet" Message="Import the project or analyse its source first." data-testid="mr-no-source">
+                <Actions><Button Href="/source-analysis" Icon="IconName.FileImport" Title="Analyse a source in Source Analysis">Open Source Analysis</Button></Actions>
+            </EmptyState>
+        }
+        else if (View == P.ViewTestplans)
+        {
+            <MessagingTestplansTab SnapshotId="@_snapshotId" Review="@review" Run="@_run" />
+        }
+        else if (review is { State: not MessagingReviewText.Reviewed } state)
+        {
+            <EmptyState Icon="@(state.State == MessagingReviewText.NeedsReanalysis ? IconName.ArrowsCirclepath : IconName.Inbox)" Title="@P.StateTitle(state.State)"
+                        Message="@state.StateReason" Compact="true" data-testid="mr-state" data-state="@state.State">
+                <Actions>
+                    @if (state.State == MessagingReviewText.NeedsReanalysis) { <Button Href="/source-analysis" Icon="IconName.ArrowsCirclepath" Title="Analyse the source again">Open Source Analysis</Button> }
+                </Actions>
+            </EmptyState>
+        }
+        else if (review is not null && View == P.ViewChecks)
+        {
+            <MessagingChecksTab Review="@review" Run="@_run" />
+        }
+        else if (review is not null && View == P.ViewQueues)
+        {
+            <MessagingBrokerTab Review="@review" />
+        }
+        else if (review is not null)
+        {
+            <MessagingHandlersTab Review="@review" Changes="@_changes" />
+        }
+    </Extras>
+</ReviewPage>
 }
 
 @code {
@@ -113,7 +119,6 @@ else
     [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
 
     private string View => P.View(ViewParam);
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private MessagingReviewSources _sources = new(true, [], null, null);
     private MessagingReviewResult? _review;
     private MessagingReviewComparison? _changes;
@@ -123,11 +128,15 @@ else
     private string? _error, _runError;
     private DateTimeOffset? _checkedAt;
 
-    private IReadOnlyList<Select.Item> SnapshotItems =>
-        [.. _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => new Select.Item(s.Id.ToString(),
-            $"{s.ArchiveName} · {s.AnalyzedAt.ToLocalTime():dd.MM.yyyy HH:mm}{(s.Framework is { Length: > 0 } f ? $" · {f}" : s.HasMessagingEvidence ? " · no messaging" : " · analyse again")}"))];
+    private IReadOnlyList<SourcePicker.Option> SourceOptions =>
+        [.. _sources.Snapshots.Select(s => new SourcePicker.Option(s.Id.ToString(), s.ArchiveName, s.AnalyzedAt,
+            s.Framework is { Length: > 0 } f ? f : s.HasMessagingEvidence ? "no messaging found" : "analyse again to review its messaging"))];
 
     private ReadinessReport ReadinessNow() => P.Readiness(new(_loaded, _sources.SourceAnalysisEnabled, _sources.Snapshots.Count, _review, _error, _run, _checkedAt));
+
+    /// <summary>The Run button's reason: running, then the readiness card's first blocker, then nothing reviewed (rule 6: RunDisabledReason).</summary>
+    private string? RunDisabledReason(ReadinessActionContext action) =>
+        _running ? "The checks are running." : action.DisabledReason ?? (_review?.State != MessagingReviewText.Reviewed ? "Nothing reviewed to check." : null);
 
     protected override async Task OnInitializedAsync()
     {
@@ -159,7 +168,7 @@ else
             changes = await Api.ChangesAsync(s);
             run = await Api.LatestChecksAsync(s);
         }
-        // Everything read first, then set together: the page never shows one snapshot's review with another's run.
+        // Everything read first, then set together: the page never shows one snapshot's review with another's run (no flicker).
         (_review, _error, _snapshotId, _changes, _run, _runError) = (review, error, snapshot, changes, run, null);
         _checkedAt = DateTimeOffset.Now;
         _loaded = true;
@@ -181,6 +190,8 @@ else
         {
             var (run, error) = await Api.RunChecksAsync(id);
             (_run, _runError) = (run ?? _run, error);
+            // The results are on the Checks tab: show them after the run.
+            if (run is not null && View != P.ViewChecks) Nav.NavigateTo(P.Href(P.ViewChecks, id));
         }
         finally { _running = false; }
     }

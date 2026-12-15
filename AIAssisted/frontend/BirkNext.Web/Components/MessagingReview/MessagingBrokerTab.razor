@@ -1,0 +1,64 @@
+@using BirkNext.MessagingReview
+@using BirkNext.Web.Services
+
+@*
+    Messaging Review → Queues and topics (2026-12-15 redesign): the names in code against Terraform's Service Bus per environment (QA, TT02, dev;
+    production is never shown, an unknown environment is hidden too), one kit CheckRow per queue or topic with its state beside its name and one
+    badge per environment; then the topics and subscriptions declared outside the code (emulator config, Aspire) with their consumer, if any.
+*@
+<div class="mr-tab" data-testid="mr-broker">
+    <span class="mr-badges">
+        <Tag Text="@(Review.BrokerMatch.TerraformAvailable ? "Compared with Terraform" : "No Terraform to compare")" Color="@(Review.BrokerMatch.TerraformAvailable ? UiColor.Info : UiColor.Warning)"
+             Title="@($"{Review.BrokerMatch.Note}{(Review.BrokerMatch.InfrastructureSource is { } infra ? $" Terraform from {infra}." : "")}")" data-testid="mr-broker-note" data-note="@Review.BrokerMatch.Note" />
+        @foreach (var env in Review.BrokerMatch.Environments) { <Tag Text="@env" Variant="TagVariant.Outline" Title="An environment compared (never production)" data-testid="mr-broker-env" /> }
+    </span>
+    @if (Review.BrokerMatch.Rows.Count > 0)
+    {
+        <CheckList Label="Queues and topics in code and in Terraform">
+            @foreach (var row in Review.BrokerMatch.Rows)
+            {
+                <CheckRow Label="@row.Entity" Value="@MessagingReviewText.Label(row.Type)" Status="@State(row.State)" StatusText="@MessagingReviewText.Label(row.State)" StatusTooltip="@row.Detail"
+                          Tags="@(row.Environments.Select(c => $"{c.Environment}: {MessagingReviewText.Label(c.State)}").ToList())" TagsLabel="Environments" TagsTooltip="The state per environment"
+                          data-testid="mr-broker-row" data-state="@row.State" data-entity="@row.Entity">
+                    <Actions>@foreach (var e in row.Evidence.Take(2)) { <SourceRef File="@e.File" Line="@e.Line" /> }</Actions>
+                </CheckRow>
+            }
+        </CheckList>
+    }
+    @if (Review.DeclaredEntities.Count > 0)
+    {
+        <Details Summary="@($"Declared outside the code ({Review.DeclaredEntities.Count})")" Quiet="true" Open="@Review.DeclaredEntities.Any(d => d.ConsumedBy is null)"
+                 SummaryTitle="Topics and subscriptions in the Service Bus emulator config or Aspire, and who consumes them" data-testid="mr-declared">
+            <CheckList Label="Declared topics and subscriptions">
+                @foreach (var d in Review.DeclaredEntities.OrderBy(d => d.ConsumedBy is not null).ThenBy(d => d.Display, StringComparer.Ordinal))
+                {
+                    <CheckRow Label="@d.Display" Value="@MessagingReviewText.Label(d.Type)" Status="@(d.ConsumedBy is null ? CheckState.Warning : CheckState.Passed)"
+                              StatusText="@(d.ConsumedBy is null ? "No consumer found" : "Consumed")"
+                              StatusTooltip="@(d.ConsumedBy is null ? $"No consumer found in the analysed code; {MessagingReviewText.NoConsumerLimit}." : "A listener, processor, receiver or trigger reads it")"
+                              data-testid="mr-declared-row" data-entity="@d.Display" data-consumed="@(d.ConsumedBy is null ? "false" : "true")">
+                        <Actions>
+                            <SourceRef File="@d.Evidence.File" Line="@d.Evidence.Line" Note="@d.Source" />
+                            @if (d.ConsumedBy is { File.Length: > 0 } c) { <SourceRef File="@c.File" Line="@c.Line" Note="consumer" /> }
+                        </Actions>
+                    </CheckRow>
+                }
+            </CheckList>
+        </Details>
+    }
+    @if (Review.BrokerMatch.Rows.Count == 0 && Review.DeclaredEntities.Count == 0)
+    {
+        <p class="mr-muted" data-testid="mr-broker-none">No queue or topic to compare.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MessagingReviewResult Review { get; set; } = default!;
+
+    private static CheckState State(BrokerMatchState state) => state switch
+    {
+        BrokerMatchState.Matches => CheckState.Passed,
+        BrokerMatchState.InCodeNotInTerraform => CheckState.Failed,
+        BrokerMatchState.InTerraformNotInCode => CheckState.Warning,
+        _ => CheckState.NotRun,
+    };
+}

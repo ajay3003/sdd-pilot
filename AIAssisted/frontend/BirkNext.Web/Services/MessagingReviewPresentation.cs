@@ -12,27 +12,36 @@ namespace BirkNext.Web.Services;
 public static class MessagingReviewPresentation
 {
     public const string Route = "messaging-review";
-    public const string ViewHandlers = "handlers", ViewChecks = "checks", ViewTestplans = "testplans";
+    public const string ViewHandlers = "handlers", ViewChecks = "checks", ViewTestplans = "testplans", ViewQueues = "queues";
     public const string FeatureKey = "MessagingReview";
     public const string FeatureVisibilityHref = "/admin/system-settings?section=feature-visibility";
     public const string HiddenTitle = "Messaging Review is turned off";
     public const string HiddenMessage = "Messaging Review is hidden in System Settings › Feature Visibility, so this page shows nothing. Turn «Messaging Review» on there to use it.";
-    public const string Lead = "Read the project's asynchronous messaging from source — which messages go where, who handles them, and what happens when a handler fails — then check the declared policies on a local stand-in.";
+    /// <summary>2026-12-15 (text budget): the one purpose line (at most 15 words; ReviewPage checks it in DEBUG).</summary>
+    public const string Purpose = "How services pass messages through queues, and what happens when a handler fails.";
 
     public static string Href(string view, Guid? snapshot = null) =>
         $"/{Route}?view={view}{(snapshot is { } s ? $"&snapshot={s}" : "")}";
 
-    public static string View(string? requested) => requested is ViewChecks or ViewTestplans ? requested : ViewHandlers;
+    public static string View(string? requested) => requested is ViewChecks or ViewTestplans or ViewQueues ? requested : ViewHandlers;
 
-    public static string PageTitle(MessagingReviewResult? review) =>
-        review is { Title.Length: > 0 } r && r.State is MessagingReviewText.Reviewed or MessagingReviewText.NotReviewed ? $"Messaging Review · {r.Title}" : "Messaging Review";
+    /// <summary>The empty state's title when nothing could be reviewed.</summary>
+    public static string StateTitle(string state) => state switch
+    {
+        MessagingReviewText.NeedsReanalysis => "Analyse the source again",
+        MessagingReviewText.NoMessaging => "No messaging found",
+        _ => "Detected, not reviewed",
+    };
 
+    /// <summary>The review's extra tabs (ReviewPage): links, so the URL keeps the tab. The tip says what each holds.</summary>
     public static IReadOnlyList<Tabs.TabItem> Views(Guid? snapshot, MessagingReviewResult? review, MessagingCheckRun? run) =>
     [
         new(ViewHandlers, "Handlers", IconName.Branching, review?.State == MessagingReviewText.Reviewed ? review.Handlers.Count : null, Href(ViewHandlers, snapshot),
-            Tip: "What the source declares: message map, handlers, error policies, outbox and Terraform match. No network."),
+            Tip: "Each handler with its error policy, outbox and duplicate handling. Read from source; no network."),
         new(ViewChecks, "Checks", IconName.TestFlask, run?.Checks.Count, Href(ViewChecks, snapshot),
-            Tip: "Policy checks on a local stand-in inside BirkNext. Never QA or a real broker."),
+            Tip: "The stand-in checks' results. They run inside BirkNext, never in QA or a real broker."),
+        new(ViewQueues, "Queues and topics", IconName.Inbox, review?.State == MessagingReviewText.Reviewed && review.BrokerMatch.Rows.Count > 0 ? review.BrokerMatch.Rows.Count : null, Href(ViewQueues, snapshot),
+            Tip: "Queue and topic names in code against Terraform per environment. Production is never shown."),
         new(ViewTestplans, "Testplans", IconName.ClipboardCheckmark, null, Href(ViewTestplans, snapshot),
             Tip: $"«{MessagingReviewCaseChecks.PlanName}» and the cases its checks prove."),
     ];
