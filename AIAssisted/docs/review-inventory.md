@@ -30,7 +30,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
 | Messaging Review | `Pages/MessagingReview.razor` | migrated | Messaging redesign job (adapter `Services/MessagingReviewFindings.cs`; kit SourcePicker; checks M-PBC, M-NOC) |
 | Resilience Review | `Pages/ResilienceReview.razor` | migrated | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | migrated | Tool-pages job |
-| API Quality Review (AQR) | `Pages/ApiQualityReview.razor` | next | Tool-pages job |
+| API Quality Review (AQR) | `Pages/ApiQualityReview.razor` | migrated | Tool-pages job |
 | Integration Quality Review (IQR) | `Pages/IntegrationQualityReview.razor` | next | Tool-pages job |
 | Frontend Quality Review (FQR) | `Pages/FrontendQualityReview.razor` | next | Tool-pages job |
 | Performance Test Review (PTR) | `Pages/PerformanceTestReview.razor` | next | Tool-pages job |

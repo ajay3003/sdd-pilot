@@ -193,7 +193,7 @@
   "g3-paragraphs": {
     "Pages/Admin/SystemSettings.razor": 11,
     "Pages/AiGeneratedCodeReview.razor": 8,
-    "Pages/ApiQualityReview.razor": 38,
+    "Pages/ApiQualityReview.razor": 36,
     "Pages/AzureEnvironmentAnalysis.razor": 8,
     "Pages/ChangeReview.razor": 3,
     "Pages/CorrelationReview.razor": 11,
@@ -317,7 +317,6 @@
     "Components/TestDataMappingDialog.razor": 1,
     "Components/TestDataResourceHistory.razor": 2,
     "Components/XmlFixturePanel.razor": 14,
-    "Pages/ApiQualityReview.razor": 1,
     "Pages/ContractTesting.razor": 34,
     "Pages/DependencyReview.razor": 2,
     "Pages/IntegrationQualityReview.razor": 1,
@@ -335,7 +334,6 @@
   },
   "g5-icon-only-without-name": {},
   "g6-repeated-readiness": {
-    "Pages/ApiQualityReview.razor": 2,
     "Pages/IntegrationQualityReview.razor": 2,
     "Pages/PerformanceTestReview.razor": 2
   },
@@ -371,7 +369,6 @@
   "g6c-readiness-outside-template": {
     "Pages/AIChangeAuditor.razor": 1,
     "Pages/AiGeneratedCodeReview.razor": 1,
-    "Pages/ApiQualityReview.razor": 1,
     "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
     "Pages/FrontendQualityReview.razor": 1,

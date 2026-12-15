@@ -517,6 +517,9 @@
             <Step Title="Gå gjennom de ekte kallene" Where="Verktøy → API Quality Review → «Review real calls»" WhereHref="/api-quality-review">
                 Kjør API Quality Review på API-ene applikasjonen bruker. Først står det som blir gjennomgått (API-ene, dekningen, begrensningene og de valgfrie aktive sjekkene), så «Run API Quality Review» nederst. Resultatfanene: oversikt, kontrakter, sikkerhet, ytelse, REST, GraphQL og feil.
             </Step>
+            <Step Title="Kontroller funn og rettinger" Where="API Quality Review â†’ Readiness og funn" Result="Not ready for alvorlige funn; Run er fortsatt tilgjengelig.">
+                Readiness-pillen, kortet og funnene bruker samme resultat. Et High- eller Critical-funn gjør statusen Â«Not readyÂ», men Run forblir aktiv slik at du kan kontrollere rettingen.
+            </Step>
             <Step Title="Lagre kallene du vil beholde">
                 Kallene fanges opp mens du bruker applikasjonen gjennom Local HTTPS proxy, og forsvinner når den stopper. Kryss av for dem og velg «Save selected», eller «Save this call» på et åpent kall. Innloggingen lagres aldri.
             </Step>

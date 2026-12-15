@@ -5,6 +5,7 @@ using BirkNext.Web.Components;
 using BirkNext.Web.Models;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
+using BirkNext.Ui;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,7 +69,47 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         return review;
     }
 
-    private static IElement RunButton(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-run-row] button");
+    private static IElement RunButton(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-run]");
+
+    [Fact]
+    public void The_default_view_uses_the_review_template_and_a_short_purpose()
+    {
+        Register(Context(), authenticated: false);
+        var page = Render<ApiQualityReview>();
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").Should().NotBeNull());
+        page.Find("h1").TextContent.Should().Be("API Quality Review");
+        ReadinessPage.Words(page.Find("[data-testid=aqr-lead]").TextContent).Should().BeLessThanOrEqualTo(15);
+        page.FindAll("[data-testid=aqr-readiness-card]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_high_result_makes_the_shared_pill_not_ready_and_keeps_run_enabled()
+    {
+        var context = Context(method: AuthenticatedTestingMethod.ManagedEdgeCdp);
+        var service = Register(context, authenticated: false, Ep("/api/items", auth: false));
+        service.Setup(s => s.RunAsync(It.IsAny<ApiReviewRunRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((ApiReviewRunRequest request, CancellationToken _) => Task.FromResult<(ApiReviewReport?, string?)>((new ApiReviewReport
+            {
+                Environment = request.Environment,
+                GeneratedAt = T0,
+                Targets = request.Targets.Select(target => new ApiReviewTargetResult
+                {
+                    Target = target,
+                    Status = ApiReviewTargetStatus.Completed,
+                    Operations = [new ApiReviewOperationResult { Method = "GET", Path = "/api/items", Executed = true, StatusCode = 200 }],
+                }).ToList(),
+                Findings = [new ApiReviewFinding { Id = "high-1", TargetId = request.Targets[0].TargetId, Severity = ApiReviewSeverity.High,
+                    Type = ApiReviewFindingType.Security, Title = "Sensitive data is exposed", Recommendation = "Remove the sensitive field" }],
+            }, null)));
+        var page = Render<ApiQualityReview>();
+        page.WaitForAssertion(() => RunButton(page).HasAttribute("disabled").Should().BeFalse());
+
+        await page.InvokeAsync(() => RunButton(page).Click());
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-summary]").GetAttribute("data-state").Should().Be("NotReady"));
+        page.Find("[data-testid=aqr-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady");
+        RunButton(page).HasAttribute("disabled").Should().BeFalse();
+        RunButton(page).GetAttribute("title").Should().BeNull("a finding is not a disabled reason");
+    }
 
     [Fact]
     public void NoTargets_RunDisabled_WithReasonAndDiscoveryAction()
@@ -76,9 +117,10 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         Register(Context(), authenticated: false);
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-no-targets]").TextContent.Should().Contain(ApiReviewRunEligibility.NoTargetsReason));
-        page.FindAll("[data-testid=aqr-run]").Should().BeEmpty();
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Be(ApiReviewRunEligibility.NoTargetsReason);
-        page.Find("[data-testid=aqr-run-action]").GetAttribute("href").Should().Be(ApiReviewRunEligibility.TargetEnvironmentsHref);
+        page.FindAll("[data-testid=aqr-run]").Should().ContainSingle().Which.HasAttribute("disabled").Should().BeTrue();
+        page.Find("[data-testid=aqr-run]").GetAttribute("title").Should().NotBeNullOrWhiteSpace("a missing API target is a prerequisite reason");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Be(ApiReviewRunEligibility.NoTargetsReason);
+        page.Find("[data-testid=aqr-readiness-card-fix]").GetAttribute("href").Should().Be(ApiReviewRunEligibility.TargetEnvironmentsHref);
         page.Find("[data-testid=aqr-env-name]").TextContent.Should().Be("M2LB DEV");
     }
 
@@ -92,33 +134,29 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         page.WaitForAssertion(() => page.FindAll("[data-testid=aqr-target]").Should().ContainSingle());
         context.HasRestBaseUrl.Should().BeFalse();
         page.WaitForAssertion(() => RunButton(page).HasAttribute("disabled").Should().BeFalse());
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Contain("1 target ready");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Contain("ready for read-only review");
         page.Find("[data-testid=aqr-target-checkbox]").HasAttribute("checked").Should().BeTrue("verified targets are selected by default");
     }
 
     [Fact]
-    public void AuthOnlyTargets_WithoutProxyContext_RunDisabledFastWithAction()
+    public void AuthOnlyTargets_WithoutProxyContext_RunDisabledWithSharedReadinessFix()
     {
         Register(Context(), authenticated: false, Ep("/api/children", auth: true), Ep("/api/graphql-v2", auth: true, ObservedTrafficCategory.GraphQl, GraphQlOperationType.Query, "GetChildren"));
         var page = Render<ApiQualityReview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Blocked"));
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Blocked");
-        page.Find("[data-testid=aqr-readiness]").TextContent.Should().NotContain("can run with limitations");
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Be(
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("NotReady"));
+        page.Find("[data-testid=aqr-readiness-card]").TextContent.Should().Contain("Not ready");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().NotContain("can run with limitations");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Be(
             "Both selected APIs require authenticated access, but no authenticated API context is available.");
-        // No Run button while the review cannot run (Task 9 §49); the reason stays available programmatically.
-        page.FindAll("[data-testid=aqr-run]").Should().BeEmpty();
-        page.Find("#aqr-run-unavailable").TextContent.Should().Be("Run unavailable — authenticated API context is required for the selected APIs.");
-        page.Find("#aqr-run-reason").Should().NotBeNull();
+        // Real prerequisites disable Run; findings never do.
+        page.FindAll("[data-testid=aqr-run]").Should().ContainSingle().Which.HasAttribute("disabled").Should().BeTrue();
+        page.Find("[data-testid=aqr-run]").GetAttribute("title").Should().NotBeNullOrWhiteSpace("missing authenticated access is a prerequisite reason");
 
         // One action, toward the owner of authenticated access, for the environment under review.
-        var action = page.Find("[data-testid=aqr-run-action]");
+        var action = page.FindAll("[data-testid=aqr-readiness-card-fix]").Single(a => a.GetAttribute("href") == "/admin/system-settings?section=target-environments&tab=auth&profile=dev");
         action.TagName.Should().Be("A");
         action.TextContent.Should().Be("Open Authentication setup");
         action.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=auth&profile=dev");
-        action.HasAttribute("disabled").Should().BeFalse();
-        // The procedure moved to Authentication details; the blocker keeps only the reason and the action.
-        page.FindAll("[data-testid=aqr-readiness-help]").Should().BeEmpty();
         page.Find("[data-testid=aqr-auth-missing]").TextContent.Should().Contain("Start the Local HTTPS Proxy").And.Contain("authenticated action");
         page.FindAll("[data-testid=aqr-access-action]").Should().BeEmpty("the blocker owns the action; no second, disabled-looking control");
 
@@ -148,7 +186,7 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         page.FindAll("[data-testid=aqr-service-findings]").Should().OnlyContain(e => e.TextContent == "0");
         page.Find("[data-testid=aqr-result-access]").TextContent.Should().Be("None executed", "the stub report carries no coverage counters; the label never infers execution from the access mode");
         page.Find("[data-testid=aqr-tab-findings]").Click();
-        page.Find("[data-testid=aqr-no-findings]").TextContent.Should().Contain("never as passes");
+        page.Find("[data-testid=aqr-no-findings]").TextContent.Should().Contain("never counted as passes");
     }
 
     [Fact]
@@ -157,7 +195,7 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         Register(Context(), authenticated: false, Ep("/api/children", auth: true), Ep("/api/public/status", auth: false));
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => RunButton(page).HasAttribute("disabled").Should().BeFalse());
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Contain("1 of 2");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Contain("1 target will be reported as authentication required");
         await page.InvokeAsync(() => RunButton(page).Click());
         page.WaitForAssertion(() => page.FindAll("[data-testid=aqr-service-status]").Should().HaveCount(2));
         page.FindAll("[data-testid=aqr-service-status]").Select(e => e.TextContent).Should().BeEquivalentTo(["Runtime review completed · contract validation unavailable", "Authentication required"]);

@@ -4,6 +4,8 @@
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using BirkNext.Web.Components
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using Microsoft.AspNetCore.WebUtilities
 @implements IDisposable
 @inject IApiReviewService ReviewService
@@ -36,78 +38,35 @@
         // 2026-12-13: the tool readiness (kit ReadinessCard above Run + ReadinessPill in the title row), from the same read-only assessment.
         var toolReadiness = ToolReadinessPresentation.ApiQualityReview(readiness, _evaluated, _assessing, _assessmentError,
             readiness.Level == ApiReviewReadinessLevel.Blocked ? ApiReviewPreRunPresentation.Blockers(targetReviews) : [], _readinessCheckedAt,
-            actionInRunDecision: true,
             // 2026-12-13: public calls only, on an environment not known to be public (effective sign-in requirement): a limit, with the fix.
             signIn: _context is null ? null : BirkNext.Readiness.ReadinessFacts.SignIn(
                 ToolReadinessPresentation.EffectiveSignInRequired(_context.ActiveProfileOrNull, ServiceProvider.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService),
                 signInConfigured: _capabilities?.AuthenticatedApi == true, publicOnly: _capabilities?.AuthenticatedApi != true,
                 ApiReviewRunEligibility.AuthenticationHref(_context.ActiveProfile.Id), "calls"));
     }
-    <PageHeader Title="API Quality Review"
-                Description="Review discovered REST and GraphQL APIs for security, contract quality, robustness, error handling, and response timing. Read-only.">
+    <ReviewPage Title="API Quality Review" Evidence="@ApiQualityReviewFindings.EvidenceBadges(_report)"
+                Purpose="Review API behavior, security, contracts, errors, and response timing."
+                GuideHref="/user-guide#aqr-testplans" Report="@toolReadiness" OnCheckAgain="AssessAsync"
+                TestIdPrefix="aqr"
+                Findings="@ApiQualityReviewFindings.Findings(_report)" Coverage="@ApiQualityReviewFindings.Coverage(_report)"
+                NoFindingsText="No findings on assessed API targets; blocked or not-assessed checks are never counted as passes."
+                DiagramNodes="@ApiQualityReviewFindings.DiagramFor(_report).Nodes" DiagramEdges="@ApiQualityReviewFindings.DiagramFor(_report).Edges"
+                HistoryCount="@(_history?.Runs.Count ?? 0)"
+                AdvancedTitle="Advanced checks and evidence"
+                DiagramTitle="Reviewed API operations" ExtraTabs="PageViews" SelectedExtra="@_pageView" SelectedExtraChanged="SelectPageView"
+                ExtrasLabel="API Quality Review views" data-testid="aqr-page">
         <TitleContent>
-            <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»). It also runs testplans with real calls: it resends read calls with the case's changes and judges the answer. Use it to test real behaviour.</BirkNext.Web.Components.PageInfoTip>
+            <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks real API behavior, contract quality, security and response timing.</BirkNext.Web.Components.PageInfoTip>
+            @if (_report is not null)
+            {
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="BackToSetup" data-testid="aqr-back">Back to setup</Button>
+                <ExportMenu Options="ExportOptions" TestId="aqr-export" />
+            }
         </TitleContent>
-        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="aqr-readiness-pill" /></Status>
-        <ChildContent>
-        @if (_report is not null)
-        {
-            @* Same action pattern as the Frontend Quality Review result: return to the setup view first, then export.
-               "Back" and "Run again" stay apart — one navigates, the other starts work. *@
-            <Button OnClick="BackToSetup" data-testid="aqr-back">Back to API Quality Review</Button>
-            <Button OnClick="RunReview" Disabled="@(!Eligibility.Enabled || _running)" data-testid="aqr-run">@(_running ? "Reviewing…" : "Run review again")</Button>
-            <ExportMenu Options="ExportOptions" TestId="aqr-export" />
-        }
-        </ChildContent>
-    </PageHeader>
-
-
-    @* 2026-12-09 (user: «maybe we can have a separate tab for automation in AQR and Dependency Review»): Review | Automation. Automation holds the
-       testplans that run on real calls; a testplan's «Kjør automatisk i API Quality Review» opens it (?view=testplaner). *@
-    <Tabs Items="PageViews" Selected="@_pageView" Label="API Quality Review views" Class="aqr-page-views" data-testid="aqr-page-views" />
-    @if (_pageView == ContractChecks.ViewId)
-    {
-        @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing lives here; its own sub-view is ?cview=. *@
-        <BirkNext.Web.Pages.ContractTesting />
-    }
-    else if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
-    {
-        <BirkNext.Web.Components.ApiReviewCheckedPanel ProfileId="@(_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId)" ProjectKey="@_projectKey" />
-    }
-    else if (_pageView == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId)
-    {
-        @* 2026-12-09: the environment comes from the assessment's first stage, so Automation (and «Kjør automatisk» from a testplan) does not wait for
-           — or depend on — the whole Review assessment. *@
-        @if ((_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId) is { Length: > 0 } autoProfileId)
-        {
-            @* 2026-12-06: testplans with API cases, run on the captured calls (read-only resend through the backend). *@
-            <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@autoProfileId" Profile="@(_context?.ActiveProfileOrNull ?? _automationProfile)" />
-        }
-        else
-        {
-            <p class="page-lead" data-testid="aqr-automation-no-environment">Choose a Target Environment first: automatic runs resend the calls captured in it.</p>
-        }
-    }
-    else
-    {
-    <div class="aqr-review-view" data-testid="aqr-review-view">
-    @if (_context?.ActiveProfileOrNull is { } seenProfile)
-    {
-        @* 2026-12-10 (user: «use review real calls to manipulate the calls and save … search and filters»): captured and saved calls first. *@
-        <BirkNext.Web.Components.RealCallsWorkspace ProfileId="@seenProfile.Id" />
-        @* Verdicts on calls the app really made (facts are in Endpoint Discovery's call inspector). Independent of a review run. *@
-        <BirkNext.Web.Components.SeenInRealUsePanel ProfileId="@seenProfile.Id" ProjectName="@Workspace.ProjectName"
-            SingleRequestThresholdMs="@seenProfile.Performance.MaxSingleRequestLatencyMs" AverageThresholdMs="@seenProfile.Performance.MaxAverageApiLatencyMs"
-            FocusCallId="@_seenFocusCall" DiscoveryHref="@AuthorizationEvidenceHref(seenProfile.Id)" ReportChanged="r => _seen = r" />
-    }
-
-    @if (_report is null && !_evaluated)
-    {
-        @* Nothing is a verdict before the required evidence was evaluated: staged progress, or "could not be fully assessed" with Retry. *@
-        @ReadinessSummaryCard(toolReadiness)
-        @AssessingPanel()
-    }
-    else if (_report is null)
+        <Scope>
+            @if (_pageView == "review")
+            {
+    @if (_report is null && _evaluated)
     {
         <div class="aqr-decide" data-testid="aqr-decide">
         @*
@@ -122,8 +81,6 @@
             var blocked = readiness.Level == ApiReviewReadinessLevel.Blocked;
             var knownLimitations = ApiReviewPreRunPresentation.KnownLimitations(targetReviews, _authorizationChecks);
         }
-        <BirkNext.Web.Components.GuidedStepList Steps="@ApiReviewWorkflow.Derive(_targets, _selected, _capabilities, _authentication, Eligibility, _context?.ActiveProfileOrNull?.Id)"
-                                                TestId="aqr-steps" Label="API Quality Review steps" />
         @* ── Target · API targets · Access: one compact line each ── *@
         <section class="aqr-overview" data-testid="aqr-overview" aria-label="Review scope">
             <dl class="aqr-summary-strip">
@@ -299,6 +256,20 @@
         }
 
         @* ── Optional active checks: each card says its state, why, and the one thing to do. Neither blocks the read-only review. ── *@
+        @* 2026-12-13: the kit readiness card, directly above the run decision and its Run button (same on every Verktøy page). *@
+
+        @if (_errorMessage is not null) { <div class="aqr-error" role="alert" data-testid="aqr-error">@_errorMessage</div> }
+
+        </div>
+    }
+    @* ── Results (only once a review exists) ── *@
+            }
+        </Scope>
+        <Advanced>
+            <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
+                Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="OnAuthenticationResolvedAsync"
+                StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
+            @CapabilityList(false)
         <section class="aqr-section aqr-additional-checks" data-testid="aqr-additional-checks" aria-labelledby="aqr-additional-heading">
             <div class="aqr-card-head"><h2 id="aqr-additional-heading">Optional active checks</h2><span class="aqr-muted">These checks can send bounded requests. Review or enable them before running if you want them included.</span></div>
             <div class="aqr-active-check-cards">
@@ -411,115 +382,82 @@
             </ReviewDisclosure>
         </section>
 
-        @* 2026-12-13: the kit readiness card, directly above the run decision and its Run button (same on every Verktøy page). *@
-        @ReadinessSummaryCard(toolReadiness)
-        <section class="aqr-card aqr-decision aqr-readiness aqr-readiness-@readiness.Level.ToString().ToLowerInvariant()" data-testid="aqr-readiness" data-readiness="@readiness.Level" data-decision="@ApiReviewPresentation.Decision(readiness)" aria-labelledby="aqr-readiness-heading" role="@(blocked ? "alert" : "status")">
-            <div class="aqr-decision-status">
-                <p class="aqr-decision-kicker">Run decision</p>
-                <h2 id="aqr-readiness-heading"><span class="aqr-readiness-icon" aria-hidden="true">@ReadinessIcon(readiness.Level)</span> @readiness.Title</h2>
-                @if (targetReviews.Count > 0)
-                {
-                    <p class="aqr-decision-counts" data-testid="aqr-decision-counts">@ApiReviewPreRunPresentation.Counts(targetReviews)</p>
-                }
-                @if (_runtime is { } runtimeEvidence)
-                {
-                    @* Runtime evidence is loaded by this review itself (browser history + live capture + persisted history); Bearer observed in it is
-                       authenticated traffic seen, never a reusable credential. *@
-                    <p class="aqr-decision-evidence" data-testid="aqr-runtime-evidence" data-source="@runtimeEvidence.Source" data-freshness="@runtimeEvidence.Freshness">
-                        <span class="aqr-decision-evidence-label">Runtime evidence:</span> @ApiReviewPresentation.RuntimeEvidenceLabel(runtimeEvidence)
-                        @if (runtimeEvidence.Available && _context is not null) { <a class="aqr-link" href="@AuthorizationEvidenceHref(_context.ActiveProfile.Id)" data-testid="aqr-view-discovery">View Endpoint Discovery evidence</a> }
-                    </p>
-                }
-                <p class="aqr-decision-refresh" data-testid="aqr-refresh-row">
-                    @if (_assessing) { <span role="status" aria-live="polite" data-testid="aqr-refreshing">Refreshing evidence…</span> }
-                    else { <Button Variant="ButtonVariant.Link" Class="aqr-link-button" OnClick="AssessAsync" data-testid="aqr-refresh-readiness">Refresh readiness</Button> }
-                    @if (_assessmentError is not null) { <span class="aqr-muted" data-testid="aqr-refresh-error"> · @_assessmentError Showing the last assessed readiness.</span> }
-                </p>
-                @if (blocked)
-                {
-                    <p class="aqr-readiness-message" id="aqr-run-reason" data-testid="aqr-run-reason">@readiness.Message</p>
-                }
-                else if (targetReviews.Count > 0)
-                {
-                    @* Execution readiness only: can the read-only review run now. What is limited is summarised in one sentence here
-                       and listed once, under Known limitations; optional active checks never change this answer. *@
-                    <p class="aqr-readiness-message" data-testid="aqr-readiness-summary">@ApiReviewPreRunPresentation.ReadinessSummary(targetReviews, knownLimitations)</p>
-                    <span class="aqr-visually-hidden" id="aqr-run-reason" data-testid="aqr-run-reason">@readiness.Message</span>
-                }
-                else
-                {
-                    <p class="aqr-readiness-message" id="aqr-run-reason" data-testid="aqr-run-reason">@readiness.Message</p>
-                }
-            </div>
+        </Advanced>
 
-            @* The authentication choice is shown blocked or not (2026-12-07): it was only in the not-blocked branch, so None (the first resolution)
-               blocked the run, the blocked state removed the selector, and «Select Attended» could not be done — the page kept None whatever the
-               tester chose. One instance, outside the branch, so it is never re-created and never loses the choice. *@
-            <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
-                Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="OnAuthenticationResolvedAsync"
-                StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
-            @if (blocked)
+        <FindingActions Context="finding">
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => ShowFindings(issue: finding.Id)" Title="View source observations for this finding" data-testid="aqr-source-observations">View source observations</Button>
+        </FindingActions>
+        <Action Context="action">
+            @if (_pageView == "review" && _evaluated)
             {
-                @* No enabled Run button while the review cannot run: the exact blockers and one corrective action replace it. *@
-                @CapabilityList(false)
-                <div class="aqr-blockers" data-testid="aqr-blockers">
-                    <h3>Cannot run</h3>
-                    <ul data-testid="aqr-decision-group" data-group="blocking">
-                        @if (ApiReviewPreRunPresentation.Blockers(targetReviews) is { Count: > 0 } targetBlockers)
-                        {
-                            @foreach (var blocker in targetBlockers) { <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true"><Icon Name="IconName.XMark" /></span> @blocker</li> }
-                        }
-                        else
-                        {
-                            <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true"><Icon Name="IconName.XMark" /></span> @(readiness.RunUnavailableReason ?? readiness.Message)</li>
-                        }
-                    </ul>
-                    @if (readiness.ActionText is not null && readiness.ActionHref is not null) { <a class="aqr-cta" data-testid="aqr-run-action" href="@readiness.ActionHref">@readiness.ActionText</a> }
-                    @if (readiness.Help is not null) { <p class="aqr-help" data-testid="aqr-readiness-help">@readiness.Help</p> }
-                    @if (!Eligibility.Enabled && readiness.RunUnavailableReason is { } runUnavailable) { <span class="aqr-visually-hidden" id="aqr-run-unavailable" data-testid="aqr-run-unavailable">@runUnavailable</span> }
-                </div>
+                <Button Variant="ButtonVariant.Primary" Disabled="@(!action.CanRun || _running)"
+                        DisabledReason="@(action.DisabledReason ?? (_running ? "The review is running." : null))" Busy="@_running" OnClick="RunReview" data-testid="aqr-run">
+                    @(_running ? "Reviewing…" : _report is null ? "Run API Quality Review" : "Run review again")
+                </Button>
+            }
+        </Action>
+        <History>
+            @if (_history?.Runs is { Count: > 0 } runs)
+            {
+                <ul class="aqr-history" data-testid="aqr-history">
+                    @foreach (var run in runs.OrderByDescending(r => r.GeneratedAt))
+                    {
+                        <li data-testid="aqr-history-run"><strong>@run.GeneratedAt.ToLocalTime().ToString("g")</strong> · @run.EnvironmentName · @run.Targets targets · @run.Completed completed · @run.Blocked blocked · @run.High high · @run.Medium medium · @run.Low low</li>
+                    }
+                </ul>
             }
             else
             {
-                @if (ApiReviewPresentation.AuthenticationModeNote(_authentication, _targets.Where(t => _selected.Contains(t.TargetId)).ToList(), _capabilities) is { } modeNote)
-                {
-                    <p class="aqr-help" role="note" data-testid="aqr-auth-mode-note">@modeNote</p>
-                }
-                @CapabilityList(true)
-                @if (readiness.ActionText is not null && readiness.ActionHref is not null) { <a class="aqr-link" data-testid="aqr-run-action" href="@readiness.ActionHref">@readiness.ActionText</a> }
-                @if (readiness.Help is not null) { <p class="aqr-help" data-testid="aqr-readiness-help">@readiness.Help</p> }
-                @if (readiness.Items.Count > 0)
-                {
-                    <ReviewDisclosure Text="View readiness details" CollapseText="Hide readiness details" Class="disclosure-inline disclosure-small" TestId="aqr-readiness-details">
-                        <div class="aqr-decision-groups" data-testid="aqr-readiness-items">
-                            @DecisionGroup("ready", "Ready", ready)
-                            @DecisionGroup("limitation", "Limitations", limits)
-                            @DecisionGroup("informational", "Informational", info)
-                        </div>
-                    </ReviewDisclosure>
-                }
-                <div class="aqr-run-row" data-testid="aqr-run-row">
-                    <PrimaryButton OnClick="RunReview" Disabled="@(!Eligibility.Enabled || _running)" aria-label="Run API Quality Review" data-testid="aqr-run" aria-describedby="@(!Eligibility.Enabled ? "aqr-run-reason" : null)">
-                        @if (_running) { <span class="loading-spinner" aria-hidden="true"></span> }
-                        @(_running ? "Reviewing..." : "Run API Quality Review")
-                    </PrimaryButton>
-                    <span class="aqr-muted aqr-run-note" data-testid="aqr-run-note">Runs the read-only review (safe requests only). Optional active checks run only when explicitly enabled and ready.</span>
-                    @if (_running) { <p class="aqr-progress" role="status" aria-live="polite">@_progressMessage</p> }
-                </div>
+                <span class="aqr-muted" data-testid="aqr-history-empty">No earlier runs are stored for this environment.</span>
             }
+        </History>
+        <Extras>
 
-        </section>
-        @if (_errorMessage is not null) { <div class="aqr-error" role="alert" data-testid="aqr-error">@_errorMessage</div> }
 
-        </div>
+    @* 2026-12-09 (user: «maybe we can have a separate tab for automation in AQR and Dependency Review»): Review | Automation. Automation holds the
+       testplans that run on real calls; a testplan's «Kjør automatisk i API Quality Review» opens it (?view=testplaner). *@
+    @if (_pageView == ContractChecks.ViewId)
+    {
+        @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing lives here; its own sub-view is ?cview=. *@
+        <BirkNext.Web.Pages.ContractTesting />
     }
-    @* ── Results (only once a review exists) ── *@
+    else if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
+    {
+        <BirkNext.Web.Components.ApiReviewCheckedPanel ProfileId="@(_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId)" ProjectKey="@_projectKey" />
+    }
+    else if (_pageView == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId)
+    {
+        @* 2026-12-09: the environment comes from the assessment's first stage, so Automation (and «Kjør automatisk» from a testplan) does not wait for
+           — or depend on — the whole Review assessment. *@
+        @if ((_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId) is { Length: > 0 } autoProfileId)
+        {
+            @* 2026-12-06: testplans with API cases, run on the captured calls (read-only resend through the backend). *@
+            <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@autoProfileId" Profile="@(_context?.ActiveProfileOrNull ?? _automationProfile)" />
+        }
+        else
+        {
+            <p class="page-lead" data-testid="aqr-automation-no-environment">Choose a Target Environment first: automatic runs resend the calls captured in it.</p>
+        }
+    }
+    else
+    {
+    <div class="aqr-review-view" data-testid="aqr-review-view">
+    @if (_context?.ActiveProfileOrNull is { } seenProfile)
+    {
+        @* 2026-12-10 (user: «use review real calls to manipulate the calls and save … search and filters»): captured and saved calls first. *@
+        <BirkNext.Web.Components.RealCallsWorkspace ProfileId="@seenProfile.Id" />
+        @* Verdicts on calls the app really made (facts are in Endpoint Discovery's call inspector). Independent of a review run. *@
+        <BirkNext.Web.Components.SeenInRealUsePanel ProfileId="@seenProfile.Id" ProjectName="@Workspace.ProjectName"
+            SingleRequestThresholdMs="@seenProfile.Performance.MaxSingleRequestLatencyMs" AverageThresholdMs="@seenProfile.Performance.MaxAverageApiLatencyMs"
+            FocusCallId="@_seenFocusCall" DiscoveryHref="@AuthorizationEvidenceHref(seenProfile.Id)" ReportChanged="r => _seen = r" />
+    }
+
     @if (_report is { } report)
     {
         var result = ApiReviewPresentation.Result(report);
         var summary = result.Metadata;
-        var outcome = ApiReviewPostRunPresentation.Outcome(report);
         var issues = ApiReviewPresentation.LogicalIssues(report);
+        var outcome = ApiReviewPostRunPresentation.Outcome(report);
         // Coverage gaps the coverage list above already states (same area, same reason) are not listed twice.
         var limitationRows = ApiReviewPostRunPresentation.GapsNotInCoverage(report);
         <section class="aqr-results" data-testid="aqr-results" aria-labelledby="aqr-result-heading">
@@ -527,18 +465,16 @@
             @* ── 1. The result: execution, assessment, manual review and coverage are four facts, never one badge. "Completed" is the
                   execution, never the quality verdict. ─────────────────────────────────────────────────────────────────────────────── *@
             <section class="aqr-card aqr-result-summary" data-testid="aqr-result-summary" aria-labelledby="aqr-result-heading">
-                <h2 id="aqr-result-heading">Review result</h2>
+                <h2 id="aqr-result-heading">Run details</h2>
                 @if (_reportFromHistory)
                 {
                     <p class="aqr-stored-result" role="status" data-testid="aqr-stored-result">Stored result of a previous run in this browser — historical, not current readiness. Run the review again for a current result.</p>
                 }
                 <dl class="aqr-outcome" data-testid="aqr-result-state">
                     <div data-testid="aqr-outcome-execution"><dt>Automated review</dt><dd><span class="aqr-pill aqr-pill-@(outcome.Execution == "Completed" ? "muted" : outcome.Execution == "Failed" ? "attention" : "warning")">@outcome.Execution</span></dd></div>
-                    <div data-testid="aqr-outcome-assessment"><dt>Review outcome</dt><dd><span class="aqr-pill aqr-pill-@(outcome.Assessment == "Issues identified" ? "warning" : "muted")">@outcome.Assessment</span></dd></div>
                     <div data-testid="aqr-result-manual"><dt>Manual review</dt><dd><span class="aqr-pill aqr-pill-@(report.ManualReviewItems.Count > 0 ? "attention" : "muted")">@outcome.ManualReview</span></dd></div>
                     <div data-testid="aqr-outcome-coverage"><dt>Coverage</dt><dd><span class="aqr-pill aqr-pill-@(outcome.CoverageLimited ? "warning" : "muted")">@outcome.Coverage</span></dd></div>
                 </dl>
-                <p class="aqr-result-headline" data-testid="aqr-result-headline"><strong>@ApiReviewPostRunPresentation.Headline(outcome, limitationRows)</strong></p>
                 @* Why coverage is limited, next to the state — coverage gaps, not findings; each links to the tab holding its evidence. *@
                 @if (outcome.CoverageLimited && limitationRows.Count > 0)
                 {
@@ -555,7 +491,6 @@
                         </ul>
                     </div>
                 }
-                <p class="aqr-result-summary-text" data-testid="aqr-result-summary-text">@result.Summary</p>
                 <dl class="aqr-result-counts" data-testid="aqr-result-counts">
                     <div><dt>Logical issues</dt><dd data-testid="aqr-count-issues">@outcome.LogicalIssues</dd></div>
                     <div><dt>Source findings</dt><dd data-testid="aqr-count-findings">@outcome.SourceFindings</dd></div>
@@ -935,6 +870,8 @@
     }
     </div>
     }
+        </Extras>
+    </ReviewPage>
 </div>
 
 @code {
@@ -1070,7 +1007,7 @@
     private IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget>? _knownApis;
 
     private string? _knownApiMessage;
-    private BirkNext.Ui.AlertSeverity _knownApiSeverity = BirkNext.Ui.AlertSeverity.Success;
+    private BirkNext.Ui.AlertSeverity _knownApiSeverity = BirkNext.Ui.AlertSeverity.Info;
 
     private IFrontendAnalysisSettingsService? KnownApiSettings => ServiceProvider.GetService<IFrontendAnalysisSettingsService>();
 
@@ -1096,7 +1033,7 @@
         {
             await settings.SaveAsync(JS);
             _knownApiMessage = $"Saved: {api.Url} is now the {field} of «{profile.Name}».";
-            _knownApiSeverity = BirkNext.Ui.AlertSeverity.Success;
+            _knownApiSeverity = BirkNext.Ui.AlertSeverity.Info;
         }
         catch (TargetEnvironmentSaveConflictException conflict)
         {
@@ -1167,6 +1104,13 @@
         if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId || ViewParam == ContractChecks.ViewId ? ViewParam : "review"; }
         var fromUrl = Tabs.FirstOrDefault(t => string.Equals(t, TabParam, StringComparison.OrdinalIgnoreCase)) ?? "Overview";
         if (_urlTab != fromUrl) { _tab = fromUrl; _urlTab = fromUrl; }
+    }
+
+    private void SelectPageView(string view)
+    {
+        if (!PageViews.Any(tab => tab.Key == view)) return;
+        _pageView = view;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("view", view == "review" ? null : view));
     }
 
     /// <summary>Writes the result tab to the URL after the user changes it (replace: no history entry per click; other parameters are kept).</summary>
@@ -1356,19 +1300,6 @@
 
     private void Log(ReviewAssessment a, string message) =>
         (ServiceProvider.GetService(typeof(ILogger<ApiQualityReview>)) as ILogger)?.LogInformation("API Quality Review readiness (generation {Generation}): {Message}", a.Generation, message);
-
-    /// <summary>Before the first evaluated snapshot: the shared staged progress (OperationProgress — delayed, compact, then every step; never
-    /// red), or "Readiness could not be fully assessed" with Retry.</summary>
-    private RenderFragment AssessingPanel() => __builder =>
-    {
-        var failed = _assessmentError is not null && !_assessing;
-        <OperationProgress Title="Assessing API review readiness…" Stages="@(_assessment?.Stages ?? [])" Error="@(failed ? _assessmentError : null)"
-                           FailedTitle="@ReviewDecisions.FailedTitle" OnRetry="AssessAsync" Kicker="Run decision" HeadingId="aqr-readiness-heading"
-                           Class="@($"aqr-card aqr-decision aqr-readiness aqr-readiness-{(failed ? "failed" : "assessing")}")"
-                           TestId="aqr-readiness" StagesTestId="aqr-assessment-stages" StageTestId="aqr-assessment-stage"
-                           ErrorTestId="aqr-assessment-error" RetryTestId="aqr-assessment-retry"
-                           data-readiness="@(failed ? "FailedToAssess" : "Assessing")" data-decision="@(failed ? ReviewDecision.FailedToAssess : ReviewDecision.Assessing)" />
-    };
 
     public void Dispose() => _assessment?.Dispose();
 
@@ -1883,21 +1814,7 @@
     private void BackToSetup() => _report = null;
 
     // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _readinessCheckedAt;
-
-    private RenderFragment ReadinessSummaryCard(ReadinessReport report) => __builder =>
-    {
-        <ReadinessCard Report="@report" Anchor="_readinessAnchor" TestId="aqr-readiness-card" OnCheckAgain="AssessAsync"
-                       Latest="@ToolReadinessPresentation.ApiQualityReviewLatest(_history?.Runs)" />
-    };
-
-    /// <summary>The pill shows the setup first when another view (a tab or a result) is open; then the card is revealed.</summary>
-    private void ShowSetupForReadiness()
-    {
-        if (_pageView != "review") Navigation.NavigateTo("/api-quality-review");
-        else if (_report is not null) BackToSetup();
-    }
 
     private async Task ExportHtml()
     {

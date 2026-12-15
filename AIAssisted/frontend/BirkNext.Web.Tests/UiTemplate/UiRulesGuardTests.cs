@@ -310,7 +310,7 @@ public sealed class UiRulesGuardTests
     /// <summary>The page renders through ReadinessPage, or through ReviewPage (which composes it).</summary>
     private static bool OnTemplate(string text) => Regex.IsMatch(text, @"<(?:ReadinessPage|ReviewPage)\b");
 
-    private static bool UsesReadinessKit(string text) => Regex.IsMatch(text, @"<Readiness(?:Page|Card|Pill)\b");
+    private static bool UsesReadinessKit(string text) => Regex.IsMatch(text, @"<(?:Readiness(?:Page|Card|Pill)|ReviewPage)\b");
 
     private static bool IsTooSmall(Match m)
     {

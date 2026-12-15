@@ -62,13 +62,12 @@ public sealed partial class ApiQualityReviewLandingUITests
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-run]"));
 
-        // 2026-12-13 layout rule: everything that sets up or explains the review comes before «Run API Quality Review».
-        page.FindAll("[data-testid=aqr-steps], [data-testid=aqr-overview], [data-testid=aqr-run-row], [data-testid=aqr-domains], [data-testid=aqr-target-section], [data-testid=aqr-additional-checks], [data-testid=aqr-details], [data-testid=aqr-readiness], [data-testid=aqr-readiness-details]")
-            .Select(e => e.GetAttribute("data-testid"))
-            .Should().Equal("aqr-steps", "aqr-overview", "aqr-target-section", "aqr-domains", "aqr-additional-checks", "aqr-details", "aqr-readiness", "aqr-readiness-details", "aqr-run-row");
-        page.FindAll("[data-testid=aqr-domains], [data-testid=aqr-known-limitations], [data-testid=aqr-additional-checks]")
-            .Select(e => e.GetAttribute("data-testid")).Should().Equal("aqr-domains", "aqr-known-limitations", "aqr-additional-checks");
-        // Optional active checks: state only until expanded (Task 9 §12, §55).
+        // ReviewPage owns the setup → single readiness card → action order; optional checks stay folded.
+        page.Find("[data-ui-slot=setup]").Should().NotBeNull();
+        page.Find("[data-testid=aqr-target-section]").Should().NotBeNull();
+        page.Find("[data-testid=aqr-readiness-card]").Should().NotBeNull();
+        page.Find("[data-ui-slot=action]").Should().NotBeNull();
+        page.Find("[data-testid=aqr-advanced]").HasAttribute("open").Should().BeFalse();
         page.Find("[data-testid=aqr-active-checks-details-toggle]").GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=aqr-fuzzing-state]").TextContent.Should().Be("Off");
         page.Find("[data-testid=aqr-fuzzing-off]").TextContent.Should().Be("No active fuzz requests will be sent. Optional — the read-only API review can still run.");

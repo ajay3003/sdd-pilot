@@ -55,7 +55,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Resilience Review | `Pages/ResilienceReview.razor` | Run | engine | yes (ReviewPage) | done (Tool-pages job; review-inventory.md) |
 | Pipeline Review | `Pages/PipelineReview.razor` | Run, Re-analyze | engine | yes (ReviewPage) | done (Tool-pages job; review-inventory.md) |
 | Dependency Review | `Pages/DependencyReview.razor` | Run review | engine | yes (ReviewPage) | done (ReviewPage job, the model page; review-inventory.md) |
-| API Quality Review › Review real calls | `Pages/ApiQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |
+| API Quality Review › Review real calls | `Pages/ApiQualityReview.razor` | Run review | engine | yes (ReviewPage) | Tool-pages job |
 | API Quality Review › Contract Testing tab | `Pages/ApiQualityReview.razor` | Run contract tests | own list (sign-ins, base path) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
 | API Quality Review › Kjør som (Kode 6/7) | `Pages/ApiQualityReview.razor` | Kjør som | own list (held cases, sign-in) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
 | Integration Quality Review | `Pages/IntegrationQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |

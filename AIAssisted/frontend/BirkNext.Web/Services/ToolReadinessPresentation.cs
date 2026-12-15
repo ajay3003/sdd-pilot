@@ -63,7 +63,8 @@ public static class ToolReadinessPresentation
                 return ReadinessReport.Evaluate(facts, new(NotReady: readiness.Message), checkedAt);
             case ApiReviewReadinessLevel.NeedsReview:
                 // No target chosen: Run is unavailable, so this blocks (it was shown as «Ready with limits» beside a disabled Run).
-                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "No API target selected", "choose at least one API target to review"));
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "No API target selected", "choose at least one API target to review",
+                    new("Open Target Environments", TargetEnvironmentsHref)));
                 return ReadinessReport.Evaluate(facts, new(NotReady: readiness.RunUnavailableReason ?? readiness.Message), checkedAt);
         }
         // Ready or Limited: every Warning is a limit; a Missing item (partial contract coverage, schema unavailable) is a limit too — it removes a
