@@ -25,4 +25,4 @@ The test-data *method* can still be shared: use source documents from a real pro
 - [OpenSpec concepts](https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md) — philosophy, current specs, change folders, and delta specs.
 - [OpenSpec overview](https://github.com/Fission-AI/OpenSpec/blob/main/docs/overview.md) — concise explanation of artifacts and archive lifecycle.
 
-These links point to the projects' current documentation. Workflow details may evolve; the fixture's upstream commit is recorded separately in its [README](../AIAssisted/testdata/openspec/README.md).
+These links point to the projects' current documentation. Workflow details may evolve; the fixture's upstream commit is recorded separately in its [README](../testdata/openspec/README.md).
