@@ -589,7 +589,7 @@
                         ValueChanged="v => _category = Enum.TryParse<PipelineFindingCategory>(v, out var c) ? c : null"
                         Items="@([.. r.Findings.Select(f => f.Category).Distinct().Order().Select(x => new Select.Item(x.ToString(), PipelineReviewText.Label(x)))])"
                         Help="The kind of review rule that produced the finding." />
-                <Select Label="Environment" TestId="pr-gap-environment" Value="@_gapEnvironment" ValueChanged="v => _gapEnvironment = v" EmptyText="All environments"
+                <Select Label="Environment filter" TestId="pr-gap-environment" Value="@_gapEnvironment" ValueChanged="v => _gapEnvironment = v" EmptyText="All environments"
                         Items="@([.. r.Findings.Select(f => f.Environment).OfType<string>().Distinct().Order().Select(x => new Select.Item(x, x))])"
                         Help="The stage the finding is about. Findings without a stage apply to every stage." />
                 <Select Label="Pipeline" TestId="pr-gap-pipeline" Value="@_gapPipeline" ValueChanged="v => _gapPipeline = v" EmptyText="All pipelines"
@@ -855,7 +855,7 @@
             <p class="sd-muted">How a change moves through trigger → build → test → artifact → deploy, one pipeline at a time. Open a pipeline for its stages in execution order. Read from definitions: it shows intended behaviour, not runs.</p>
             <div class="sd-filterbar" data-testid="pr-flow-filters">
                 <SearchInput Label="Search pipelines" ShowLabel="true" Value="@_flowSearch" ValueChanged="v => _flowSearch = v" data-testid="pr-flow-search" />
-                <Select Label="Environment" TestId="pr-flow-environment" Value="@_flowEnvironment" ValueChanged="v => _flowEnvironment = v" Help="Only pipelines that deploy to this environment."><option value="">All</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Environment filter" TestId="pr-flow-environment" Value="@_flowEnvironment" ValueChanged="v => _flowEnvironment = v" Help="Only pipelines that deploy to this environment."><option value="">All</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
                 <Select Label="Trigger" TestId="pr-flow-trigger" Value="@_flowTrigger" ValueChanged="v => _flowTrigger = v" Help="Only pipelines that start this way (push, pull request, schedule, manual)."><option value="">All</option>@foreach (var (label, _) in G.TriggerSummary(r)) { <option value="@label">@label</option> }</Select>
             </div>
             <p class="sd-muted" role="status" data-testid="pr-flow-count">Showing @shown.Count of @runnable.Count pipelines.</p>
@@ -1021,7 +1021,7 @@
             <p class="sd-muted" data-testid="pr-tests-defined">Status of every row: <Tag Class="sd-pill sd-pill-muted" Title="The pipeline source defines this test; whether it ran needs run evidence.">Defined</Tag> — the pipeline intends to run it. Sorted with what may let a deployment through first.</p>
             <div class="sd-filterbar" data-testid="pr-test-filters">
                 <Select Label="Pipeline" TestId="pr-test-pipeline" Value="@_testPipeline" ValueChanged="v => _testPipeline = v" Help="Only tests in this pipeline."><option value="">All pipelines</option>@foreach (var p in r.Tests.Select(t => t.Pipeline).Distinct().OrderBy(PipelineName)) { <option value="@p">@PipelineName(p)</option> }</Select>
-                <Select Label="Environment" TestId="pr-test-environment" Value="@_testEnvironment" ValueChanged="v => _testEnvironment = v" Help="Only tests before deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Environment filter" TestId="pr-test-environment" Value="@_testEnvironment" ValueChanged="v => _testEnvironment = v" Help="Only tests before deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
                 <Select Label="Gate state" TestId="pr-test-gate" Value="@_testGate" ValueChanged="v => _testGate = v" Help="Whether the test stops a deployment when it fails."><option value="">All</option><option value="review">Needs review</option>@foreach (var gate in Enum.GetValues<TestGateSummary>()) { <option value="@gate">@G.Label(gate)</option> }</Select>
                 <Select Label="Test type" TestId="pr-test-type" Value="@_testType" ValueChanged="v => _testType = v" Help="The kind of test or check (unit, integration, security scan …)."><option value="">All types</option>@foreach (var c in r.Tests.Select(t => t.Category).Distinct().Order()) { <option value="@c">@PipelineReviewText.Label(c)</option> }</Select>
                 <SearchInput Label="Search" ShowLabel="true" Value="@_testSearch" ValueChanged="v => _testSearch = v" data-testid="pr-test-search" />
@@ -1132,7 +1132,7 @@
             </ul>
             <h3>Deployments <span class="sd-count">@r.Deployments.Count</span></h3>
             <div class="sd-filterbar" data-testid="pr-env-filters">
-                <Select Label="Environment" TestId="pr-env-filter" Value="@_envFilter" ValueChanged="v => _envFilter = v" Help="Only deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Environment filter" TestId="pr-env-filter" Value="@_envFilter" ValueChanged="v => _envFilter = v" Help="Only deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
                 <Select Label="Status" TestId="pr-env-status" Value="@_envStatus" ValueChanged="v => _envStatus = v" Help="Whether tests gate the deployment."><option value="">All</option>@foreach (var g in Enum.GetValues<DeploymentGating>()) { <option value="@g">@G.Label(g)</option> }</Select>
             </div>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Deployments">

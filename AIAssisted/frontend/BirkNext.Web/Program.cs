@@ -351,6 +351,8 @@ builder.Services.AddScoped<BirkNext.Web.Services.ProjectImport.ProjectImportActi
 // One project-selection experience: every workspace's project selector switches through this (the imported-project registry + activation).
 builder.Services.AddScoped<BirkNext.Web.Services.ProjectImport.ProjectSelection>();
 builder.Services.AddScoped<BirkNext.Web.Services.ProjectImport.UnsavedWorkGuard>();
+// 2026-12-15: the header context bar (project + test environment); pages ask it to open its environment menu.
+builder.Services.AddScoped<BirkNext.Web.Services.ContextBarRequests>();
 // Azure Environment Analysis: sign-in status, read-only analysis into snapshots, declared-vs-observed comparison (the backend only reads Azure).
 builder.Services.AddHttpClient<IAzureEnvironmentApiService, AzureEnvironmentApiService>(client =>
     client.BaseAddress = backendBase);

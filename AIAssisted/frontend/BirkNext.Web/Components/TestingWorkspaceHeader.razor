@@ -1,6 +1,6 @@
 @using BirkNext.Web.Services
 @* The header every page of a testing workspace shares (Manual Testing today; Technical Testing can pass its own stages): the workspace and its
-   stages as one navigation (the current stage marked), the page title and lead, and the project the page works on. Stages are destinations,
+   stages as one navigation (the current stage marked), the page title and lead (the project and environment: the header context bar). Stages are destinations,
    never gates: every stage stays reachable. *@
 
 <header class="twh" data-testid="twh">
@@ -20,15 +20,9 @@
     @if (Lead is not null) { <p class="twh-lead">@Lead</p> }
     @if (ShowProject)
     {
-        <div class="twh-context" data-testid="twh-project">
-            @* The shared project selector (one selection mechanism for every workspace); the plain text is the fallback where no selection
-               service exists (isolated component hosts). *@
-            @if (HasSelector) { <BirkNext.Web.Components.ProjectSelector Norwegian="true" /> }
-            else if (ProjectName is { Length: > 0 } project) { <span>Prosjekt: <strong>@project</strong></span> }
-            else if (Restoring) { <InlineLoading Text="Henter valgt prosjekt …" Inline="true" TestId="twh-project-restoring" /> }
-            else { <span>Ingen prosjekt valgt — <a href="project-import">importer eller velg et prosjekt</a>.</span> }
-            @if (VisibleContext is { Length: > 0 } context) { <span class="twh-sep" aria-hidden="true">·</span><span data-testid="twh-context">@context</span> }
-        </div>
+        @* 2026-12-15: the project and the test environment are in the app header's context bar (HeaderContextBar), the same on every page; the
+           header keeps only what else the page works from (a source snapshot, a plan), and the notices below. *@
+        @if (VisibleContext is { Length: > 0 } context) { <p class="twh-context" data-testid="twh-context">@context</p> }
         @if (BoundElsewhere is { } other)
         {
             @* The workspaces follow the application the tester chose; the active environment still points at another one. Say so — runs against
@@ -83,22 +77,22 @@
 
     [Inject] private IServiceProvider HeaderServices { get; set; } = default!;
 
-    /// <summary>The saved project selection is still being read (the workspace projection has no snapshot yet): say so instead of "No project
-    /// selected", which would be wrong for a few hundred milliseconds after every fresh start.</summary>
-    private bool Restoring => HeaderServices.GetService(typeof(BirkNext.Web.Services.ICurrentWorkspaceProjection)) is BirkNext.Web.Services.ICurrentWorkspaceProjection { Current: null };
     /// <summary>The active Target Environment is bound to another application than the chosen one (see IArtifactExplorerContext).</summary>
     private BirkNext.Web.Services.Explorers.EnvironmentBindingElsewhere? BoundElsewhere =>
         (HeaderServices.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentBoundElsewhere;
     /// <summary>The shown source version and the active environment's version differ (V4 round 8; see IArtifactExplorerContext).</summary>
     private BirkNext.Web.Services.Explorers.EnvironmentVersionConflict? VersionConflict =>
         (HeaderServices.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentVersionConflict;
-    private bool HasSelector => HeaderServices.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectSelection)) is not null;
     /// <summary>Extra context after the project (source snapshot, plan), shown as plain text.</summary>
     [Parameter] public string? Context { get; set; }
 
     /// <summary>2026-12-07 (Testoversikt noise): «Importert pakke M2LB» next to the project picker showing M2LB only repeated it — the parts of the
     /// context that name the selected project are left out; anything else (the test environment, another package) is still said.</summary>
-    private string? VisibleContext => Context is null ? null : string.Join(" · ", Context.Split(" · ").Where(part => !RepeatsProject(part)));
+    private string? VisibleContext => Context is null ? null
+        : string.Join(" · ", Context.Split(" · ").Where(part => !RepeatsProject(part) && !NamesEnvironment(part))) is { Length: > 0 } rest ? rest : null;
+
+    /// <summary>2026-12-15: «Testmiljø: QA» / «Ingen testmiljø» is the context bar's; the header never repeats it.</summary>
+    private static bool NamesEnvironment(string part) => part.StartsWith("Testmiljø:", StringComparison.Ordinal) || part == "Ingen testmiljø";
 
     private bool RepeatsProject(string part) => ProjectName is { Length: > 0 } project
         && (part == $"Importert pakke {project}" || part == $"Prosjektkilde: {project}");

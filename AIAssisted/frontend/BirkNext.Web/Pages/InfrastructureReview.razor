@@ -241,7 +241,7 @@
         <section class="irv-section" aria-labelledby="ir-checks-h" data-testid="ir-checks">
             <div class="irv-head">
                 <h2 id="ir-checks-h">Checks</h2>
-                <ToggleGroup Label="Environment" Value="@_environment" ValueChanged="ChooseEnvironment" Items="@EnvironmentItems(review)" data-testid="ir-env-filter"
+                <ToggleGroup Label="Environment filter" Value="@_environment" ValueChanged="ChooseEnvironment" Items="@EnvironmentItems(review)" data-testid="ir-env-filter"
                              title="Show the rows of one environment. Production is never shown." />
             </div>
             @HiddenNotice(review)

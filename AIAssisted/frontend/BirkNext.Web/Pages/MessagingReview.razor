@@ -39,7 +39,7 @@ else
     <section class="mr-setup" aria-label="Source and readiness" data-testid="mr-setup">
         @if (_loaded && _sources.Snapshots.Count > 0)
         {
-            <Select Label="Analysed source" Items="@SnapshotItems" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="mr-snapshot"
+            <Select Label="Analysed source (filter)" Items="@SnapshotItems" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="mr-snapshot"
                     Help="A Source Analysis snapshot. Messaging Review reads its messaging facts; nothing is uploaded or parsed again." />
         }
         <ReadinessCard Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="mr-readiness-card" OnCheckAgain="LoadAsync" Latest="@P.Latest(_run)" />

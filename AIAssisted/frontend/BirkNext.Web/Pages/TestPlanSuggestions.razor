@@ -583,15 +583,7 @@
             }
             else
             {
-                @* The shared project selector (same control as every workspace header); plain text where no selection service exists. *@
-                @if (ServiceProvider.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectSelection)) is not null)
-                {
-                    <div class="tps-ctx-item" data-testid="tps-project"><BirkNext.Web.Components.ProjectSelector /></div>
-                }
-                else
-                {
-                    <div class="tps-ctx-item"><span class="tps-k">Project</span><strong data-testid="tps-project-name">@(_projectName ?? _projectKey)</strong></div>
-                }
+                @* 2026-12-15: the project is the header context bar's (the same on every page); this row keeps what else the page works from. *@
                 <div class="tps-ctx-item" data-testid="tps-snapshot"><span class="tps-k">Source snapshot</span>
                     @if (_snapshotOptions.Count > 0)
                     {

@@ -54,7 +54,7 @@
                     <Field For="rs-snapshot-select" Label="Source snapshot" Class="rs-field" title="@P.SnapshotTip">
                         <Select TestId="rs-snapshot" id="rs-snapshot-select" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync" Items="SnapshotItems" Disabled="_switching" />
                     </Field>
-                    <Field For="rs-environment-select" Label="Environment" Class="rs-field" title="@P.EnvironmentTip">
+                    <Field For="rs-environment-select" Label="Environment filter" Class="rs-field" title="@P.EnvironmentTip">
                         <Select TestId="rs-environment" id="rs-environment-select" Value="@(_overview?.Environment)" ValueChanged="SelectEnvironment" Items="EnvironmentItems"
                                 Disabled="@(EnvironmentItems.Count < 2)" EmptyText="No environment" Help="@(EnvironmentItems.Count < 2 ? "Only one environment is configured in this source." : null)" />
                     </Field>

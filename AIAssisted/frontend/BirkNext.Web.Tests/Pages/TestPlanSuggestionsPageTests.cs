@@ -626,12 +626,12 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
     }
 
     [Fact]
-    public void An_unrelated_project_shows_its_own_name_and_evidence_and_never_assumes_a_guide()
+    public void An_unrelated_project_shows_its_own_evidence_and_never_assumes_a_guide()
     {
         SelectProject();
         var api = new Api(Workspace()) { Project = ProjectWorkspace(), Discovery = Discovery("library", LibraryCandidates) };
         var cut = Render(api);
-        cut.Find("[data-testid=tps-project-name]").TextContent.Should().Be("Library");
+        cut.FindAll("[data-testid=tps-project-name]").Should().BeEmpty("2026-12-15: the project is named in the header context bar");
         cut.Markup.Should().NotContain("Skolenærvær").And.NotContain("skolenaervaer");
         api.ProjectReads.Should().Equal("library");
         api.Discovered.Should().BeNull("nothing runs until the tester asks");

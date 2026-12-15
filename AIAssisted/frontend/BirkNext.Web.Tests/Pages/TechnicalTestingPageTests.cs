@@ -66,14 +66,16 @@ public sealed class TechnicalTestingPageTests : BunitContext
     private static ApiReviewRunSummary AqrRun(int high) => new(DateTimeOffset.Parse("2026-11-14T10:00:00Z"), "QA", 2, 2, 0, high, 0, 0, 0);
 
     [Fact]
-    public void Home_shows_the_shared_header_with_three_stages_and_the_project_and_target()
+    public void Home_shows_the_shared_header_with_three_stages_and_leaves_project_and_target_to_the_context_bar()
     {
         Setup();
         var cut = Open<TechnicalTesting>("technical-testing");
         cut.FindAll("[data-testid=twh-stage]").Select(a => a.GetAttribute("href")).Should().Equal(
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans");
         cut.Find("[data-testid=twh-title]").TextContent.Should().Be("Teknisk testoversikt");
-        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Library").And.Contain("Testmiljø: QA");
+        // 2026-12-15: the project and «Testmiljø: QA» are in the app header's context bar, not repeated in the workspace header.
+        cut.FindAll("[data-testid=twh-project]").Should().BeEmpty();
+        cut.Markup.Should().NotContain("Testmiljø: QA");
         cut.FindAll("[data-testid=tt-stage]").Should().BeEmpty("UI review 2026-11-30: the sidebar holds the workflow; no repeated stage list");
     }
 

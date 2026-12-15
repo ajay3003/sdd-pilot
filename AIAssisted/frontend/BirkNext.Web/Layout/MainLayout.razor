@@ -29,14 +29,15 @@ else
         <main aria-busy="@(_navigationBusy ? "true" : null)">
             <LocalSessionGate />
             @* Activity Center: always available, on every page; observes long-running work, never owns it. *@
-            <div class="activity-row"><SignInStatusLight /><ActivityCenter /></div>
+            @* 2026-12-15: the header context bar (Prosjekt + Testmiljø, kit ContextBar) on every page, before the sign-in light and the Activity Center. *@
+            <div class="activity-row"><HeaderContextBar OnEnvironmentSwitched="OnEnvironmentSwitched" /><SignInStatusLight /><ActivityCenter /></div>
             <WorkspaceSaveIndicator />
             <article class="content px-4">
                 @* Route-change feedback (progress bar, delayed "Opening page…") inside the content area; failures stay in the content (RouteErrorBoundary). *@
                 <NavigationLoadingIndicator />
                 <WorkspaceScopeNotice Sections="_navigation" />
                 <SharedWorkspaceTabs />
-                <WorkspaceDocumentsGate PageType="@RouteData?.PageType"><RouteErrorBoundary><BirkNext.Web.Components.ProjectScopedContent @key="_projectGeneration">@Body</BirkNext.Web.Components.ProjectScopedContent></RouteErrorBoundary></WorkspaceDocumentsGate>
+                <WorkspaceDocumentsGate PageType="@RouteData?.PageType"><RouteErrorBoundary><BirkNext.Web.Components.ProjectScopedContent @key="@($"{_projectGeneration}-{_environmentGeneration}")">@Body</BirkNext.Web.Components.ProjectScopedContent></RouteErrorBoundary></WorkspaceDocumentsGate>
             </article>
         </main>
         @* The UI kit's confirm dialog (replaces the browser's confirm()). *@
@@ -58,6 +59,11 @@ else
     private BirkNext.Web.Services.ProjectImport.ProjectSelection? _projectSelection;
     /// <summary>Keys the page content: a project switch made with the shared selector re-creates the page for the new project.</summary>
     private int _projectGeneration;
+
+    /// <summary>2026-12-15: an environment switch made in the header bar re-creates the page once, like a project switch.</summary>
+    private int _environmentGeneration;
+
+    private void OnEnvironmentSwitched() { _environmentGeneration++; StateHasChanged(); }
 
     private void OnProjectSwitched() => _ = InvokeAsync(() => { _projectGeneration = _projectSelection?.Generation ?? 0; StateHasChanged(); });
 

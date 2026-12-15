@@ -153,17 +153,6 @@ public sealed class ProjectSelectorTests : BunitContext
         cut.WaitForAssertion(() => _explorer.CurrentScope.Should().Be(ProjectImportScope.For("import-b")));
     }
 
-    [Fact]
-    public void The_testing_workspace_header_shows_the_selector_instead_of_plain_text()
-    {
-        Application("app-a", "Library", "import-a");
-        Current("app-a", "import-a");
-        var header = Render<TestingWorkspaceHeader>(p => p.Add(x => x.Workspace, "Manual Testing").Add(x => x.HomeRoute, "manual-testing")
-            .Add(x => x.Stages, ManualTestingPresentation.Stages).Add(x => x.Title, "Manual Testing").Add(x => x.ProjectName, "Library"));
-        header.Find("[data-testid=twh-project] [data-testid=project-selector-select]").Should().NotBeNull();
-        header.Find("[data-testid=twh-project] option[selected]").TextContent.Should().Be("Library");
-    }
-
     [Theory]
     [InlineData("http://localhost/test-plan-suggestions?area=prepare&draft=83fc", "http://localhost/test-plan-suggestions?area=prepare")]
     [InlineData("http://localhost/manual-testing/execute?run=1&case=2", "http://localhost/manual-testing/execute")]

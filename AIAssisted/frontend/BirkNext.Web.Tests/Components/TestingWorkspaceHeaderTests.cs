@@ -37,26 +37,30 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
         cut.FindAll("[data-testid=twh-plan-count]").Should().HaveCount(1, "only on «Testplaner»");
     }
 
+    /// <summary>2026-12-15 (header context bar): the project and the test environment are in the app header's context bar; the workspace header
+    /// no longer repeats them (no project select, no «Testmiljø: …» text) and keeps the rest of its context.</summary>
     [Fact]
-    public void While_the_saved_project_is_read_the_header_says_it_is_loading_not_that_no_project_is_selected()
+    public void The_header_leaves_project_and_environment_to_the_context_bar()
     {
-        var projection = new Mock<ICurrentWorkspaceProjection>();
-        projection.SetupGet(p => p.Current).Returns((CurrentWorkspaceSnapshot?)null);
-        Services.AddSingleton(projection.Object);
+        Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
+        var cut = Render<TestingWorkspaceHeader>(p => p
+            .Add(x => x.Workspace, "Technical Testing").Add(x => x.HomeRoute, "technical-testing").Add(x => x.Stages, [])
+            .Add(x => x.Title, "Teknisk testoversikt").Add(x => x.ProjectName, "M2LB").Add(x => x.Context, "Testmiljø: QA · Kildebilde 14.12.2026"));
 
-        var cut = Header(null);
-
-        cut.Find("[data-testid=twh-project-restoring]").TextContent.Should().Be("Henter valgt prosjekt …"); // 2026-12-01: the testing workspaces are Norwegian
-        cut.Find("[data-testid=twh-project]").TextContent.Should().NotContain("Ingen prosjekt valgt");
+        cut.FindAll("[data-testid=twh-project]").Should().BeEmpty("the context bar is the one project control");
+        cut.FindAll("[data-testid=project-selector]").Should().BeEmpty();
+        cut.Find("[data-testid=twh-context]").TextContent.Should().Be("Kildebilde 14.12.2026").And.NotContain("Testmiljø");
     }
 
     [Fact]
-    public void Once_read_a_missing_project_is_stated_and_a_project_is_named()
+    public void Without_other_context_the_header_says_nothing_about_project_or_environment()
     {
         Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
-
-        Header(null).Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen prosjekt valgt"); // 2026-12-01: Norwegian header
-        Header("LendoPlus").Find("[data-testid=twh-project]").TextContent.Should().Contain("LendoPlus");
+        var cut = Render<TestingWorkspaceHeader>(p => p
+            .Add(x => x.Workspace, "Technical Testing").Add(x => x.HomeRoute, "technical-testing").Add(x => x.Stages, [])
+            .Add(x => x.Title, "Teknisk testoversikt").Add(x => x.ProjectName, "M2LB").Add(x => x.Context, "Ingen testmiljø · Importert pakke M2LB"));
+        cut.FindAll("[data-testid=twh-context]").Should().BeEmpty();
+        Header(null).Markup.Should().NotContain("Ingen prosjekt valgt");
     }
 
     [Fact]

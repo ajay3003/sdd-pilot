@@ -176,7 +176,7 @@
         <section class="gwr-section" aria-labelledby="gw-routes-h" data-testid="gw-routes">
             <div class="gwr-head">
                 <h2 id="gw-routes-h">Routes</h2>
-                <ToggleGroup Label="Environment" Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" data-testid="gw-env"
+                <ToggleGroup Label="Environment filter" Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" data-testid="gw-env"
                              Items="@([.. review.Environments.Select(e => new ToggleGroup.ToggleItem(e, e))])"
                              title="The environment whose configuration is shown: the base settings merged with that environment's file. Production is never shown." />
             </div>
@@ -282,8 +282,8 @@
             <div class="gwr-facts" data-testid="gw-setup">
                 <FactRow Label="Target Environment" Value="@(_profile?.Name ?? "None selected")" Tooltip="Choose it in the header. Production is never called." data-testid="gw-target" />
                 <FactRow Label="Gateway address" Value="@(G.BaseUrl(_profile) ?? "Not set")" Tooltip="«Expected API gateway» of the Target Environment, else its REST base address." data-testid="gw-base-url" />
-                <FactRow Label="Routes from" Tooltip="The environment configuration the checks are planned from.">
-                    <Select Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" AriaLabel="Routes from" TestId="gw-check-env" Items="@([.. review.Environments.Select(e => new Select.Item(e, e))])" />
+                <FactRow Label="Routes from (filter)" Tooltip="A filter: the environment configuration the checks are planned from. The test environment in the header is not changed.">
+                    <Select Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" AriaLabel="Routes from (filter)" TestId="gw-check-env" Items="@([.. review.Environments.Select(e => new Select.Item(e, e))])" />
                 </FactRow>
             </div>
             <div class="gwr-inputs">

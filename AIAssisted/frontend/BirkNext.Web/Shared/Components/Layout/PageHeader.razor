@@ -18,12 +18,7 @@
         {
             <p class="page-lead">@Description</p>
         }
-        @* Project-scoped modules show the shared project selector (the same control as the testing workspaces); global, environment-scoped
-           and multi-project modules do not (see docs/audits/birknext-project-selector-consistency-2026-11-18.md). *@
-        @if (ShowProjectSelector)
-        {
-            <div class="page-header-project"><BirkNext.Web.Components.ProjectSelector OfferImport="ProjectSelectorOffersImport" /></div>
-        }
+        @* 2026-12-15: the project (and the test environment) are chosen in the app header's context bar on every page, not per page. *@
     </div>
     @if (ChildContent is not null)
     {
@@ -38,7 +33,4 @@
     [Parameter]                 public RenderFragment? TitleContent { get; set; }
     /// <summary>The page's status at the right of the title row (a kit ReadinessPill on the Verktøy pages).</summary>
     [Parameter]                 public RenderFragment? Status { get; set; }
-    [Parameter]                 public bool ShowProjectSelector { get; set; }
-    /// <summary>False when the page has its own Project Sources prompt for the empty state (one prompt per page).</summary>
-    [Parameter]                 public bool ProjectSelectorOffersImport { get; set; } = true;
 }

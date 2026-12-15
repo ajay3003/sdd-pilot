@@ -1,0 +1,183 @@
+@using BirkNext.Web.Services
+@using BirkNext.Web.Services.Explorers
+@using BirkNext.Web.Services.ProjectImport
+@implements IDisposable
+@inject IServiceProvider Services
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* 2026-12-15 (user: «Testmiljø as a badge … in the header, common for all pages. Use BirkNext.ui»): the app header's context bar — the kit
+   ContextBar over the SAME state every page reads: the current project (ProjectSelection, as Project Import's «Show this package») and the active
+   Target Environment (the Target Environments store, as «Set as Active»). Nothing is kept here. A project switch re-creates the page through
+   ProjectSelection.Switched (the layout's key); an environment switch re-creates it through OnEnvironmentSwitched — once per change, before the
+   save, so the new page reads the new environment and the save's Changed event finds a page that already shows the same project (the guard and
+   the in-flight reads then load nothing more). Unsaved work is never discarded without the kit's confirmation. Muted on pages that are the same
+   for every project (System Settings, the user guide). *@
+@if (Selection is not null)
+{
+    <ContextBar @ref="_bar" Norwegian="@_norwegian" Projects="@ProjectOptions" Project="@CurrentProject" ProjectChanged="SwitchProjectAsync"
+                ManageProjectsText="@(_norwegian ? "Importer eller administrer prosjekter" : "Import or manage projects")" OnManageProjects="ManageProjects"
+                Environments="@EnvironmentOptions" Environment="@ActiveEnvironment" EnvironmentChanged="SwitchEnvironmentAsync"
+                ManageEnvironmentsText="@(_norwegian ? "Administrer testmiljøer" : "Manage Target Environments")" OnManageEnvironments="ManageEnvironments"
+                Muted="@_muted" MutedReason="@HeaderContext.MutedReason(_norwegian)" Busy="@(_busy || Restoring)" Status="@_status" TestId="context-bar" />
+}
+
+@code {
+    /// <summary>Called once per environment switch (and once more if the save fails and the previous one is restored): the layout re-creates the page.</summary>
+    [Parameter] public EventCallback OnEnvironmentSwitched { get; set; }
+
+    private ContextBar? _bar;
+    private bool _norwegian, _muted, _busy;
+    private string? _status;
+    private IFrontendAnalysisSettingsService? _settings;
+    private IArtifactExplorerContext? _explorers;
+    private ICurrentWorkspaceProjection? _projection;
+    private ContextBarRequests? _requests;
+
+    private ProjectSelection? Selection => Services.GetService<ProjectSelection>();
+    private bool Restoring => _projection is { Current: null };
+
+    private IReadOnlyList<ContextBar.ProjectOption> ProjectOptions => Selection is { } selection
+        ? [.. selection.Choices.Select(c => new ContextBar.ProjectOption(c.Value, c.Label, c.Packages switch
+            {
+                0 => _norwegian ? "Eksempelprosjekt" : "Sample Project",
+                1 => _norwegian ? "1 importert pakke" : "1 imported package",
+                var n => _norwegian ? $"{n} importerte pakker" : $"{n} imported packages",
+            }))]
+        : [];
+
+    private string? CurrentProject => Selection?.CurrentValue is { Length: > 0 } value ? value : null;
+
+    private IReadOnlyList<BirkNext.Ui.EnvironmentPicker.Option> EnvironmentOptions
+    {
+        get
+        {
+            if (_settings is null || CurrentProject is not { } project || Selection is not { } selection) return [];
+            var name = selection.Choices.FirstOrDefault(c => c.Value == project)?.Name;
+            return HeaderContext.Environments(_settings.Settings.Profiles, name, ProjectImportIds(project), _norwegian);
+        }
+    }
+
+    private string? ActiveEnvironment => HeaderContext.ActiveKey(_settings?.ActiveProfile, EnvironmentOptions);
+
+    private IReadOnlyCollection<string> ProjectImportIds(string project)
+    {
+        if (project.StartsWith(ProjectSelection.ImportPrefix, StringComparison.Ordinal)) return [project[ProjectSelection.ImportPrefix.Length..]];
+        if (project.StartsWith(ProjectSelection.ApplicationPrefix, StringComparison.Ordinal) && Services.GetService<WorkspaceArtifactRepository>() is { } repository)
+            return [.. ApplicationContexts.Imports(repository.SddLifecycle, project[ProjectSelection.ApplicationPrefix.Length..]).Select(i => i.ImportId)];
+        return [];
+    }
+
+    protected override void OnInitialized()
+    {
+        ReadRoute(Nav.Uri);
+        _settings = Services.GetService<IFrontendAnalysisSettingsService>();
+        _explorers = Services.GetService<IArtifactExplorerContext>();
+        _projection = Services.GetService<ICurrentWorkspaceProjection>();
+        _requests = Services.GetService<ContextBarRequests>();
+        Nav.LocationChanged += OnLocationChanged;
+        if (_settings is not null) _settings.Changed += OnChanged;
+        if (_explorers is not null) _explorers.Changed += OnExplorersChanged;
+        if (_projection is not null) _projection.Changed += OnChanged;
+        if (_requests is not null) _requests.EnvironmentMenuRequested += OpenEnvironmentMenuAsync;
+    }
+
+    /// <summary>The first workspace snapshot arrives without a Changed event: wait for it, or the bar would stay busy.</summary>
+    protected override async Task OnInitializedAsync()
+    {
+        if (_projection is { Current: null } projection)
+        {
+            try { await projection.GetAsync(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _status = _norwegian ? "Valgt prosjekt kunne ikke leses. Last siden på nytt." : "The selected project could not be read. Reload the page."; }
+        }
+    }
+
+    private void ReadRoute(string uri)
+    {
+        var path = Nav.ToBaseRelativePath(uri);
+        _norwegian = HeaderContext.IsNorwegian(path);
+        _muted = HeaderContext.IsMuted(path);
+    }
+
+    /// <summary>Only the language and the muted state follow the route; same values → no render (no flicker).</summary>
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var (norwegian, muted) = (_norwegian, _muted);
+        ReadRoute(e.Location);
+        if (norwegian != _norwegian || muted != _muted) _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnExplorersChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private Task OpenEnvironmentMenuAsync() => _bar?.OpenEnvironmentMenuAsync() ?? Task.CompletedTask;
+
+    private void ManageProjects() => Nav.NavigateTo("project-import");
+    private void ManageEnvironments() => Nav.NavigateTo(NavigationCatalog.TargetEnvironmentsRoute);
+
+    /// <summary>The page's unsaved work: asks with the kit's dialog; true = go on.</summary>
+    private async Task<bool> MayLeaveAsync()
+    {
+        if (Services.GetService<UnsavedWorkGuard>()?.Pending is not { } unsaved) return true;
+        if (Services.GetService<BirkNext.Ui.IConfirmService>() is not { } confirm) return false;
+        return await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions(
+            _norwegian ? "Forkaste endringene?" : "Discard your changes?", unsaved,
+            _norwegian ? "Bytt og forkast" : "Switch and discard", _norwegian ? "Avbryt" : "Cancel", Danger: true));
+    }
+
+    private async Task SwitchProjectAsync(string value)
+    {
+        if (Selection is not { } selection || value == selection.CurrentValue || _busy) return;
+        _status = null;
+        if (!await MayLeaveAsync()) { _status = _norwegian ? "Prosjektet ble ikke byttet; endringene dine er beholdt." : "Project not changed: your unsaved work is kept."; return; }
+        _busy = true;
+        try
+        {
+            var outcome = await selection.SwitchAsync(value);
+            if (outcome is ProjectSwitchOutcome.Switched or ProjectSwitchOutcome.SwitchedNotSaved)
+            {
+                var target = ProjectSelector.WithoutRecordParameters(Nav.Uri);
+                if (!string.Equals(target, Nav.Uri, StringComparison.Ordinal)) Nav.NavigateTo(target, replace: true);
+            }
+            _status = outcome switch
+            {
+                ProjectSwitchOutcome.Unavailable => _norwegian ? "Prosjektet finnes ikke lenger i dette arbeidsområdet." : "That project is no longer available in this workspace.",
+                ProjectSwitchOutcome.SwitchedNotSaved => _norwegian ? "Vises i denne fanen; valget lagres når forbindelsen er tilbake." : "Shown in this tab; saved when the connection is back.",
+                _ => null,
+            };
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SwitchEnvironmentAsync(string key)
+    {
+        if (_settings is not { } settings || _busy || settings.ActiveProfile?.Id == key || EnvironmentOptions.All(o => o.Key != key || o.Disabled)) return;
+        _status = null;
+        if (!await MayLeaveAsync()) { _status = _norwegian ? "Testmiljøet ble ikke byttet; endringene dine er beholdt." : "Environment not changed: your unsaved work is kept."; return; }
+        var (previousId, previousError) = (settings.Settings.ActiveProfileId, settings.Settings.ActiveResolutionError);
+        _busy = true;
+        try
+        {
+            settings.SelectActiveProfile(key);
+            await OnEnvironmentSwitched.InvokeAsync();
+            try { await settings.SaveAsync(JS); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                settings.Settings.ActiveProfileId = previousId;
+                settings.Settings.ActiveResolutionError = previousError;
+                _status = _norwegian ? "Testmiljøet kunne ikke lagres. Det forrige er fortsatt valgt." : "The environment could not be saved. The previous one is still active.";
+                await OnEnvironmentSwitched.InvokeAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        if (_settings is not null) _settings.Changed -= OnChanged;
+        if (_explorers is not null) _explorers.Changed -= OnExplorersChanged;
+        if (_projection is not null) _projection.Changed -= OnChanged;
+        if (_requests is not null) _requests.EnvironmentMenuRequested -= OpenEnvironmentMenuAsync;
+    }
+}
