@@ -42,8 +42,8 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests
 
         cut.WaitForAssertion(() => navigation.ToBaseRelativePath(navigation.Uri).Should().Be(expected));
         cut.WaitForAssertion(() => cut.Find("[data-testid=ado-panel]").GetAttribute("data-tab").Should().Be("test-plans"));
-        cut.Find(".ss-nav-item.is-active").TextContent.Should().Contain("Azure DevOps");
-        cut.Find("#ado-title").TextContent.Should().Be("Azure DevOps");
+        cut.Find(".ss-nav-item.is-active").TextContent.Should().Contain("Source control & work items");
+        cut.Find("#ado-title").TextContent.Should().Be("Source control & work items");
         cut.FindAll(".ss-nav-item").Should().NotContain(i => i.TextContent.Contains("Azure DevOps – Test Plans") || i.TextContent.Contains("Headless E2E"),
             "the section is renamed and Headless E2E has no section of its own");
     }
@@ -167,5 +167,61 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests
         api.Verify(x => x.SaveDefaultsAsync(It.Is<SourceControlDefaults>(d => d.Project == "M2LB" && d.Repository == "M2LB.Api"), It.IsAny<CancellationToken>()), Times.Once);
         cut.Find("[data-testid=ado-work-state]").TextContent.Trim().Should().Be("Configured");
         cut.Find("[data-testid=ado-work-project-value]").TextContent.Should().Be("M2LB (from Work items and code)");
+    }
+    // ── 2026-12-15: GitHub — hidden by Feature Visibility «GitHub» (off by default); on, the tabs are grouped per provider ─────────────
+
+    [Fact]
+    public void Without_the_GitHub_switch_no_GitHub_tab_shows_and_a_GitHub_link_opens_Test_Plans()
+    {
+        AddAzureDevOpsServices();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("admin/system-settings?section=azure-devops&tab=github");
+        var cut = Render<SystemSettings>();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-section] [role=tablist]"));
+        cut.FindAll("[data-testid=ado-tab-github], [data-testid=ado-tab-github-actions]").Should().BeEmpty();
+        cut.FindAll("[data-testid=ado-section] .ui-tab-group").Should().BeEmpty("without GitHub the section looks as before");
+        cut.Find("[data-testid=ado-panel]").GetAttribute("data-tab").Should().Be("test-plans");
+        cut.Find("[data-testid=ado-section]").InnerHtml.Should().NotContain("GitHub");
+    }
+
+    [Fact]
+    public void With_the_GitHub_switch_the_tabs_are_grouped_per_provider_and_the_GitHub_connection_reads_only_BirkNext()
+    {
+        AddAzureDevOpsServices();
+        var gitHub = new Mock<IGitHubApiService>(MockBehavior.Strict);
+        gitHub.Setup(x => x.ConnectionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(((GitHubConnectionView?)null, (string?)null));
+        Services.AddSingleton(gitHub.Object);
+        AddSourceControl(new SourceControlStatus { Configured = false, Reason = "Not configured" });
+        Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto { HeadlessE2E = true, GitHub = true });
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("admin/system-settings?section=azure-devops&tab=github");
+        var cut = Render<SystemSettings>();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=gh-none]"));
+        cut.FindAll("[data-testid=ado-section] .ui-tab-group").Select(g => g.GetAttribute("data-group")).Should().Equal("Azure DevOps", "GitHub");
+        cut.FindAll("[data-testid=ado-section] [role=tab]").Select(t => t.TextContent.Trim()).Should().Equal("Connection", "Test Plans", "Pipelines", "Connection", "Actions");
+        cut.Find("[data-testid=ado-panel]").GetAttribute("data-tab").Should().Be("github");
+        cut.Find("input[data-testid=gh-code-provider]").HasAttribute("disabled").Should().BeTrue("no connection yet: the switch says why");
+        cut.FindAll("[data-testid=ado-panel] button").Should().OnlyContain(b => b.ClassList.Any(c => c.StartsWith("ui-")));
+        cut.FindAll("[data-testid=ado-panel] input").Should().OnlyContain(i => i.ClassList.Any(c => c.StartsWith("ui-")));
+        gitHub.Verify(x => x.ConnectionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        gitHub.VerifyNoOtherCalls(); // opening the tab never contacts GitHub (validation is explicit)
+
+        cut.Find("[data-testid=ado-tab-test-plans]").Click();
+        cut.WaitForAssertion(() => navigation.ToBaseRelativePath(navigation.Uri).Should().Be("admin/system-settings?section=azure-devops&tab=test-plans"));
+        cut.FindAll("[data-testid=ado-test-plans-ado-only]").Should().BeEmpty("the project's code is not on GitHub");
+    }
+
+    [Fact]
+    public void When_the_code_is_on_GitHub_Test_Plans_says_Azure_DevOps_only()
+    {
+        AddAzureDevOpsServices();
+        AddSourceControl(new SourceControlStatus { Configured = true, CodeProvider = SourceControlProvider.GitHub });
+        Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto { GitHub = true });
+
+        var cut = Render<AzureDevOpsSettingsSection>(p => p.Add(x => x.InitialTab, "test-plans"));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-test-plans-ado-only]").TextContent.Should().Contain("Azure DevOps only"));
     }
 }

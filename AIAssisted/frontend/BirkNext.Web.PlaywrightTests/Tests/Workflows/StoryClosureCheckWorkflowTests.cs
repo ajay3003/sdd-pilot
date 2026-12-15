@@ -127,7 +127,7 @@ public sealed class StoryClosureCheckWorkflowTests(ITestOutputHelper output) : I
         {
             // 2026-12-15: the connection is on System Settings › Azure DevOps › Connection (was «Azure DevOps – Test Plans»).
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=azure-devops&tab=connection", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.GetByTestId("ado-section").Locator("#ado-title")).ToHaveTextAsync("Azure DevOps", new() { Timeout = 120000 });
+            await Assertions.Expect(page.GetByTestId("ado-section").Locator("#ado-title")).ToHaveTextAsync("Source control & work items", new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("ado-tab-connection")).ToHaveAttributeAsync("aria-selected", "true");
             // 2026-12-14: the title renders before the connections are read; deciding then skipped «Add a connection» and waited for a check
             // button that never came. Decide once the section says which state it is in.

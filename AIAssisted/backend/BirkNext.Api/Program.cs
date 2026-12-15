@@ -259,7 +259,26 @@ builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.ISourceControlCon
     sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsTestPlanSettingsStore>(),
     sp.GetRequiredService<BirkNext.Api.Services.SourceControl.SourceControlDefaultsStore>(),
     BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient.DevelopmentBaseUri(builder.Environment, builder.Configuration,
+        () => sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTrustedExecution>().ModeActive),
+    sp.GetRequiredService<BirkNext.Api.Services.SourceControl.GitHub.GitHubConnectionStore>()));
+// 2026-12-15: GitHub, the second provider (read-only). Git Credential Manager first (no token stored); a fallback PAT is stored encrypted under
+// App_Data/github. Delivery Reporting import, Change Traceability (commits ↔ pull requests ↔ issues, AB#) and Actions run history.
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.SourceControl.GitHub.GitHubConnectionStore(
+    System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name is "testhost" or "ReSharperTestRunner"
+        ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "birknext-test-github", Guid.NewGuid().ToString("N"))
+        : BirkNext.Api.Services.SourceControl.GitHub.GitHubConnectionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddSingleton<BirkNext.Api.Services.SourceControl.GitHub.IGitCredentialFill>(sp =>
+    new BirkNext.Api.Services.SourceControl.GitHub.GitCredentialManagerFill(sp.GetService<ILogger<BirkNext.Api.Services.SourceControl.GitHub.GitCredentialManagerFill>>()));
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.GitHub.GitHubTokenSource>();
+builder.Services.AddHttpClient(BirkNext.Api.Services.SourceControl.GitHub.GitHubApiClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped(sp => new BirkNext.Api.Services.SourceControl.GitHub.GitHubApiClient(sp.GetRequiredService<IHttpClientFactory>(),
+    sp.GetRequiredService<BirkNext.Api.Services.SourceControl.GitHub.GitHubTokenSource>(),
+    BirkNext.Api.Services.SourceControl.GitHub.GitHubApiClient.DevelopmentBaseUri(builder.Environment, builder.Configuration,
         () => sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTrustedExecution>().ModeActive)));
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.GitHub.GitHubSourceControlConnections>();
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.GitHub.GitHubTraceabilityService>();
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.GitHub.GitHubActionsRunsService>();
+builder.Services.AddScoped<BirkNext.Api.Services.SourceControl.GitHub.DeliveryGitHubImportService>();
 // Delivery "Filter by scope": resolves shared Scope Registry membership in-process (approved revisions only) at freeze/report generation time.
 builder.Services.AddScoped(sp => new BirkNext.Api.Services.DeliveryReporting.DeliveryScopeFilterService(sp.GetService<BirkNext.Api.Services.ScopeRegistry.ScopeRegistryService>()));
 builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.WeeklyReportService>();

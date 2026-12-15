@@ -83,6 +83,14 @@
         </div>
     </Card>
 
+    <Card Title="ProviderBadge" Icon="IconName.Branching" Description="Where evidence comes from (GitHub, Azure DevOps), beside the data rather than in the title. Only=true: the feature works with that provider only." data-ui-component="ProviderBadge">
+        <div class="ui-gallery-row">
+            <ProviderBadge Provider="GitHub" Title="Read from GitHub (read-only)" />
+            <ProviderBadge Provider="Azure DevOps" Title="Read from Azure DevOps (read-only)" />
+            <ProviderBadge Provider="Azure DevOps" Only="true" Title="Test Plans exist in Azure DevOps only; GitHub has no equivalent" />
+        </div>
+    </Card>
+
     <Card Title="Badge" Icon="IconName.Bell" Description="A count or a dot, with a label for screen readers. Never text." data-ui-component="Badge">
         <div class="ui-gallery-row">
             <span>Findings <Badge Count="3" Label="3 findings" Color="UiColor.Danger" /></span>

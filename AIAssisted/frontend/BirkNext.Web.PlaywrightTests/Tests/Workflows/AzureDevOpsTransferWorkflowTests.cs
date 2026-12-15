@@ -153,8 +153,8 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
             await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"section=azure-devops&tab=test-plans$"), new() { Timeout = 120000 });
             var ats = page.GetByTestId("ats");
             var adoSection = page.GetByTestId("ado-section");
-            await Assertions.Expect(adoSection.Locator("#ado-title")).ToHaveTextAsync("Azure DevOps", new() { Timeout = 120000 });
-            await Assertions.Expect(page.Locator("nav.ss-nav")).ToContainTextAsync("Azure DevOps");
+            await Assertions.Expect(adoSection.Locator("#ado-title")).ToHaveTextAsync("Source control & work items", new() { Timeout = 120000 });
+            await Assertions.Expect(page.Locator("nav.ss-nav")).ToContainTextAsync("Source control & work items");
             await Assertions.Expect(page.Locator("nav.ss-nav")).Not.ToContainTextAsync("Azure DevOps – Test Plans");
             await page.GetByTestId("ado-tab-connection").ClickAsync();
             await Assertions.Expect(page.GetByTestId("ats-no-connection")).ToBeVisibleAsync(new() { Timeout = 60000 });

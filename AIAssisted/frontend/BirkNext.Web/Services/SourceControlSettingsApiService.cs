@@ -13,6 +13,9 @@ public interface ISourceControlSettingsApiService
 {
     Task<(SourceControlStatus? Status, string? Error)> StatusAsync(CancellationToken ct = default);
     Task<(SourceControlStatus? Status, string? Error)> SaveDefaultsAsync(SourceControlDefaults defaults, CancellationToken ct = default);
+    /// <summary>2026-12-15: where this project's code lives (GitHub needs a saved GitHub connection). Changes nothing else.</summary>
+    Task<(SourceControlStatus? Status, string? Error)> SetCodeProviderAsync(SourceControlProvider provider, CancellationToken ct = default) =>
+        Task.FromResult<(SourceControlStatus?, string?)>((null, "Not supported."));
 }
 
 public sealed class SourceControlSettingsApiService(HttpClient http) : ISourceControlSettingsApiService
@@ -24,6 +27,9 @@ public sealed class SourceControlSettingsApiService(HttpClient http) : ISourceCo
 
     public Task<(SourceControlStatus?, string?)> SaveDefaultsAsync(SourceControlDefaults defaults, CancellationToken ct = default) =>
         Send(() => http.PutAsJsonAsync($"{Base}/defaults", defaults, Json, ct), ct);
+
+    public Task<(SourceControlStatus?, string?)> SetCodeProviderAsync(SourceControlProvider provider, CancellationToken ct = default) =>
+        Send(() => http.PutAsJsonAsync($"{Base}/code-provider", new { provider }, Json, ct), ct);
 
     private static async Task<(SourceControlStatus?, string?)> Send(Func<Task<HttpResponseMessage>> call, CancellationToken ct)
     {

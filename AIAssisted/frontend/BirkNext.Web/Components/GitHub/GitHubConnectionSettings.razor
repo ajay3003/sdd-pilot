@@ -1,0 +1,190 @@
+@using BirkNext.SourceControl
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* System Settings › Source control & work items › GitHub › Connection (2026-12-15). English like every System Settings section; kit only.
+   Git Credential Manager first: BirkNext stores no token and asks GCM («git credential fill» for https://github.com) when it calls GitHub.
+   Fallback: a fine-grained personal access token, stored encrypted on the BirkNext server and never shown again. Read-only scopes only. Opening
+   the tab reads BirkNext's own settings; GitHub is contacted only by «Check connection». Shown only when Feature Visibility «GitHub» is on. *@
+@if (_api is not null)
+{
+    <Card Title="GitHub connection" Icon="IconName.Link" Compact="true" data-testid="gh-connection"
+          Description="Read-only: BirkNext reads repositories, pull requests, issues and Actions runs. It never writes to GitHub.">
+        <Actions>
+            @if (!_loading)
+            {
+                <StatusPill Text="@State.Text" Color="@State.Color" Live="true" Tooltip="@State.Tip" data-testid="gh-state" />
+            }
+        </Actions>
+        <ChildContent>
+            @if (_loading) { <Spinner Label="Reading the settings…" data-testid="gh-loading" /> }
+            else
+            {
+                @if (_loadError is { } loadError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gh-load-error">@loadError</Alert> }
+                @if (_connection is { } c)
+                {
+                    <DescriptionList WideTerms="true" data-testid="gh-summary" Entries="@([
+                        new("Owner", c.Owner, TestId: "gh-owner-value"),
+                        new("Default repository", c.DefaultRepository ?? "Not set: each feature names its repository", TestId: "gh-repository-value"),
+                        new("Default branch", c.DefaultBranch, Mono: true, TestId: "gh-branch-value"),
+                        new("Sign-in", CredentialText(c), Tooltip: CredentialTip(c.CredentialSource), TestId: "gh-credential-value")])" />
+                }
+                else
+                {
+                    <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="gh-none">No GitHub connection yet. Add the owner below; sign-in uses Git Credential Manager unless you choose a token.</Alert>
+                }
+
+                <Switch Checked="@(_codeProvider == SourceControlProvider.GitHub)" CheckedChanged="SetCodeProviderAsync" Disabled="@(_connection is null || _busy)"
+                        Label="This project's code is on GitHub"
+                        Description="@(_connection is null ? "Add the connection first." : "Delivery Reporting, Change Traceability and Pipeline Review read GitHub. Work items and Test Plans stay in Azure DevOps.")"
+                        title="@(_connection is null ? "Add the GitHub connection first" : "Where Delivery Reporting, Change Traceability and Pipeline Review read code, pull requests and runs")"
+                        data-testid="gh-code-provider" />
+
+                <Details Summary="@(_connection is null ? "Add connection" : "Change")" Quiet="true" Open="@(_editOpen || _connection is null)" OpenChanged="v => _editOpen = v"
+                         SummaryTestId="gh-edit-toggle" SummaryTitle="The owner, default repository and branch, and how BirkNext signs in" data-testid="gh-edit">
+                    <FormStack>
+                        <TextInput Label="Owner" Help="The user or organization, as in https://github.com/<owner>. A repository address works too." Placeholder="my-organization"
+                                   @bind-Value="_owner" TestId="gh-owner" />
+                        <TextInput Label="Default repository (optional)" Help="The repository the GitHub features read when none is named" @bind-Value="_repository" TestId="gh-repository" />
+                        <TextInput Label="Default branch (optional)" Help="Empty: main" Placeholder="main" @bind-Value="_branch" TestId="gh-branch" />
+                        <ToggleGroup Label="Sign-in" Items="SignInItems" Value="@_source.ToString()" ValueChanged="v => _source = Enum.Parse<GitHubCredentialSource>(v)"
+                                     title="Git Credential Manager stores nothing in BirkNext; a token is the fallback" data-testid="gh-source" />
+                        @if (_source == GitHubCredentialSource.PersonalAccessToken)
+                        {
+                            <TextInput Label="Fine-grained personal access token" Type="password" @bind-Value="_pat" TestId="gh-pat"
+                                       Help="@(_connection is { PatStored: true } ? "A token is stored. Leave empty to keep it; enter a new one to replace it." : "Read-only: Contents, Metadata, Pull requests, Issues and Actions (read). Stored encrypted, never shown again.")" />
+                        }
+                        else
+                        {
+                            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="gh-gcm-note">Git Credential Manager signs in with GitHub in its own window the first time. Nothing is stored in BirkNext.</Alert>
+                        }
+                    </FormStack>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || string.IsNullOrWhiteSpace(_owner))" OnClick="SaveAsync"
+                            Title="@(string.IsNullOrWhiteSpace(_owner) ? "Enter the owner first" : _busy ? "Saving …" : "Saves the connection on this machine; nothing changes in GitHub")" data-testid="gh-save">Save</Button>
+                </Details>
+
+                @if (_connection is not null)
+                {
+                    <div class="gh-actions">
+                        <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Disabled="@_busy" Busy="@_checking" OnClick="ValidateAsync"
+                                Title="@(_busy ? "Waiting for GitHub …" : "Signs in and reads the account (read-only)")" data-testid="gh-validate">Check connection</Button>
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Trash" Disabled="@_busy" OnClick="RemoveAsync"
+                                Title="Removes the connection and a stored token. Imported snapshots keep their provenance." data-testid="gh-remove">Remove connection</Button>
+                    </div>
+                }
+                @if (_validation is { } v)
+                {
+                    <Alert Severity="@(v.Success ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="gh-validation">@v.Message</Alert>
+                }
+                @if (_notice is { } notice) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="gh-notice">@notice</Alert> }
+                @if (_error is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gh-error">@error</Alert> }
+            }
+        </ChildContent>
+    </Card>
+}
+
+@code {
+    private IGitHubApiService? _api;
+    private ISourceControlSettingsApiService? _settings;
+    private GitHubConnectionView? _connection;
+    private GitHubValidationResult? _validation;
+    private SourceControlProvider _codeProvider = SourceControlProvider.AzureDevOps;
+    private GitHubCredentialSource _source = GitHubCredentialSource.GitCredentialManager;
+    private string? _owner, _repository, _branch, _pat, _notice, _error, _loadError;
+    private bool _loading = true, _busy, _checking, _editOpen;
+
+    private static readonly IReadOnlyList<ToggleGroup.ToggleItem> SignInItems =
+    [
+        new(nameof(GitHubCredentialSource.GitCredentialManager), "Git Credential Manager", IconName.Person),
+        new(nameof(GitHubCredentialSource.PersonalAccessToken), "Personal access token", IconName.KeyHorizontal),
+    ];
+
+    public static string CredentialText(GitHubConnectionView c) => c.CredentialSource == GitHubCredentialSource.GitCredentialManager
+        ? "Git Credential Manager (no token stored)"
+        : c.PatStored ? "Personal access token (stored encrypted)" : "Personal access token (missing)";
+
+    private static string CredentialTip(GitHubCredentialSource s) => s == GitHubCredentialSource.GitCredentialManager
+        ? "BirkNext asks Git Credential Manager for a GitHub sign-in when it calls GitHub; nothing is stored in BirkNext"
+        : "A fine-grained token with read-only scopes, encrypted on this machine and never shown";
+
+    /// <summary>The state pill: never green before a check has signed in.</summary>
+    private (string Text, UiColor Color, string Tip) State => _connection switch
+    {
+        null => ("Not configured", UiColor.Neutral, "No GitHub connection is saved"),
+        { LastValidationStatus: "Connected" } c => ("Connected", UiColor.Success, $"Signed in as {c.SignedInAs ?? "an account"}"),
+        { LastValidationStatus: "AuthenticationFailed" } => ("Sign-in failed", UiColor.Danger, "GitHub did not accept the credential"),
+        { LastValidationStatus: "AccessDenied" } => ("Access denied", UiColor.Warning, "Signed in, but the credential may not read this owner"),
+        { LastValidationStatus: "RateLimited" } => ("Rate limited", UiColor.Warning, "GitHub's rate limit was reached during the last check"),
+        { LastValidationStatus: { Length: > 0 } } => ("Check failed", UiColor.Warning, "The last check did not reach GitHub"),
+        _ => ("Not checked", UiColor.Neutral, "Saved, not checked yet: use «Check connection»"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Optional services: a host without them (a component test of another tab) renders nothing here.
+        _api = Services.GetService(typeof(IGitHubApiService)) as IGitHubApiService;
+        _settings = Services.GetService(typeof(ISourceControlSettingsApiService)) as ISourceControlSettingsApiService;
+        if (_api is null) return;
+        var (connection, error) = await _api.ConnectionAsync();
+        _loadError = error;
+        Apply(connection);
+        if (_settings is not null && (await _settings.StatusAsync()).Status is { } status) _codeProvider = status.CodeProvider;
+        _loading = false;
+    }
+
+    private void Apply(GitHubConnectionView? c)
+    {
+        _connection = c;
+        (_owner, _repository, _branch, _source, _pat) = (c?.Owner, c?.DefaultRepository, c?.DefaultBranch, c?.CredentialSource ?? GitHubCredentialSource.GitCredentialManager, null);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || _api is null) return;
+        (_busy, _notice, _error, _validation) = (true, null, null, null);
+        var (connection, error) = await _api.SaveConnectionAsync(new(_owner ?? "", _repository, _branch, _source, string.IsNullOrWhiteSpace(_pat) ? null : _pat));
+        _pat = null; // never kept in the page after sending
+        _busy = false;
+        if (connection is null) { _error = error ?? "The connection could not be saved."; return; }
+        Apply(connection);
+        _editOpen = false;
+        _notice = "Saved on this machine. Nothing was changed in GitHub.";
+    }
+
+    private async Task ValidateAsync()
+    {
+        if (_busy || _api is null) return;
+        (_busy, _checking, _notice, _error) = (true, true, null, null);
+        _validation = await _api.ValidateAsync();
+        Apply((await _api.ConnectionAsync()).Connection ?? _connection);
+        (_busy, _checking) = (false, false);
+    }
+
+    private async Task RemoveAsync()
+    {
+        if (_busy || _api is null) return;
+        if (Services.GetService(typeof(IConfirmService)) is IConfirmService confirm
+            && !await confirm.AskAsync(new ConfirmOptions("Remove the GitHub connection?", "A stored token is removed too. Imported snapshots keep their provenance.", "Remove", Danger: true)))
+            return;
+        _busy = true;
+        _error = await _api.DeleteConnectionAsync();
+        if (_error is null)
+        {
+            Apply(null);
+            _validation = null;
+            if (_codeProvider == SourceControlProvider.GitHub) await SetCodeProviderAsync(false);
+            _notice = "The GitHub connection was removed.";
+        }
+        _busy = false;
+    }
+
+    private async Task SetCodeProviderAsync(bool onGitHub)
+    {
+        if (_settings is null) return;
+        var (status, error) = await _settings.SetCodeProviderAsync(onGitHub ? SourceControlProvider.GitHub : SourceControlProvider.AzureDevOps);
+        if (status is null) { _error = error ?? "The choice could not be saved."; return; }
+        // The reported state, not the switch's own: GitHub only when a connection is saved too.
+        _codeProvider = status.CodeProvider;
+        _notice = _codeProvider == SourceControlProvider.GitHub ? "This project's code is read from GitHub." : "This project's code is read from Azure DevOps.";
+    }
+}

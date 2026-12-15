@@ -8,13 +8,16 @@
     destination, field defaults, creates to check). Pipelines: Headless E2E's variable group, identities and ID-porten TEST variable names — shown
     only when Feature Visibility shows Headless E2E. «…&tab=connection|test-plans|pipelines» opens a tab; the old section id
     azure-devops-test-plans opens Test Plans (SystemSettings redirects it). A hidden or unknown tab opens Test Plans.
+    2026-12-15 (GitHub support): the section is «Source control & work items» (the id stays azure-devops so every old link and bookmark keeps
+    working). With Feature Visibility «GitHub» on, the tabs are grouped per provider — Azure DevOps (Connection / Test Plans / Pipelines) and
+    GitHub (Connection / Actions: tab=github, tab=github-actions); off, the section looks as before and the GitHub tabs open Test Plans.
 *@
 <section class="ado-section" aria-labelledby="ado-title" data-testid="ado-section">
     <header class="ado-header">
-        <h2 id="ado-title" class="ado-title">Azure DevOps</h2>
-        <p class="ado-muted">The one connection every Azure DevOps feature uses, where manual test cases go, and what Headless E2E's pipeline reads.</p>
+        <h2 id="ado-title" class="ado-title">@SectionTitle</h2>
+        <p class="ado-muted">@(GitHubShown ? "Where code, pull requests and work items are read, where manual test cases go, and what Headless E2E's pipeline reads." : "The one connection every Azure DevOps feature uses, where manual test cases go, and what Headless E2E's pipeline reads.")</p>
     </header>
-    <Tabs Items="Items" Selected="@_tab" SelectedChanged="SelectAsync" Label="Azure DevOps settings" TestIdPrefix="ado-tab-" IdPrefix="ado-tab-" PanelIdPrefix="ado-panel-" />
+    <Tabs Items="Items" Groups="@(GitHubShown ? ProviderGroups : null)" Selected="@_tab" SelectedChanged="SelectAsync" Label="Source control and work item settings" TestIdPrefix="ado-tab-" IdPrefix="ado-tab-" PanelIdPrefix="ado-panel-" />
     <div id="@("ado-panel-" + _tab)" role="tabpanel" aria-labelledby="@("ado-tab-" + _tab)" class="ado-panel" data-testid="ado-panel" data-tab="@_tab">
         @switch (_tab)
         {
@@ -25,7 +28,19 @@
             case PipelinesTab:
                 <AdoPipelinesSettings @key="PipelinesTab" />
                 break;
+            case GitHubTab:
+                <BirkNext.Web.Components.GitHub.GitHubConnectionSettings @key="GitHubTab" />
+                break;
+            case GitHubActionsTab:
+                <BirkNext.Web.Components.GitHub.GitHubActionsSettings @key="GitHubActionsTab" />
+                break;
             default:
+                @if (_gitHubCode)
+                {
+                    <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="ado-test-plans-ado-only">
+                        <ProviderBadge Provider="Azure DevOps" Only="true" Title="@GitHubCodeProvider.AzureDevOpsOnlyTip" /> GitHub has no Test Plans: manual test cases still go to Azure DevOps.
+                    </Alert>
+                }
                 <AdoTestPlansSettingsCard @key="TestPlansTab" Part="AdoTestPlansSettingsCard.AdoSettingsPart.TestPlans" />
                 break;
         }
@@ -41,6 +56,13 @@
     public const string ConnectionTab = "connection";
     public const string TestPlansTab = "test-plans";
     public const string PipelinesTab = "pipelines";
+    /// <summary>2026-12-15: GitHub › Connection and GitHub › Actions (only with Feature Visibility «GitHub» on).</summary>
+    public const string GitHubTab = "github";
+    public const string GitHubActionsTab = "github-actions";
+    /// <summary>The section's name since 2026-12-15 (until then «Azure DevOps»); the id <see cref="SectionId"/> is unchanged.</summary>
+    public const string SectionTitle = "Source control & work items";
+    private const string AzureDevOpsGroup = "Azure DevOps";
+    private const string GitHubGroup = "GitHub";
 
     /// <summary>The «tab=» key of the address.</summary>
     [Parameter] public string? InitialTab { get; set; }
@@ -48,21 +70,46 @@
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private string _tab = TestPlansTab;
+    private bool _gitHubCode;
+
+    protected override async Task OnInitializedAsync() => _gitHubCode = await GitHubCodeProvider.ActiveAsync(Services);
     private string? _appliedTab;
 
     private bool PipelinesShown => Services.GetService(typeof(FeatureVisibilityService)) is FeatureVisibilityService f && f.HeadlessE2E;
+    private bool GitHubShown => Services.GetService(typeof(FeatureVisibilityService)) is FeatureVisibilityService f && f.GitHub;
+
+    private static readonly IReadOnlyList<Tabs.TabGroup> ProviderGroups =
+    [
+        new(AzureDevOpsGroup, IconName.Cloud, "Work items, Test Plans and pipelines in Azure DevOps"),
+        new(GitHubGroup, IconName.Branching, "Code, pull requests, issues and Actions runs on GitHub (read-only)"),
+    ];
 
     /// <summary>The address of a tab (used by links elsewhere: Headless E2E › Oversikt links to the Pipelines tab).</summary>
     public static string Href(string tab) => $"/admin/system-settings?section={SectionId}&tab={tab}";
 
-    private IReadOnlyList<Tabs.TabItem> Items =>
-    [
-        new(ConnectionTab, "Connection", IconName.Link, Tip: "The organization and the personal access token (stored encrypted) every Azure DevOps feature uses, and the project Change Traceability, Pipeline Review, Dependency Review and Story closure read"),
-        new(TestPlansTab, "Test Plans", IconName.Tasklist, Tip: "Where manual test cases go: the default test plan and test suite, and field defaults"),
-        .. PipelinesShown
-            ? new Tabs.TabItem[] { new(PipelinesTab, "Pipelines", IconName.Rocket, Tip: "The variable group, identities and ID-porten TEST variable names Headless E2E's pipeline reads. Names only") }
-            : [],
-    ];
+    private IReadOnlyList<Tabs.TabItem> Items
+    {
+        get
+        {
+            // Grouped per provider only when GitHub is shown: without it the section looks exactly as before.
+            var group = GitHubShown ? AzureDevOpsGroup : null;
+            return
+            [
+                new(ConnectionTab, "Connection", IconName.Link, Group: group, Tip: "The organization and the personal access token (stored encrypted) every Azure DevOps feature uses, and the project Change Traceability, Pipeline Review, Dependency Review and Story closure read"),
+                new(TestPlansTab, "Test Plans", IconName.Tasklist, Group: group, Tip: "Where manual test cases go: the default test plan and test suite, and field defaults"),
+                .. PipelinesShown
+                    ? new Tabs.TabItem[] { new(PipelinesTab, "Pipelines", IconName.Rocket, Group: group, Tip: "The variable group, identities and ID-porten TEST variable names Headless E2E's pipeline reads. Names only") }
+                    : [],
+                .. GitHubShown
+                    ? new Tabs.TabItem[]
+                    {
+                        new(GitHubTab, "Connection", IconName.Link, Group: GitHubGroup, Tip: "The GitHub owner, default repository and branch, and how BirkNext signs in (Git Credential Manager or a read-only token)"),
+                        new(GitHubActionsTab, "Actions", IconName.Rocket, Group: GitHubGroup, Tip: "GitHub Actions run history for Pipeline Review (read-only)"),
+                    }
+                    : [],
+            ];
+        }
+    }
 
     protected override void OnParametersSet()
     {
@@ -75,6 +122,8 @@
     {
         ConnectionTab => ConnectionTab,
         PipelinesTab when PipelinesShown => PipelinesTab,
+        GitHubTab when GitHubShown => GitHubTab,
+        GitHubActionsTab when GitHubShown => GitHubActionsTab,
         _ => TestPlansTab,
     };
 

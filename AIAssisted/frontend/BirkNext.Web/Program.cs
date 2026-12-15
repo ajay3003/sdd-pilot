@@ -85,6 +85,8 @@ builder.Services.AddHttpClient<IAdoExportApiService, AdoExportApiService>(client
 builder.Services.AddHttpClient<IAdoTestPlansApiService, AdoTestPlansApiService>(client => client.BaseAddress = backendBase);
 // 2026-12-15: System Settings › Azure DevOps › Connection › «Work items and code» (the one connection every Azure DevOps feature uses).
 builder.Services.AddHttpClient<ISourceControlSettingsApiService, SourceControlSettingsApiService>(client => client.BaseAddress = backendBase);
+// 2026-12-15: GitHub, the second provider (read-only; shown only when Feature Visibility «GitHub» is on).
+builder.Services.AddHttpClient<IGitHubApiService, GitHubApiService>(client => client.BaseAddress = backendBase);
 
 builder.Services.AddSingleton<FeatureVisibilityService>();
 builder.Services.AddSingleton<SchemaStudioService>();

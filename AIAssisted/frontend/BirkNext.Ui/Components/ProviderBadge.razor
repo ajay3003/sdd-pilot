@@ -1,0 +1,19 @@
+@* Where a piece of evidence or a feature comes from (2026-12-15): a source-control or work-item provider such as «GitHub» or «Azure DevOps»,
+   shown as a quiet outline tag beside the data instead of being baked into titles. Only="true" says the feature works with that provider only
+   («Azure DevOps only»). Not interactive (use Chip); the tooltip says what the provider means here. *@
+<Tag Text="@(Text ?? (Only ? $"{Provider} only" : Provider))" Color="UiColor.Neutral" Variant="TagVariant.Outline" Icon="Icon" Title="@Title" Class="@UiClass.Join("ui-provider-badge", Class)"
+     data-provider="@Provider" @attributes="AdditionalAttributes" />
+
+@code {
+    /// <summary>The provider's name as people know it, e.g. «GitHub» or «Azure DevOps».</summary>
+    [Parameter, EditorRequired] public string Provider { get; set; } = "";
+    /// <summary>The feature works with this provider only.</summary>
+    [Parameter] public bool Only { get; set; }
+    /// <summary>The words to show instead (another language, e.g. «Kun Azure DevOps»); the provider stays in data-provider.</summary>
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public IconName Icon { get; set; } = IconName.Branching;
+    /// <summary>Tooltip: what the provider means here (where the data was read, or why the feature is limited to it).</summary>
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}
