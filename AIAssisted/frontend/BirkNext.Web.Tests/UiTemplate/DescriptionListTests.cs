@@ -58,4 +58,20 @@ public sealed class DescriptionListTests : BunitContext
 
         cut.Markup.Trim().Should().BeEmpty();
     }
+
+    /// <summary>2026-12-15: a monospace key breaks only after a dot (never «…barnRegistreringI / d»), and its meaning is a quiet note.</summary>
+    [Fact]
+    public void A_monospace_key_breaks_only_after_a_dot_and_keeps_its_note()
+    {
+        var cut = Render<DescriptionList>(p => p
+            .Add(x => x.Entries, [new DescriptionList.Entry("integration.child.barnRegistreringId", "testbruker01@bufdir.no", TermNote: "Barnets id", TermMono: true)])
+            .Add(x => x.WideTerms, true));
+
+        var term = cut.Find("dt .ui-description-list-term-text");
+        term.TextContent.Should().Be("integration.child.barnRegistreringId");
+        term.QuerySelectorAll("wbr").Should().HaveCount(2, "one break opportunity after each dot, none inside a name");
+        term.InnerHtml.Should().StartWith("integration.<wbr>child.<wbr>barnRegistreringId");
+        cut.Find("dt .ui-description-list-note").TextContent.Should().Be("Barnets id");
+        cut.Find("dd").ClassList.Should().NotContain("ui-description-list-mono", "an e-mail is plain text that wraps between words");
+    }
 }

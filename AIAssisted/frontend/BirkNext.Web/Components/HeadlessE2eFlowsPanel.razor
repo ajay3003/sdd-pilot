@@ -450,6 +450,15 @@
         finally { _busy = false; }
     }
 
+    /// <summary>The role tag stays short; a long role (several identities) is written out in the «Roller» line under the description.</summary>
+    private static string RoleTag(string? role) => role is not { Length: > 0 } ? "Rolle: ikke valgt"
+        : RoleParts(role).Count > 1 ? $"Roller: {RoleParts(role).Count} identiteter"
+        : role.Length <= 40 ? $"Rolle: {role}" : "Rolle: se «Roller»";
+
+    private static IReadOnlyList<string> RoleParts(string role) => role.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static bool RoleIsLong(string? role) => role is { Length: > 0 } r && (RoleParts(r).Count > 1 || r.Length > 40);
+
     private static string Anchor(HeadlessE2eFlowView flow) => "testflyt-" + flow.FlowId.Replace(':', '-');
 
     // ── Liste → detalj (2026-12-15) ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -651,11 +660,16 @@
                 @SeedBadge(flow)
             </div>
             <div class="hlf-row" role="group" aria-label="Om testflyten">
-                <Tag Text="@($"Rolle: {(flow.RequiredRole is { Length: > 0 } role ? role : "ikke valgt")}")" Title="Rollen testkontoen trenger i QA" data-testid="he-flow-role" />
+                <Tag Text="@RoleTag(flow.RequiredRole)" Title="@(flow.RequiredRole is { Length: > 0 } role ? role : "Rollen testkontoen trenger i QA")" data-testid="he-flow-role" />
                 <Tag Text="@($"Kilde: {flow.SourceText}")" Title="Hvor testflyten kommer fra" />
             </div>
         </div>
         @if (flow.Description is { Length: > 0 }) { <p class="hlf-text">@flow.Description</p> }
+        @if (RoleIsLong(flow.RequiredRole))
+        {
+            <DescriptionList WideTerms="true" data-testid="he-flow-roles"
+                             Entries="@([.. RoleParts(flow.RequiredRole!).Select((r, n) => new DescriptionList.Entry(n == 0 ? "Roller" : "", r))])" />
+        }
         <p class="hlf-muted" data-testid="he-flow-state-reason">@flow.StateReason</p>
         @if (flow.Covers.Count > 0)
         {
@@ -683,7 +697,7 @@
 
         <h3 class="hlf-h3">@(flow.IsIntegration ? "Identiteter (fra Oppsett)" : "Inndata (fra Test Data)")</h3>
         <DescriptionList WideTerms="true" data-testid="he-flow-inputs"
-                         Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry(i.Key, i.Value ?? i.Problem ?? "Ikke valgt", true, flow.IsIntegration ? "Alias i Test Data › Altinn. Identifikatoren ligger bare i variabelgruppen" : i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre testflyt»", i.Description, true))])" />
+                         Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry(i.Key, i.Value ?? i.Problem ?? "Ikke valgt", i.Value is { Length: > 0 } v && !v.Contains(' '), flow.IsIntegration ? "Alias i Test Data › Altinn. Identifikatoren ligger bare i variabelgruppen" : i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre testflyt»", i.Description, true))])" />
         @if (flow.IsIntegration)
         {
             <p class="hlf-muted"><a href="/@H.SetupRoute">Åpne Oppsett</a> for å velge barnet og innsenderen.</p>

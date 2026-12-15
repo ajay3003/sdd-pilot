@@ -5,7 +5,8 @@
    Not for one fact in a sentence (FactRow) or for checks with a status (CheckRow). Test ids: data-term on each entry.
    2026-12-15 (Headless E2E layout): an entry's TermNote is a quiet line under the term (what a technical key means: «child.birkId» over
    «Testbarnets BirkId»), so the term column stays narrow and never wraps a key and its explanation over three lines; TermMono writes the term
-   in monospace (keys, variable names). WideTerms gives the term column more room (16rem) for lists whose terms are short phrases. *@
+   in monospace (keys, variable names) and breaks it only after a dot. WideTerms gives the term column more room (16rem) for lists whose
+   terms are short phrases. Plain values and terms wrap between words (an e-mail is never split); only Mono values (hashes) wrap anywhere. *@
 @if (Entries.Count > 0)
 {
     <dl class="@UiClass.Join("ui-description-list", Dense ? "ui-description-list-dense" : null, WideTerms ? "ui-description-list-wide" : null, Class)" @attributes="AdditionalAttributes">
@@ -14,7 +15,7 @@
             <div class="ui-description-list-entry" data-term="@entry.Term">
                 @if (entry.TermNote is { Length: > 0 } || entry.TermMono)
                 {
-                    <dt class="ui-description-list-term"><span class="@UiClass.Join("ui-description-list-term-text", entry.TermMono ? "ui-description-list-mono" : null)">@entry.Term</span>@if (entry.TermNote is { Length: > 0 } termNote) {<span class="ui-description-list-note">@termNote</span>}</dt>
+                    <dt class="ui-description-list-term"><span class="@UiClass.Join("ui-description-list-term-text", entry.TermMono ? "ui-description-list-mono" : null)">@if (entry.TermMono) { @KeyWithBreaks(entry.Term) } else { @entry.Term }</span>@if (entry.TermNote is { Length: > 0 } termNote) {<span class="ui-description-list-note">@termNote</span>}</dt>
                 }
                 else
                 {
@@ -38,4 +39,16 @@
     [Parameter] public bool WideTerms { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>A key (child.barnRegistreringId) may break only after a dot, never inside a name.</summary>
+    private static RenderFragment KeyWithBreaks(string key) => builder =>
+    {
+        var parts = key.Split('.');
+        var seq = 0;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            builder.AddContent(seq++, i < parts.Length - 1 ? parts[i] + "." : parts[i]);
+            if (i < parts.Length - 1) builder.AddMarkupContent(seq++, "<wbr>");
+        }
+    };
 }

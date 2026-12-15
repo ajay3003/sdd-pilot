@@ -953,6 +953,12 @@ public sealed class HeadlessE2ePageTests : BunitContext
         var markup = cut.Find("[data-testid=he-flow]").InnerHtml;
         markup.IndexOf("data-testid=\"he-flow-problems\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"he-approve\"", StringComparison.Ordinal), "setup and warnings above the action");
         cut.Find("[data-testid=he-flow-badges]").QuerySelectorAll("[role=group]").Should().HaveCount(2, "status tags and facts are two groups");
+
+        _flowList = [IntegrationFlow() with { RequiredRole = "PRIV i Altinn TT02 (syntetisk innsender); SkoleService:ViewReport for barnet for testkontoen" }];
+        cut = Page(FlowRoute("hl-e2e:skolenaervaer-rapport"));
+        cut.Find("[data-testid=he-flow-role]").TextContent.Should().Be("Roller: 2 identiteter", "the tag stays short");
+        cut.Find("[data-testid=he-flow-role]").GetAttribute("title").Should().Contain("SkoleService:ViewReport", "the whole text is the tooltip");
+        cut.FindAll("[data-testid=he-flow-roles] dd").Select(d => d.TextContent).Should().Equal("PRIV i Altinn TT02 (syntetisk innsender)", "SkoleService:ViewReport for barnet for testkontoen");
     }
 
     [Fact]

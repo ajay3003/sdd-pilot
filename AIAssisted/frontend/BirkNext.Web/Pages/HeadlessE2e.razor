@@ -749,7 +749,7 @@
                     {
                         <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="he-no-targets">Ingen QA-, test- eller dev-miljøer i Target Environments i denne nettleseren. <a href="/@NavigationCatalog.TargetEnvironmentsRoute">Åpne Target Environments</a>.</Alert>
                     }
-                    <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
+                    <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, t.Name.Contains($"{t.Type}", StringComparison.OrdinalIgnoreCase) ? t.Name : $"{t.Name} ({t.Type})"))])"
                             Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
                     @FieldStatus("environment", "Status for miljøet")
                 </FormStack>
