@@ -89,7 +89,8 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
     private static async Task ChooseCanonicalM2lbProjectEvidenceAsync(IPage page, Guid snapshotId)
     {
         await TargetEnvironmentSettingsPage.OpenAsync(page);
-        await TargetEnvironmentSettingsPage.SelectAsync(page, "M2LB (tool tabs, local)");
+        // IQR's local analysis profile is not a saved Target Environment; keep the isolated QA environment
+        // already selected by the test stack while choosing Project Evidence.
         await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Project");
         var role = page.Locator("[data-testid=tep-role][data-role='application-source']");
         var action = role.GetByTestId("tep-role-action");
