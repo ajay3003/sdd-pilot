@@ -8,7 +8,7 @@ Codex and other agents read this file; Claude reads CLAUDE.md (same content).
 3. Purpose first, in one line of at most 15 words; no explanatory paragraphs; long text lives in the user guide behind «Slik gjør du».
 4. No file names, file:line, code or variable names in visible text: SourceRef, CodeChip, tooltip or a fold-out.
 5. Generic titles: project and product names (M2LB, YARP, Terraform …) are evidence badges, never title words.
-6. Status never greener than its details: readiness only from the shared ReadinessEngine; one pill + one card per page; disabled reason = RunDisabledReason.
+6. Status never greener than its details: readiness only from the shared ReadinessEngine; one pill + one card per page; disabled reason = RunDisabledReason; a High/Critical finding → pill «Not ready» but the action stays enabled (findings never disable it); «needs review» = «Ready with limits».
 7. Cards and badges with the status beside its label; setup above the action, results after; advanced parts folded.
 8. Tooltips on every non-obvious control; a disabled control says why; icon-only buttons have AriaLabel.
 9. ContextBar for project and test environment, «(filter)» pickers otherwise; QA upper case; never production; no flicker; kit status colours.
