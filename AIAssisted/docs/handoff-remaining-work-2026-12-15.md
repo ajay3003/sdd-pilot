@@ -24,7 +24,7 @@ Then do the jobs in section 3 of the handoff, in order, one job per branch in it
 - Follow the working rules in section 2 exactly.
 - After each job, push it to BOTH remotes (ado and origin), using the push procedure in section 2.6.
 - Report per job using the template in section 6.
-- Do not start a job whose page is listed as «in progress by Claude» in section 1.
+- Do not start a job whose page is listed as «in progress by Claude» in section 1 (Messaging Review is now done; only Infrastructure Review is in progress).
 ```
 
 ---
@@ -248,10 +248,9 @@ git worktree remove ../BirkNext-wt-<name> && git branch -d <branch>   # only aft
 
 ---
 
-## 4. Open decision (ask the user; don't decide it yourself)
-- **Gateway readiness pill.**
-  - **Today:** a High G-WAF finding makes the findings summary «Not ready», while the pill shows only a limit.
-  - **Claude's recommendation:** the pill shows «Not ready» too, and Run stays enabled, because re-running is how a fix is checked.
+## 4. Decided: findings and the readiness pill
+- **The user's decision (15 Dec):** a High/Critical finding makes the pill «Not ready», but the action stays enabled. It is rule 6 in `ui-rules.md`.
+- **Already done in the kit** (`ReviewPage.razor` + the `ReadinessPage` parameter `ActionReport`, pushed in `7cc3686f`). Every page on ReviewPage gets it, Gateway included. Don't implement it per page.
 
 ## 5. Out of scope (do NOT do these)
 - **OpenSpec end-to-end:** the user said «not yet».
