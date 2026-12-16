@@ -63,7 +63,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Frontend Quality Review   `Pages/FrontendQualityReview.razor`   Run review   engine   yes (ReviewPage)   Tool-pages job  
   Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   yes (ReviewPage)   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   migrated (ReviewPage)   Code Risk Review kit migration
-  Document Quality Review   `Pages/QualityReview.razor`   Run review   own list (page readiness report)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
+  Document Quality Review   `Pages/QualityReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   yes (ReviewPage)   migrated (ReviewPage)  
   Relationship Review   `Pages/CorrelationReview.razor`   Interpret   own list (blocked state)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run   own list (pre-run panel)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   engine (selected snapshot, baseline confirmation)   yes (ReviewPage)   ReviewPage migration — part B  

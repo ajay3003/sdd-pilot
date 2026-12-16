@@ -37,7 +37,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   migrated   Code Risk Review kit migration (adapter `Services/AiCodeReviewFindings.cs`)
   Relationship Review   `Pages/CorrelationReview.razor`   next   ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it)  
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   migrated   ReadinessPage migration — remaining pages
-  Document Quality Review   `Pages/QualityReview.razor`   next   ReviewPage migration — remaining pages
+  Document Quality Review   `Pages/QualityReview.razor`   migrated   ReviewPage migration (adapter `Services/QualityReviewFindings.cs`)
   Test Coverage Review   `Pages/TestCoverageReview.razor`   migrated   ReviewPage migration — part B (adapter `Services/TestCoverageReviewFindings.cs`)
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   next   ReviewPage migration — remaining pages
   Developer test review (Utviklertestgjennomgang)   `Pages/ManualTestingDeveloperReview.razor`   next   ReviewPage migration — remaining pages (Norwegian: Language="nb")  
