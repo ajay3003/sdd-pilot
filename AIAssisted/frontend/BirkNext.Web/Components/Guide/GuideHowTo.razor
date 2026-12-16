@@ -1132,6 +1132,19 @@
     </Card>
 </section>
 
+<section id="how-to-ai-change-review" class="ug-section ug-topic" data-topic="how-to-ai-change-review" aria-labelledby="how-to-ai-change-review-title">
+    <h2 id="how-to-ai-change-review-title" class="ug-section-title" tabindex="-1">Vurdere konsekvensene av en endring</h2>
+    <GuideArticleMeta Topic="how-to-ai-change-review" />
+    <Card id="tp-ai-change-review" Title="Gjennomgå en endring" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Dette ser du">
+            <Step Title="Velg et prosjekt">Velg prosjektet med kravene og testtilfellene som skal vurderes.</Step>
+            <Step Title="Beskriv endringen">Bruk konkrete ord fra kravene eller testene, og velg «Analyze change».</Step>
+            <Step Title="Se på forslagene">Kontroller berørte krav og tester, dekningshull og regresjonsforslag. Dette er KI-forslag, ikke testresultater.</Step>
+            <Step Title="Bekreft endringen">Kjør relevante tester selv. Høy risiko gir «Not ready», men du kan analysere på nytt etter en retting.</Step>
+        </StepList>
+    </Card>
+</section>
+
 @code {
     private const int PlansPerPage = 3;
     private int _planPage;

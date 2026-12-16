@@ -69,7 +69,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   engine (selected snapshot, baseline confirmation)   yes (ReviewPage)   ReviewPage migration — part B  
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   engine (project, sources, suite blockers, test target)   yes   migrated (ReadinessPage migration — remaining pages)  
-  AI Change Review   `Pages/AIChangeAuditor.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages
+  AI Change Review   `Pages/AIChangeAuditor.razor`   Analyze change   project + description (ReadinessEngine)   yes (ReviewPage)   migrated (ReviewPage)
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages  
   Schema Studio   `Pages/SchemaStudio.razor`   Run tests, Generate library   engine (package selected, local analysis, dependency limits)   yes   migrated (ReadinessPage migration — remaining pages)  
   Integration Topology   `Pages/IntegrationTopologyPage.razor`   Discover   engine (target, topology service, input coverage and eligible OpenAPI targets)   yes   ReadinessPage migration — remaining pages

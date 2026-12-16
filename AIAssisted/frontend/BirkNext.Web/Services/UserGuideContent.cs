@@ -48,6 +48,8 @@ public static class UserGuideContent
             "tp-kinds", "tp-seeded", "tp-testdata", "tp-automated", "tp-lifecycle", "tp-always", "tp-implementation-evidence", "tp-traceability-suggestions"),
         new("how-to-code-risk-review", "Code Risk Review", HowTo, "code risk review kildegjennomgang source analysis baseline findings coverage evidence rule results recommendations change risk",
             "tp-code-risk-review"),
+        new("how-to-ai-change-review", "Vurdere konsekvensene av en endring", HowTo, "change impact review ai change auditor affected requirements tests regression scope risk analysis suggestions coverage gaps",
+            "tp-ai-change-review"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
         new("start-here", "Start here", GettingStarted, "first time onboarding steps order setup path windows tester package zip extract start-birknext exe launcher connection code browser start stop data folder",
             "tester-package"),

@@ -149,7 +149,6 @@
     "Components/TopologyMap.razor": 1,
     "Components/XmlFixturePanel.razor": 2,
     "Layout/ActivityCenter.razor": 1,
-    "Pages/AIChangeAuditor.razor": 1,
     "Pages/Admin/SystemSettings.razor": 6,
     "Pages/AiGeneratedCodeReview.razor": 1,
     "Pages/ApiQualityReview.razor": 9,
@@ -362,7 +361,6 @@
     "Pages/TaskToSpecAlignment.razor": 2
   },
   "g6c-readiness-outside-template": {
-    "Pages/AIChangeAuditor.razor": 1,
     "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
     "Pages/ParquetViewer.razor": 1,
@@ -547,7 +545,6 @@
     "Layout/NavMenu.razor.css": 8,
     "Layout/NavSearch.razor.css": 4,
     "Layout/SharedWorkspaceTabs.razor.css": 1,
-    "Pages/AIChangeAuditor.razor.css": 14,
     "Pages/Admin/SystemSettings.razor.css": 27,
     "Pages/AiGeneratedCodeReview.razor.css": 10,
     "Pages/ApiQualityReview.razor.css": 23,

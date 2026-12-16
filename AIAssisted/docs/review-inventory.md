@@ -45,7 +45,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   Contract Testing (AQR tab)   `Pages/ApiQualityReview.razor`   migrated   AQR ReviewPage tab; contract prerequisites reported as engine facts
   Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   next   ReviewPage migration — remaining pages
   Parquet Quality Review   `Pages/ParquetViewer.razor`   next   ReviewPage migration — remaining pages
-  AI Change Review   `Pages/AIChangeAuditor.razor`   next   ReviewPage migration — remaining pages
+  AI Change Review   `Pages/AIChangeAuditor.razor`   migrated   ReviewPage migration (adapter `Services/AiChangeReviewFindings.cs`)
   Documentation Drift   `Pages/SpecDrift.razor`   next   ReviewPage migration — remaining pages (it also hosts the retired Compare reviews' changes)  
   Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   migrated   ReadinessPage migration — remaining pages
   Delta Review detail (Compare reviews)   `Pages/CompareReviewDetail.razor`   other: ExplorerPage — a read-only detail of one stored comparison, nothing is reviewed or run here; the Compare reviews list was retired (redirects to Documentation Drift)   ExplorerPage migration — remaining explorers  
