@@ -133,7 +133,7 @@ public sealed class TestCoverageUxTests : BunitContext
 
         cut.Find("[data-testid=tco-projects-details]").HasAttribute("open").Should().BeFalse();
         cut.Find("[data-testid=tco-projects-details] summary").TextContent.Should().Contain("3 projects · 5 tests");
-        cut.Find("[data-testid=tco-history] details").HasAttribute("open").Should().BeFalse();
+        cut.Find("[data-testid=tco-history]").HasAttribute("open").Should().BeFalse();
         cut.Find("[data-testid=tco-limitations]").HasAttribute("open").Should().BeFalse();
     }
 

@@ -2,6 +2,9 @@
 @using BirkNext.TestCoverage
 @using Markdig
 @using BirkNext.Web.Components
+@using BirkNext.Readiness
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using P = BirkNext.Web.Services.TestCoveragePresentation
 @using G = BirkNext.Web.Services.TestCoverageGuidance
 @using S = BirkNext.Web.Services.TestCoverageScopePresentation
@@ -13,27 +16,26 @@
 @inject IJSRuntime JS
 
 <PageTitle>@TestCoverageText.Title</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Test Coverage" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
 
 @* Test Coverage & Overlap Review: one evidence model (tests, journeys, overlaps, gaps) shown as several views. Source comes only from the
    Source Analysis snapshot; nothing is executed; no coverage percentage. Simple language by default, technical details on demand. *@
 <div class="tco-page" data-testid="tco-page" aria-busy="@(_loaded ? "false" : "true")">
-    <PageHeader Title="@TestCoverageText.Title" Description="@TestCoverageText.Hero">
-        @if (_result is not null)
-        {
-            <div class="tco-exports" role="group" aria-label="Export">
-                <button type="button" class="btn-secondary" data-testid="tco-export-covered" @onclick="() => ExportAsync(ExportKind.CoveredHtml)">Export Covered Tests</button>
-                <button type="button" class="btn-secondary" data-testid="tco-export-scope" @onclick="() => ExportAsync(ExportKind.ScopeMarkdown)">Export Remaining QA Scope</button>
-                <button type="button" class="btn-secondary" data-testid="tco-export-full" @onclick="() => ExportAsync(ExportKind.FullHtml)">Export Full Review</button>
-                <button type="button" class="btn-secondary" data-testid="tco-export-markdown" @onclick="() => ExportAsync(ExportKind.FullMarkdown)">Export Markdown</button>
-            </div>
-        }
-    </PageHeader>
-
-    <p class="tco-note" role="note" data-testid="tco-subtext">@TestCoverageText.Subtext</p>
-    @* The shared scope filter (approved scopes only). It narrows the views to items tied to the scope by a stable identity; the whole-project
-       numbers stay visible, and nothing without a confirmed association is counted as in scope. *@
-
+    <ReviewPage Title="Test Coverage Review" Purpose="Compare test evidence and identify gaps in planned QA coverage."
+                GuideHref="/user-guide#test-coverage-review" TestIdPrefix="tco" Report="@ReviewReadiness"
+                Findings="@(_result is null ? null : TestCoverageReviewFindings.Findings(_result))"
+                Coverage="@TestCoverageReviewFindings.Coverage(_result)" DiagramNodes="@TestCoverageReviewFindings.Nodes(_result)"
+                ResultIdentity="@(_result is { } identity ? $"{identity.Inventory.TestsAnalyzed} tests analyzed" : null)"
+                HistoryCount="@(_history.Count > 0 ? _history.Count : (int?)null)"
+                Loading="@(!_loaded || _busy)" LoadingText="Reading the selected test evidence"
+                Error="@_runError" ActionDisabledReason="@BlockedReason">
+        <TitleContent>
+            <BirkNext.Web.Components.OpenSpecFormatNotice Area="Test Coverage" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
+            @if (_result is not null)
+            {
+                <MenuButton Text="Export" Icon="IconName.Download" MenuLabel="Export review" Items="@ExportItems" OnSelect="ExportSelectedAsync" TriggerTestId="tco-export" />
+            }
+        </TitleContent>
+        <Scope>
     <section class="tco-card" aria-labelledby="tco-inputs-heading" data-testid="tco-inputs">
         <h2 id="tco-inputs-heading">Review input</h2>
         <dl class="tco-facts">
@@ -66,26 +68,26 @@
             {
                 <p class="tco-notice" role="status" data-testid="tco-snapshot-old">@stale.ConsumerEvidenceNote</p>
             }
-            <div class="tco-actions">
-                <button type="button" class="btn-primary" data-testid="tco-run" disabled="@(BlockedReason is not null)" aria-describedby="tco-run-help" aria-busy="@(_busy ? "true" : "false")" @onclick="RunAsync">
-                    @if (_busy) { <span class="loading-spinner" aria-hidden="true"></span> }@(_busy ? "Reviewing…" : "Run Test Coverage & Overlap Review")
-                </button>
-                <p id="tco-run-help" class="tco-muted" role="status" data-testid="tco-run-help">@(BlockedReason ?? "Reads the selected snapshot, the project documents and imported test results. Nothing is uploaded or executed.")</p>
-            </div>
             @if (_busy)
             {
                 <ol class="tco-phases" data-testid="tco-progress" aria-live="polite">
                     @foreach (var phase in PhaseNames) { <li>@phase</li> }
                 </ol>
             }
-            @if (_runError is not null) { <p class="tco-error" role="alert" data-testid="tco-error">@_runError</p> }
         </SourceEvidencePrerequisite>
     </section>
-
+        </Scope>
+        <Action Context="action">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass" Busy="@_busy" Disabled="@(action.DisabledReason is not null || _busy)"
+                    DisabledReason="@(action.DisabledReason ?? (_busy ? "Review is running." : null))" Title="Reads imported evidence only; no test is executed."
+                    OnClick="RunAsync" data-testid="tco-run">@(_busy ? "Reviewing…" : "Run review")</Button>
+        </Action>
+        <ChildContent>
     @if (_result is { } r)
     {
         var levels = G.Levels(r);
         var boundaries = G.Boundaries(r);
+        <Details Summary="Detailed test evidence" SummaryTestId="tco-detail-toggle" data-testid="tco-details">
         <section class="tco-card" aria-labelledby="tco-result-heading" data-testid="tco-result" data-run="@r.RunId">
             <h2 id="tco-result-heading" tabindex="-1" @ref="_resultHeading">Review result</h2>
             <dl class="tco-context" data-testid="tco-context">
@@ -518,26 +520,33 @@
             </div>
             <details class="tco-details" data-testid="tco-limitations"><summary>Limitations of this review</summary><ul>@foreach (var l in r.Limitations.Concat(TestCoverageReviewText.Limitations)) { <li>@l</li> }</ul></details>
         </section>
+        </Details>
     }
 
-    @if (_history.Count > 0)
-    {
-        <section class="tco-card" aria-labelledby="tco-history-heading" data-testid="tco-history">
-            <details class="tco-details">
-                <summary><span id="tco-history-heading">Earlier reviews · @_history.Count</span></summary>
-                <ul class="tco-list">
+        </ChildContent>
+        @if (_history.Count > 0)
+        {
+            <History>
+                <ul class="tco-list" data-testid="tco-history">
                     @foreach (var h in _history)
                     {
-                        <li><button type="button" class="tco-link" @onclick="() => OpenAsync(h.RunId)">@h.CompletedAt.ToLocalTime().ToString("g") · @h.Label</button></li>
+                        <li><Button Variant="ButtonVariant.Link" OnClick="() => OpenAsync(h.RunId)">@h.CompletedAt.ToLocalTime().ToString("g") · @h.Label</Button></li>
                     }
                 </ul>
-            </details>
-        </section>
-    }
+            </History>
+        }
+    </ReviewPage>
 </div>
 
 @code {
     private enum ExportKind { CoveredHtml, ScopeMarkdown, FullHtml, FullMarkdown }
+    private static readonly IReadOnlyList<MenuButton.MenuItem> ExportItems =
+    [
+        new("covered", "Covered tests (HTML)", TestId: "tco-export-covered"),
+        new("scope", "Remaining QA scope (Markdown)", TestId: "tco-export-scope"),
+        new("full-html", "Full review (HTML)", TestId: "tco-export-full"),
+        new("full-markdown", "Full review (Markdown)", TestId: "tco-export-markdown"),
+    ];
     private static readonly (string Key, string Label)[] Views =
     [
         ("overview", "Overview"), ("journeys", "By Journey"), ("components", "By Component"), ("requirements", "By Requirement / Risk"),
@@ -578,6 +587,27 @@
     private bool BaselineNeedsConfirmation => Candidates.FirstOrDefault(c => c.Snapshot.SnapshotId == _baselineId) is { NeedsConfirmation: true } && !_baselineConfirmed;
     private string? BlockedReason => P.RunBlockedReason(_currentId, _busy)
         ?? (BaselineNeedsConfirmation ? "Confirm that the baseline is a version of the same repository, or choose another baseline." : null);
+
+    private ReadinessReport ReviewReadiness
+    {
+        get
+        {
+            if (!_loaded || _busy) return ReadinessReport.Checking("Checking selected test evidence.");
+            var facts = new List<ReadinessFact>();
+            if (_currentId is null)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, TestCoverageText.SourceRequired,
+                    fix: new ReadinessFix("Open Source Analysis", "source-analysis")));
+            else
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Source snapshot selected"));
+            if (BaselineNeedsConfirmation)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Confirm the baseline repository", fix: new ReadinessFix("Review baseline", "#tco-baseline-note")));
+            else if (_baselineId is not null)
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Scope, "Baseline selection is confirmed"));
+            if (_loadError is { Length: > 0 })
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Source evidence could not be refreshed", _loadError));
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -768,6 +798,14 @@
             default: await JS.InvokeVoidAsync("downloadTextFile", P.FileName(r, "test-coverage-review", "md"), P.Markdown(r), "text/markdown"); break;
         }
     }
+
+    private Task ExportSelectedAsync(string key) => ExportAsync(key switch
+    {
+        "covered" => ExportKind.CoveredHtml,
+        "scope" => ExportKind.ScopeMarkdown,
+        "full-html" => ExportKind.FullHtml,
+        _ => ExportKind.FullMarkdown,
+    });
 
     public void Dispose() { _cts.Cancel(); _cts.Dispose(); }
 

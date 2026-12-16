@@ -949,6 +949,19 @@
     <p class="ug-lead">Hvilke typer testplaner som finnes, hvordan du skiller dem fra hverandre, og — for hver automatisert testplan BirkNext har med — hva du må forberede,
         hvordan du kjører den og hva du sjekker etterpå. Eksemplene bruker de ekte testdataene for QA på siden <a href="/test-data">Test Data</a>.</p>
 
+    <Card id="tp-test-coverage" Title="Sjekk testbevis og QA-gap" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Velg kilde og baseline" Where="Verktøy → Test Coverage" WhereHref="/test-coverage-review">
+                Les klarhetskortet. Velg et kildeøyeblikksbilde; en baseline er valgfri og må bekreftes hvis den kommer fra et annet depot.
+            </Step>
+            <Step Title="Kjør den skrivebeskyttede gjennomgangen">
+                Gjennomgangen sammenligner funnet testkode, importerte kjøringer, krav og reiser. Den kjører ingen tester.
+            </Step>
+            <Step Title="Les funn og begrensninger">
+                Høye eller kritiske funn blokkerer ikke en ny gjennomgang; kjør igjen for å se om en endring lukket gapet. Åpne testbevisdetaljene for underlag og eksport.
+            </Step>
+        </StepList>
+    </Card>
     <Card id="tp-implementation-evidence" Title="Les implementasjonsbevis" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Info" Class="ug-howto-card">
         <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Implementation Evidence Review" Where="Verktøy → Implementation Evidence Review" WhereHref="/implementation-review">
