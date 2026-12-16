@@ -56,10 +56,10 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Pipeline Review   `Pages/PipelineReview.razor`   Run, Re-analyze   engine   yes (ReviewPage)   done (Tool-pages job; review-inventory.md)  
   Dependency Review   `Pages/DependencyReview.razor`   Run review   engine   yes (ReviewPage)   done (ReviewPage job, the model page; review-inventory.md)  
   API Quality Review › Review real calls   `Pages/ApiQualityReview.razor`   Run review   engine   yes (ReviewPage)   Tool-pages job  
-  API Quality Review › Contract Testing tab   `Pages/ApiQualityReview.razor`   Run contract tests   own list (sign-ins, base path)   needed   ReadinessPage migration — remaining pages (on the tool-pages job's template)  
-  API Quality Review › Kjør som (Kode 6/7)   `Pages/ApiQualityReview.razor`   Kjør som   own list (held cases, sign-in)   needed   ReadinessPage migration — remaining pages (on the tool-pages job's template)  
+  API Quality Review › Contract Testing tab   `Pages/ApiQualityReview.razor`   Run contract tests   engine (target, sign-in, base path, selected tests)   yes (ReviewPage)   ReviewPage migration — part B  
+  API Quality Review › Kjør som (Kode 6/7)   `Pages/ApiQualityReview.razor`   Kjør som   engine (target, sign-in, case readiness)   yes (ReviewPage)   ReviewPage migration — part B  
   Integration Quality Review   `Pages/IntegrationQualityReview.razor`   Run review   engine + I-OPENDEP external dependency limits   yes (ReviewPage)   IQR tool-pages job  
-  Integration Quality Review › Skolenærvær pack   `Pages/IntegrationQualityReview.razor`   Kjør hurtigtest, rapportmottak   own list (PrerequisiteDetails)   needed   ReadinessPage migration — remaining pages, part B (IQR tab; prerequisites become engine facts)  
+  Integration Quality Review › Skolenærvær pack   `Pages/IntegrationQualityReview.razor`   Kjør hurtigtest, rapportmottak   engine (QA target, sign-in, held cases)   yes (ReviewPage)   ReviewPage migration — part B  
   Frontend Quality Review   `Pages/FrontendQualityReview.razor`   Run review   engine   yes (ReviewPage)   Tool-pages job  
   Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   yes (ReviewPage)   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   own list (aic-readiness)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
