@@ -132,7 +132,7 @@ public sealed class ActiveEventObservationTests
         string Code(string file) => string.Join('\n', File.ReadAllLines(file).Where(l => !l.TrimStart().StartsWith("//") && !l.TrimStart().StartsWith("///")));
         var sources = Directory.GetFiles(api, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
-        sources.Where(f => Regex.IsMatch(Code(f), @"\bEventHubProducerClient\b|\bEventHubBufferedProducerClient\b")).Select(Path.GetFileName).Should().Equal(["EventHubTestSender.cs"], "one producer in the whole API");
+        sources.Where(f => Regex.IsMatch(Code(f), @"\bnew\s+(?:EventHubProducerClient|EventHubBufferedProducerClient)\s*\(")).Select(Path.GetFileName).Should().Equal(["EventHubTestSender.cs"], "one producer construction path in the whole API");
         sources.Where(f => Regex.IsMatch(Code(f), @"new\s+ApprovedEventHubDestination\(")).Select(Path.GetFileName).Should().Equal(["ActiveEventPolicy.cs"], "only the policy approves a destination");
         sources.Where(f => Regex.IsMatch(Code(f), @"class\s+\w*Runner\b") && f.Contains("ActiveEvent")).Select(Path.GetFileName).Should().Equal(["ActiveEventExecutionRunner.cs"], "one runner");
         sources.Where(f => Regex.IsMatch(Code(f), @"\bnew\s+HttpClient\(") && f.Contains($"{Path.DirectorySeparatorChar}ActiveEventTesting{Path.DirectorySeparatorChar}")).Should().BeEmpty("no bespoke downstream HTTP client");

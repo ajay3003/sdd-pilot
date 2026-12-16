@@ -27,6 +27,7 @@ public sealed class RuntimeSignInEngineGuardTests
         ["Services/StoryClosure/"] = "Azure DevOps PAT for story closure",
         ["Services/SecurityClassification/ClassificationLiveProbe"] = "a per-run token the tester pastes for one live probe; never stored",
         ["Services/IntegrationJourneys/Packs/SkoleNaervaer/SkoleNaervaerLocalPeriodLock"] = "local stand-in only (loopback)",
+        ["Services/SourceControl/GitHub/GitHubApiClient.cs"] = "GitHub's own read-only API credential, not the Target Environment's sign-in",
     };
 
     private static IEnumerable<(string Full, string Rel)> Sources() =>

@@ -77,7 +77,9 @@ public static class TlsChainInspector
                 capture.Sent.AddRange(sent.Where(c => c.Thumbprint != leaf.Thumbprint).Select(c => c.RawData));
             }
             if (built.Count == 0) built.Add(new X509Certificate2(leaf));
-            var presented = built.Select(c => Info(c)).ToList();
+            // ChainElements is normally leaf-first, but platform chain engines can return a partial chain that omits
+            // the presented leaf. Keep the public diagnostic contract deterministic and always evaluate the target cert.
+            var presented = built.Where(c => c.Thumbprint != leaf.Thumbprint).Prepend(leaf).Select(c => Info(c)).ToList();
             var expired = presented.Any(c => c.ExpiredAt(at));
             var hostnameMatches = !errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch);
             var hostTrusted = errors == SslPolicyErrors.None;

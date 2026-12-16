@@ -220,7 +220,7 @@ public sealed partial class SourceDrivenPlanningTests
         await x.Plans.DeleteAsync(schools.Id, new DeleteTestPlanRequest(schools.Revision, schools.PlanName), "tester", default);
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
-        after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende",
+        after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende", "Skolenærvær – manuell meldingsflyt",
             "US 52854 – GraphQL-eksponering utenfor Local", "US 52881 – kodemappinger via API Quality Review", "US 51990 – Skoletjeneste via API Quality Review",
             "M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)"],
             "an archived or deleted seeded plan is not brought back");

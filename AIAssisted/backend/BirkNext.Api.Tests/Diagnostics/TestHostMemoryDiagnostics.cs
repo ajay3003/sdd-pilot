@@ -33,7 +33,8 @@ public sealed class TestHostMemoryDiagnostics(ITestOutputHelper output) : IAsync
 
     private static async Task Execute(string sql)
     {
-        await using var connection = new NpgsqlConnection(TestPostgres.Admin().ConnectionString);
+        var connectionString = new NpgsqlConnectionStringBuilder(TestPostgres.Admin().ConnectionString) { Timeout = 60 }.ConnectionString;
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
