@@ -46,6 +46,8 @@ public static class UserGuideContent
             "tt-import", "tt-overview", "tt-find", "tt-plan", "tt-environment", "tt-signin", "tt-plans", "tt-aqr", "tt-iqr", "tt-ptr", "tt-fqr", "tt-pipeline", "tt-messaging", "tt-dependency", "tt-developer", "tt-results", "tt-export", "tt-trouble", "tt-stories", "tt-after-import", "finn-qa-adresser", "tt-story-closure", "tt-gateway", "tt-github"),
         new("how-to-testplans", "Alle typer testplaner, og slik kjører du de automatiserte", HowTo, "alle typer testplaner automatiserte før etter kjøring testdata testplan kinds seeded protected felles shared archived automated before after run check test data testdata birkid anand us 52881 us 51990 kode 6/7 skolenærvær renovate ytelsestest sikkerhetstest personverntest universell utforming",
             "tp-kinds", "tp-seeded", "tp-testdata", "tp-automated", "tp-lifecycle", "tp-always", "tp-implementation-evidence", "tp-traceability-suggestions"),
+        new("how-to-code-risk-review", "Code Risk Review", HowTo, "code risk review kildegjennomgang source analysis baseline findings coverage evidence rule results recommendations change risk",
+            "tp-code-risk-review"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
         new("start-here", "Start here", GettingStarted, "first time onboarding steps order setup path windows tester package zip extract start-birknext exe launcher connection code browser start stop data folder",
             "tester-package"),

@@ -93,10 +93,10 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
     {
         Sources();
         var cut = Render<AiGeneratedCodeReview>();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=aic-source-empty]"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=aic-readiness-pill]"));
         cut.Find("[data-testid=aic-open-source-analysis]").GetAttribute("href").Should().Contain("source-analysis");
         cut.FindAll("input[type=file]").Should().BeEmpty("source comes only from Source Analysis");
-        cut.FindAll("[data-testid=aic-run]").Should().BeEmpty();
+        cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeTrue("a source snapshot is a run prerequisite");
         cut.Find("[data-testid=aic-ready][data-key=source]").GetAttribute("data-available").Should().Be("false");
         cut.Find("[data-testid=aic-disclaimer]").TextContent.Should().Contain("does not determine whether code was written by AI");
     }
@@ -107,7 +107,7 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         Sources(Snap(Current, "Shop", 0, true), Snap(Older, "Shop", 2, false), Snap(Other, "Billing", 1, true));
         var cut = Render<AiGeneratedCodeReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-current]"));
-        cut.Find("[data-testid=aic-current]").GetAttribute("value").Should().Be(Current.ToString());
+        cut.Find("[data-testid=aic-current]").GetAttribute("data-source").Should().Be(Current.ToString());
         var baselines = cut.FindAll("[data-testid=aic-baseline] option").Select(o => o.GetAttribute("value")).ToList();
         baselines.Should().Equal("", Older.ToString(), Other.ToString());
         cut.FindAll("[data-testid=aic-baseline] optgroup").Select(g => g.GetAttribute("label")).Should().Equal("Same repository", "Other repositories — confirm first");
@@ -192,27 +192,31 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         var cut = Render<AiGeneratedCodeReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-baseline]"));
         cut.Find("[data-testid=aic-baseline]").Change(Older.ToString());
-        cut.Find("[data-testid=aic-scope-changed]").Change(true);
+        cut.Find("[data-testid=aic-scope]").Change(AiReviewScope.ChangedFiles.ToString());
         cut.Find("[data-testid=aic-run]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-result]"));
+        cut.Find("[data-testid=aic-readiness-pill]").TextContent.Should().Contain("Not ready");
+        cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeFalse("findings make the review not ready but the action stays available for a retest");
         sent!.CurrentSnapshotId.Should().Be(Current);
         sent.BaselineSnapshotId.Should().Be(Older);
         sent.Scope.Should().Be(AiReviewScope.ChangedFiles);
         sent.Workspace!.SpecificationAvailable.Should().BeTrue();
         sent.Workspace.ProjectName.Should().Be("Contoso Shop");
 
-        cut.FindAll("[data-testid=aic-category]").Select(c => c.GetAttribute("data-status")).Should().Contain(["Findings", "NotAssessed", "NoIndicators", "NotApplicable"]);
-        cut.Find("[data-testid=aic-category][data-category=RequirementsAlignment]").TextContent.Should().Contain("No Specification is loaded");
-        cut.Find("[data-testid=aic-attention]").TextContent.Should().Contain("not a score");
+        cut.Find("[data-testid=aic-extra-rules]").Click();
+        cut.FindAll("[data-testid=aic-rule]").Should().NotBeEmpty();
+        cut.Find("[data-testid=aic-rule][data-rule=AIC-TEST-006]").GetAttribute("data-state").Should().Be("Unsupported");
         var finding = cut.Find("[data-testid=aic-finding]");
-        finding.GetAttribute("data-rule").Should().Be("AIC-SEC-001");
+        finding.GetAttribute("data-finding").Should().Be("x");
         finding.TextContent.Should().Contain("Shop/Controllers/OrdersController.cs:8").And.Contain("runtime enforcement is not verified").And.Contain("Snapshot diff");
+        cut.Find("[data-testid=aic-extra-change]").Click();
+        cut.Find("[data-testid=aic-attention]").TextContent.Should().Contain("not a score");
         cut.Find("[data-testid=aic-before-after]").TextContent.Should().Contain("[Authorize] on the type").And.Contain("no authorization metadata");
         cut.Find("[data-testid=aic-changes]").TextContent.Should().Contain("Files");
-        // The rule table defaults to findings and evidence gaps; every rule (skipped ones included) is one filter away.
+        // The rule details tab keeps skipped rules distinct from findings and evidence gaps.
+        cut.Find("[data-testid=aic-extra-rules]").Click();
         cut.Find("[data-testid=aic-rule-filter]").Change("All");
-        cut.Find("[data-testid=aic-rule][data-rule=AIC-TEST-006]").GetAttribute("data-state").Should().Be("Unsupported");
         cut.Find("[data-testid=aic-limitations]").TextContent.Should().Contain("TypeScript");
         cut.Markup.Should().NotMatchRegex(@"\d+\s*%", "there is no score");
     }
@@ -227,10 +231,9 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         cut.Find("[data-testid=aic-run]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-result]"));
 
-        cut.Find("[data-testid=aic-category][data-category=DeadCode]").Click();
-        cut.Find("[data-testid=aic-category][data-category=DeadCode]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=aic-category]").Change(AiCodeReviewCategory.DeadCode.ToString());
         cut.Find("[data-testid=aic-no-findings]").TextContent.Should().Contain("does not mean the code is correct");
-        cut.Find("[data-testid=aic-clear-category]").Click();
+        cut.Find("[data-testid=aic-category]").Change("");
         cut.FindAll("[data-testid=aic-finding]").Should().HaveCount(1);
 
         cut.Find("[data-testid=aic-export]").Click();
@@ -250,6 +253,23 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         cut.Find("[data-testid=aic-run]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-error]").TextContent.Should().Contain("nothing is substituted"));
         cut.FindAll("[data-testid=aic-result]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void No_findings_with_partial_coverage_stays_ready_with_limits_and_run_remains_enabled()
+    {
+        Sources(Snap(Current, "Shop", 0, true));
+        var empty = Result() with { Findings = [] };
+        _api.Setup(x => x.RunAsync(It.IsAny<AiCodeReviewRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((empty, (string?)null));
+        var cut = Render<AiGeneratedCodeReview>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("[data-testid=aic-run]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=aic-summary]"));
+        cut.Find("[data-testid=aic-summary]").GetAttribute("data-state").Should().Be("ReadyWithLimits");
+        cut.Find("[data-testid=aic-coverage]").GetAttribute("data-partial").Should().Be("true");
+        cut.Find("[data-testid=aic-readiness-pill]").TextContent.Should().Contain("Ready with limits");
+        cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeFalse("rerunning is how a changed evidence set is checked");
     }
 
     [Fact]
@@ -316,7 +336,7 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
 
         page.WaitForAssertion(() => page.Find("[data-testid=aic-import-error]").TextContent.Should().Contain("not a valid ZIP").And.Contain("selections are unchanged"));
         page.Find("[data-testid=aic-baseline]").GetAttribute("value").Should().Be(Older.ToString(), "a failed import never replaces the chosen baseline");
-        page.Find("[data-testid=aic-current]").GetAttribute("value").Should().Be(Current.ToString());
+        page.Find("[data-testid=aic-current]").GetAttribute("data-source").Should().Be(Current.ToString());
         page.Find("[data-testid=aic-import-cancel]").Click();
         page.FindAll("[data-testid=aic-import-panel]").Should().BeEmpty();
     }

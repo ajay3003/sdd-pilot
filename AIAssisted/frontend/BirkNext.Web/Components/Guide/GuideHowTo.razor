@@ -1117,6 +1117,21 @@
     </Card>
 </section>
 
+<section id="how-to-code-risk-review" class="ug-section ug-topic" data-topic="how-to-code-risk-review" aria-labelledby="how-to-code-risk-review-title">
+    <h2 id="how-to-code-risk-review-title" class="ug-section-title" tabindex="-1">Code Risk Review</h2>
+    <GuideArticleMeta Topic="how-to-code-risk-review" />
+    <Card id="tp-code-risk-review" Title="Les kildegjennomgangen" HeadingLevel="3" Icon="IconName.Shield" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Dette ser du">
+            <Step Title="Velg kilden" Where="Verktøy → Code Risk Review" WhereHref="/code-risk-review">
+                Velg et analysert kildeøyeblikk. Velg en baseline hvis du også vil kontrollere endringer. Et øyeblikk fra et annet repository må bekreftes.
+            </Step>
+            <Step Title="Kjør gjennomgangen">Trykk «Run Code Risk Review». Den leser lagrede kildebevis; den kjører ikke kode og sender ingen API-kall.</Step>
+            <Step Title="Les status og dekning">Start med oppsummeringen og antallet kontroller som er utført. «Ready with limits» betyr at noe bevis mangler, ikke at det er funnet en feil.</Step>
+            <Step Title="Se på funn og regler">Bruk fanene for anbefalinger, dekning, endringsrisiko og regelopplysninger. Åpne kildebeviset for fil og linje. Kjør gjennomgangen på nytt etter en retting.</Step>
+        </StepList>
+    </Card>
+</section>
+
 @code {
     private const int PlansPerPage = 3;
     private int _planPage;
