@@ -116,6 +116,27 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             var linkResponse = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation", new() { Headers = ApiHeaders });
             linkBefore = linkResponse.Status == 200 ? await linkResponse.TextAsync() : null;
 
+            await steps.RunAsync("Test Data: mark a synthetic child for the integration flow", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-data?section=messages", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var messagesTab = page.GetByTestId("td-section-messages");
+                await Assertions.Expect(messagesTab).ToBeVisibleAsync(new() { Timeout = 120000 });
+                if (await messagesTab.GetAttributeAsync("aria-selected") != "true") await messagesTab.ClickAsync();
+                await Assertions.Expect(page.GetByTestId("td-panel-messages")).ToBeVisibleAsync();
+                var card = page.GetByTestId("td-headless-integration");
+                await Assertions.Expect(card).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var child = card.GetByTestId("td-headless-child");
+                var alias = await child.Locator("option").Nth(1).GetAttributeAsync("value");
+                alias.Should().NotBeNullOrWhiteSpace("the local installation has a built-in synthetic Test-Norge child");
+                await child.SelectOptionAsync(alias!);
+                await card.GetByTestId("td-headless-child-marked").CheckAsync();
+                await card.GetByTestId("td-headless-registrering").FillAsync(Guid.NewGuid().ToString("D"));
+                await card.GetByTestId("td-headless-integration-save").ClickAsync();
+                await Assertions.Expect(card.GetByTestId("td-headless-saved")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(card.GetByTestId("td-headless-child-mark")).ToBeVisibleAsync();
+                return "synthetic child marked in the isolated Test Data store";
+            });
+
             await steps.RunAsync("The menu has its own Headless E2E section; Oversikt is one readiness card, never Klar before a push or a run", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -516,7 +537,9 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(card.GetByTestId("he-approve-why")).ToContainTextAsync("Skriv hvem som godkjenner.");
                 (await card.Locator("[data-testid=he-flow-checks] li[data-enabled=false]").CountAsync()).Should().BeGreaterThan(0, "the check that is off is still listed");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-edited-1440.png"), FullPage = true });
-                return await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+                var state = card.GetByTestId("he-flow-detail-state");
+                (await state.GetAttributeAsync("title") ?? "").Should().Contain("Ikke godkjent", "the status badge carries the reason after the shared flow is copied and edited");
+                return await state.GetAttributeAsync("title") ?? "";
             });
 
             await steps.RunAsync("Godkjenn for kjøring: the copy is «Godkjent for kjøring»", async () =>
@@ -527,7 +550,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await card.GetByTestId("he-approve").ClickAsync();
                 await Assertions.Expect(card).ToHaveAttributeAsync("data-state", "Godkjent", new() { Timeout = 60000 });
                 await Assertions.Expect(card.GetByTestId("he-flow-detail-state")).ToHaveTextAsync("Godkjent for kjøring");
-                var reason = await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+                var reason = await card.GetByTestId("he-flow-detail-state").GetAttributeAsync("title") ?? "";
                 await page.GetByTestId("he-flow-back").ClickAsync();
                 await Assertions.Expect(page.Locator($"[data-testid=he-flow-row][data-flow='{id}'] [data-testid=he-flow-state]")).ToHaveTextAsync("Godkjent for kjøring");
                 return reason;

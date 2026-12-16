@@ -330,9 +330,9 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             await steps.RunAsync("AQR reviews the deliberately broken stand-in", async () =>
             {
                 await GoAsync(page, "api-quality-review");
-                var readiness = page.GetByTestId("aqr-readiness");
+                var readiness = page.GetByTestId("aqr-readiness-pill");
                 await readiness.WaitForAsync(new() { Timeout = 120000 });
-                await Assertions.Expect(readiness).Not.ToHaveAttributeAsync("data-readiness", "Assessing", new() { Timeout = 120000 });
+                await Assertions.Expect(readiness).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
                 await Assertions.Expect(page.GetByTestId("aqr-target-review").First).ToBeVisibleAsync(new() { Timeout = 30000 });
                 api.Broken = true;
                 await page.GetByTestId("aqr-run").ClickAsync();
@@ -603,9 +603,10 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 await page.GetByTestId("ct-import-submit").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("ct-detail")).ToContainTextAsync(name, new() { Timeout = 60000 });
                 contract = new Uri(page.Url).Query.TrimStart('?').Split('&').First(p => p.StartsWith("contract=", StringComparison.Ordinal))["contract=".Length..];
-                if (await page.GetByTestId("cep").GetAttributeAsync("open") is null) await page.GetByTestId("cep-summary").ClickAsync();
+                var environmentPanel = page.GetByTestId("cep");
+                if (await environmentPanel.GetAttributeAsync("open") is null) await environmentPanel.EvaluateAsync("element => { element.open = true; }");
                 await page.GetByTestId("cep-auth").SelectOptionAsync("None");
-                await page.GetByTestId("cep-save").ClickAsync();
+                await page.GetByTestId("cep-save").ClickAsync(new() { NoWaitAfter = true });
                 await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).First.WaitForAsync(new() { Timeout = 30000 });
                 await Assertions.Expect(page.GetByTestId("cep-error")).ToHaveCountAsync(0);
                 await page.GetByTestId("ct-tab-operations").ClickAsync();
@@ -719,7 +720,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             {
                 // The services come from API Quality Review's readiness for the active Target Environment.
                 await GoAsync(page, "api-quality-review");
-                await Assertions.Expect(page.GetByTestId("aqr-readiness")).Not.ToHaveAttributeAsync("data-readiness", "Assessing", new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("aqr-readiness-pill")).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
                 await ReadyAsync("api-quality-review?view=contracts&mode=review");
                 var select = page.GetByTestId("ct-review-select").First;
                 await Assertions.Expect(select).ToBeVisibleAsync(new() { Timeout = 60000 });
@@ -865,7 +866,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 await Assertions.Expect(page.GetByTestId("pt-baseline-card")).ToHaveAttributeAsync("data-state", "none");
                 await Assertions.Expect(page.GetByTestId("pt-setup-progress")).ToContainTextAsync(loadTest);
                 var next = Flat(await page.GetByTestId("pt-next-step").InnerTextAsync());
-                next.Should().MatchRegex("(?i)^next step");
+                next.Should().Contain("Suggested action").And.Contain("Re-check container network");
                 var setup = Flat(await page.GetByTestId("pt-setup-progress").InnerTextAsync());
                 return $"next «{next}» · setup «{setup[..Math.Min(80, setup.Length)]}»";
             });
@@ -1091,9 +1092,9 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
 
         async Task ModeAsync(string mode)
         {
-            var card = page.Locator($"[data-testid=dr-mode][data-mode={mode}]");
+            var card = page.Locator($"[data-testid=dr-mode-choice] [role=radio][data-key={mode}]");
             await card.ClickAsync();
-            await Assertions.Expect(card).ToHaveAttributeAsync("aria-pressed", "true");
+            await Assertions.Expect(card).ToHaveAttributeAsync("aria-checked", "true");
         }
 
         async Task<string> UploadAsync(string file, string name, string role, string? environment = null)

@@ -107,11 +107,19 @@
     private int? _p95;
     private int? _samples = 5;
     private int _page;
+    private string? _lastViewParam;
 
     private string View => _view ?? G.View(ViewParam);
     private string EnvironmentId => _profile?.Id ?? "";
     private ReadinessReport ReadinessNow() => G.Readiness(_loaded, _sources, _review, _error, _profile, _run, _checkedAt);
     private string? RunBlocked => _running ? "The checks are running." : G.RunBlockedReason(_profile, _review);
+
+    protected override void OnParametersSet()
+    {
+        if (ViewParam == _lastViewParam) return;
+        _lastViewParam = ViewParam;
+        _view = G.View(ViewParam);
+    }
 
     protected override async Task OnInitializedAsync()
     {

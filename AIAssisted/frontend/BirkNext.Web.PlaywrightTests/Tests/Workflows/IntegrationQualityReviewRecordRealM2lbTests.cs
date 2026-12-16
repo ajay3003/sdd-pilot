@@ -93,7 +93,7 @@ public sealed class IntegrationQualityReviewRecordRealM2lbTests(ITestOutputHelpe
     private async Task OpenPackAsync(IPage page, string? tab = null)
     {
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/integration-quality-review?view=skolenaervaer{(tab is null ? "" : "&tab=" + tab)}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await Assertions.Expect(page.GetByTestId("iqr-view-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
+        await Assertions.Expect(page.GetByTestId("iqr-extra-skolenaervaer")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 240000 });
     }
 
     private async Task LockAsync(IPage page, string url, string period)

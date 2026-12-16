@@ -49,6 +49,22 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
         return JsonNode.Parse(text) ?? new JsonObject();
     }
 
+    private static async Task SelectSnapshotAsync(IPage page, string project)
+    {
+        var trigger = page.GetByTestId("pr-snapshot-trigger");
+        await trigger.WaitForAsync(new() { Timeout = 120000 });
+        if ((await trigger.GetAttributeAsync("title") ?? "").Contains(project, StringComparison.Ordinal)) return;
+
+        await trigger.ClickAsync();
+        var options = page.GetByTestId("pr-snapshot-option");
+        var key = await options.EvaluateAllAsync<string?>(
+            "(items, name) => items.find(item => item.title?.includes(name))?.dataset.key ?? null", project);
+        key.Should().NotBeNull($"the imported {project} is one of the reviewed snapshots");
+        await options.Locator($"[data-key='{key}']").ClickAsync();
+        await Assertions.Expect(trigger).ToHaveAttributeAsync("title", new Regex(Regex.Escape(project)), new() { Timeout = 60000 });
+        await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+    }
+
     [BrowserFact]
     public async Task Security_checks_are_shown_per_pipeline_and_recorded_on_the_seeded_testplan_and_an_archived_plan_is_disabled()
     {
@@ -93,6 +109,8 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
 
             // 4. Pipeline Review → Security.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/pipeline-review?view=security", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+            await SelectSnapshotAsync(page, project);
             var security = page.GetByTestId("pr-security");
             await Assertions.Expect(security).ToBeVisibleAsync(new() { Timeout = 240000 });
             async Task Result(string id, string result) =>
@@ -188,15 +206,7 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
             // Aspire module also has an «aspire-validation» pipeline, which runs the whole solution), so the sentences below were read from M2LB.
             // Like a tester, choose the imported archive in «Reviewed snapshot» when it is not the one shown.
             await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            if (!(await page.GetByTestId("pr-source-name").InnerTextAsync()).Contains(project, StringComparison.Ordinal))
-            {
-                var select = page.GetByTestId("pr-snapshot");
-                var own = await select.EvaluateAsync<string?>("(s, name) => { const o = [...s.options].find(o => o.text.includes(name)); return o ? o.value : null; }", project);
-                own.Should().NotBeNull($"the imported {project} is one of the reviewed snapshots");
-                await select.SelectOptionAsync(own!);
-                await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            }
-            await Assertions.Expect(page.GetByTestId("pr-source-name")).ToContainTextAsync(project, new() { Timeout = 60000 });
+            await SelectSnapshotAsync(page, project);
             await tab.ClickAsync();
             var section = page.GetByTestId("pr-test-runs");
             await Assertions.Expect(section).ToBeVisibleAsync(new() { Timeout = 120000 });

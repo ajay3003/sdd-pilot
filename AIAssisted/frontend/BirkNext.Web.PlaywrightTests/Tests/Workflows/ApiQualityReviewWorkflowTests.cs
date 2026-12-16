@@ -56,9 +56,9 @@ public sealed class ApiQualityReviewWorkflowTests(ITestOutputHelper output) : IA
         try
         {
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/api-quality-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            var readiness = page.GetByTestId("aqr-readiness");
+            var readiness = page.GetByTestId("aqr-readiness-pill");
             await readiness.WaitForAsync(new() { Timeout = 120000 });
-            await Assertions.Expect(readiness).Not.ToHaveAttributeAsync("data-readiness", "Assessing", new() { Timeout = 120000 });
+            await Assertions.Expect(readiness).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
             output.WriteLine($"readiness {await readiness.GetAttributeAsync("data-readiness")}: {await readiness.InnerTextAsync()}");
             await Assertions.Expect(page.GetByTestId("aqr-target-review").First).ToBeVisibleAsync(new() { Timeout = 30000 });
             output.WriteLine("targets: " + string.Join(" | ", await page.GetByTestId("aqr-target-review").AllInnerTextsAsync()));

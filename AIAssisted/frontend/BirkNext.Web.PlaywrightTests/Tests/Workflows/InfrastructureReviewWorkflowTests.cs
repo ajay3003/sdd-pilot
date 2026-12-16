@@ -122,7 +122,10 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
                 await Assertions.Expect(headline).ToContainTextAsync("2 environments", new() { Timeout = 120000 });
                 await Assertions.Expect(page.GetByTestId("ir-readiness-card")).Not.ToHaveAttributeAsync("data-state", "Ready");
                 await Assertions.Expect(page.GetByTestId("ir-summary")).Not.ToHaveAttributeAsync("data-state", "Ready");
-                await Assertions.Expect(page.Locator("[data-testid=ir-diagram-node][data-node^='env:']")).ToHaveCountAsync(2);
+                await Assertions.Expect(page.GetByTestId("ir-what-reviewed")).ToBeVisibleAsync();
+                var diagramNode = page.GetByTestId("ir-diagram").GetByTestId("ir-diagram-node").First;
+                await Assertions.Expect(diagramNode).ToBeAttachedAsync();
+                await Assertions.Expect(diagramNode).ToHaveAttributeAsync("data-folded", new Regex("[1-9]"));
                 await Assertions.Expect(page.GetByTestId("ir-source-link")).ToHaveAttributeAsync("href", "/source-analysis?area=quality-evidence&view=infrastructure");
                 await Assertions.Expect(page.GetByTestId("ir-hidden-envs")).ToHaveAttributeAsync("title", new Regex("never shown"));
                 await ExpectNoProductionAsync(page, "Overview");
@@ -151,7 +154,7 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
 
             await steps.RunAsync("Environments: the two test environments, QA matched with the Target Environment", async () =>
             {
-                await page.GetByTestId("ir-extras").GetByText("Environments").ClickAsync();
+                await page.GetByTestId("ir-extra-environments").ClickAsync();
                 var envs = page.GetByTestId("ir-env");
                 await Assertions.Expect(envs).ToHaveCountAsync(2, new() { Timeout = 60000 });
                 (await envs.EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-env'))")).Should().Equal("QA", "TT02");
@@ -162,7 +165,7 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
 
             await steps.RunAsync("Testplan: «Infrastruktur røyktest i QA» is seeded", async () =>
             {
-                await page.GetByTestId("ir-extras").GetByText("Testplan").ClickAsync();
+                await page.GetByTestId("ir-extra-testplan").ClickAsync();
                 var plan = page.Locator("[data-testid=ir-plan]", new() { HasText = "Infrastruktur røyktest i QA" });
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(plan.GetByTestId("ir-plan-case")).ToHaveCountAsync(5);

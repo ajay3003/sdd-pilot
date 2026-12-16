@@ -130,14 +130,14 @@ public sealed class IntegrationQualityReviewRealM2lbTests(ITestOutputHelper outp
 
             // 6. Skolenærvær (the pack tab; also opened by its view key when the tab is not listed).
             await page.GotoAsync(Url("integration-quality-review?view=skolenaervaer"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.GetByTestId("iqr-view-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("iqr-extra-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("iqr-group-skolenaervaer")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             output.WriteLine($"[{++step}] Skolenærvær: {(await page.GetByTestId("iqr-group-skolenaervaer").InnerTextAsync()).Length} characters of pack content");
             await Shot(page, "c-iqr-05-skolenaervaer.png");
             await NoHorizontalScrollAsync(page, "IQR Skolenærvær", problems);
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.GetByTestId("iqr-view-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("iqr-extra-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
             output.WriteLine("    reload keeps Skolenærvær");
 
             // 7. Older ?view= values open their new view.
@@ -152,7 +152,7 @@ public sealed class IntegrationQualityReviewRealM2lbTests(ITestOutputHelper outp
             // 8. The former Skolenærvær Testing page redirects to the tab and keeps its other query values.
             await page.GotoAsync(Url("extensions/skolenaervaer?tab=historikk"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("integration-quality-review\\?view=skolenaervaer&tab=historikk"), new() { Timeout = 120000 });
-            await Assertions.Expect(page.GetByTestId("iqr-view-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("iqr-extra-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
             output.WriteLine($"[{++step}] /extensions/skolenaervaer?tab=historikk → {page.Url}");
             await Shot(page, "c-iqr-06-legacy-redirect.png");
 

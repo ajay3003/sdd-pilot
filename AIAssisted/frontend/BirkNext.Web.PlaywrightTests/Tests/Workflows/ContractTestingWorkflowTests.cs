@@ -54,10 +54,10 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
     private async Task BindAsync(IPage page, string? graphQlPath)
     {
         var panel = page.GetByTestId("cep");
-        if (await panel.GetAttributeAsync("open") is null) await page.GetByTestId("cep-summary").ClickAsync();
+        if (await panel.GetAttributeAsync("open") is null) await panel.EvaluateAsync("element => { element.open = true; }");
         if (graphQlPath is not null) await page.GetByTestId("cep-graphql-path").FillAsync(graphQlPath);
         await page.GetByTestId("cep-auth").SelectOptionAsync("None");
-        await page.GetByTestId("cep-save").ClickAsync();
+        await page.GetByTestId("cep-save").ClickAsync(new() { NoWaitAfter = true });
         await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).WaitForAsync(new() { Timeout = 30000 });
         output.WriteLine("binding: " + await page.GetByTestId("cep-summary").InnerTextAsync() + " · " + await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).InnerTextAsync());
         await Assertions.Expect(page.GetByTestId("cep-error")).ToHaveCountAsync(0);

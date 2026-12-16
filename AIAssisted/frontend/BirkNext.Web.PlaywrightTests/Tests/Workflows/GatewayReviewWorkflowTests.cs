@@ -135,7 +135,10 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
 
             await steps.RunAsync("Record in Proxy røyktest", async () =>
             {
-                await page.GetByTestId("gw-extras").GetByText("Testplans").ClickAsync();
+                var testplansTab = page.GetByTestId("gw-extra-testplans");
+                await testplansTab.ClickAsync();
+                await Assertions.Expect(testplansTab).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("gw-page")).ToHaveAttributeAsync("data-view", "testplans", new() { Timeout = 60000 });
                 var plan = page.Locator("[data-testid=gwt-plan]", new() { HasText = "Proxy røyktest" });
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(plan.Locator("[data-testid=gwt-case]", new() { HasText = "GW-01" })).ToHaveAttributeAsync("data-now", "Passed", new() { Timeout = 60000 });
