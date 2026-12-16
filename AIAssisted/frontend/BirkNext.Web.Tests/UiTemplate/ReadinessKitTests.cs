@@ -110,10 +110,12 @@ public sealed class ReadinessKitTests : BunitContext
     }
 
     [Fact]
-    public void Missing_items_are_listed_open_with_their_fix_links_when_not_ready()
+    public void Missing_items_are_folded_by_default_and_keep_their_fix_links_when_not_ready()
     {
         var cut = Render<ReadinessCard>(p => p.Add(c => c.Report, NotReady()).Add(c => c.TestId, "x"));
-        cut.Find("details").HasAttribute("open").Should().BeTrue("what is missing is shown at once when the tool cannot run");
+        cut.Find("details").HasAttribute("open").Should().BeFalse("the readiness line and pill already state what is missing");
+        cut.Find("details").TriggerEvent("ondetailstoggle", new DetailsToggleEventArgs { Open = true });
+        cut.Find("details").HasAttribute("open").Should().BeTrue("the person can expand the list when they need the fix");
         cut.Find("[data-testid=x-toggle]").TextContent.Should().Contain("What's missing (2)").And.Contain("Limits (1)");
         var items = cut.FindAll("[data-testid=x-items] li");
         items.Should().HaveCount(3);

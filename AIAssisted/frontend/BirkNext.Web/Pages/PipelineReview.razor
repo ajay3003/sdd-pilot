@@ -66,6 +66,21 @@
             var states = result.Findings.Select(f => FD.View(Decisions.Book, f).State).ToList();
             <Select Label="Finding category (filter)" TestId="pr-gap-category" Value="@(_category?.ToString() ?? string.Empty)" ValueChanged="SetFindingCategory"
                     Help="Show findings in one pipeline category"><option value="">All categories</option>@foreach (var category in Enum.GetValues<PipelineFindingCategory>()) { <option value="@category">@PipelineReviewText.Label(category)</option> }</Select>
+            <Select Label="Severity (filter)" TestId="pr-gap-severity" Value="_findingSeverity" ValueChanged="value => _findingSeverity = value" EmptyText="All severities" Items="@FindingSeverityItems" />
+            <Select Label="Environment (filter)" TestId="pr-gap-environment" Value="_findingEnvironment" ValueChanged="SetFindingEnvironment" EmptyText="All environments" Items="@FindingEnvironmentItems" />
+            <SearchInput Label="Search findings (filter)" Placeholder="Title, pipeline or detail" Value="_findingSearch" ValueChanged="value => _findingSearch = value" data-testid="pr-gap-search" />
+            @if (_findingEnvironment.Length > 0)
+            {
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => SetFindingEnvironment(string.Empty)" data-testid="pr-gap-show-all">Show all environments</Button>
+            }
+            else if (_focus is { Present: true } focusedEnvironment)
+            {
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => SetFindingEnvironment(focusedEnvironment.Environment)" data-testid="pr-gap-show-focus">Only @focusedEnvironment.Environment</Button>
+            }
+            @if (_findingSeverity.Length > 0 || _findingEnvironment.Length > 0 || _findingSearch.Length > 0)
+            {
+                <span class="visually-hidden" data-testid="pr-gaps-filtered">Showing @VisibleFindingCount of @open.Count findings</span>
+            }
             <span class="visually-hidden" data-testid="pr-findings-open-count">@open.Count</span>
             @if (dismissed > 0) { <span class="visually-hidden" data-testid="pr-decision-dismissed-count">@dismissed dismissed</span> }
             <ul class="visually-hidden" data-testid="pr-gap-severity-summary">@foreach (var severity in new[] { PipelineFindingSeverity.High, PipelineFindingSeverity.Medium, PipelineFindingSeverity.Low }) { var count = open.Count(f => f.Severity == severity); if (count > 0) { <li>@severity (@count)</li> } }</ul>
@@ -423,6 +438,7 @@
         // 2026-12-11: lead with the selected environment; its findings are the default filter (cleared with «Show all environments»).
         _focus = _result is { State: D.Reviewed } focusResult ? F.For(focusResult, FocusLabel) : null;
         _allEnvironments = false;
+        _findingEnvironment = FocusLabel ?? string.Empty;
         _previousId = _sources.Snapshots.Where(s => s.Id != _snapshotId && s.AnalyzedAt <= (_sources.Snapshots.FirstOrDefault(x => x.Id == _snapshotId)?.AnalyzedAt ?? DateTimeOffset.MaxValue))
             .OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
     }
@@ -498,12 +514,36 @@
     private FindingDecisionSession? _decisionSession;
     private FindingDecisionSession Decisions => _decisionSession ??= new(Services.GetService<IFindingDecisionApiService>(), FindingDecisionTools.PipelineReview);
     private FindingDecisionFilter _decisionFilter = FindingDecisionFilter.OpenAndAccepted;
+    private string _findingSeverity = "", _findingEnvironment = "", _findingSearch = "";
+    private static readonly IReadOnlyList<Select.Item> FindingSeverityItems = Enum.GetValues<PipelineFindingSeverity>()
+        .Where(severity => severity != PipelineFindingSeverity.Info).Select(severity => new Select.Item(severity.ToString(), severity.ToString())).ToList();
+    private IReadOnlyList<Select.Item> FindingEnvironmentItems => (_result?.Findings ?? [])
+        .Select(finding => finding.Environment).Where(environment => !string.IsNullOrWhiteSpace(environment) && !IsProductionEnvironment(environment))
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(environment => environment, StringComparer.OrdinalIgnoreCase)
+        .Select(environment => new Select.Item(environment!, environment!)).ToList();
+    private int VisibleFindingCount => _result is { State: D.Reviewed } reviewed
+        ? PipelineReviewFindings.Findings(reviewed).Count(ReviewFindingVisible) : 0;
     private bool MatchesDecision(PipelineReviewFinding f) => !Decisions.Available || FindingDecisionRules.Matches(_decisionFilter, FD.View(Decisions.Book, f).State);
 
     private bool ReviewFindingVisible(ReviewFinding finding)
     {
         var source = _result?.Findings.FirstOrDefault(f => f.Id.Equals(finding.Id, StringComparison.Ordinal));
-        return source is null || MatchesDecision(source) && (_category is null || source.Category == _category.Value);
+        return source is null || MatchesDecision(source) && (_category is null || source.Category == _category.Value) && MatchesGapFilters(source);
+    }
+
+    private bool MatchesGapFilters(PipelineReviewFinding finding) =>
+        (_findingSeverity.Length == 0 || string.Equals(finding.Severity.ToString(), _findingSeverity, StringComparison.OrdinalIgnoreCase))
+        && (_findingEnvironment.Length == 0 || F.Same(finding.Environment, _findingEnvironment))
+        && (_findingSearch.Length == 0 || new[] { finding.Title, finding.WhyItMatters, finding.Explanation, string.Join(" ", finding.Pipelines), finding.Category.ToString() }
+            .Any(text => text?.Contains(_findingSearch, StringComparison.OrdinalIgnoreCase) == true));
+
+    private static bool IsProductionEnvironment(string environment) => environment.Equals("PROD", StringComparison.OrdinalIgnoreCase)
+        || environment.Equals("PRODUCTION", StringComparison.OrdinalIgnoreCase);
+
+    private void SetFindingEnvironment(string value)
+    {
+        _findingEnvironment = value;
+        _allEnvironments = string.IsNullOrEmpty(value);
     }
 
     private Task SetFindingCategory(string value)

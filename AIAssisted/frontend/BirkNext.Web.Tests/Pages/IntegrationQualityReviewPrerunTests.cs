@@ -63,7 +63,7 @@ public sealed class IntegrationQualityReviewPrerunTests : BunitContext
         cut.Find("[data-testid=iqr-action-contracts]").GetAttribute("href").Should().EndWith("focus=contracts");
         cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review", "a read-only review, never an execution-like label");
         cut.Find("[data-testid=iqr-run]").HasAttribute("disabled").Should().BeFalse();
-        cut.Find("#iqr-run-note").TextContent.Should().Be("Read-only review. No messages are published, consumed or changed.");
+        cut.Find("[data-testid=iqr-run]").GetAttribute("title").Should().Be("Read-only review. No messages are published, consumed or changed.");
         // The full backend reason list is still available, but collapsed — not a wall of bullets before the Run action.
         cut.Find("[data-testid=iqr-limitation-details] .disclosure-body").HasAttribute("hidden").Should().BeTrue();
         cut.Find("[data-testid=iqr-readiness]").QuerySelectorAll(":scope > ul.iqr-reasons").Should().BeEmpty();
@@ -149,10 +149,10 @@ public sealed class IntegrationQualityReviewPrerunTests : BunitContext
     {
         _api.History.Add(new(Guid.NewGuid(), new DateTimeOffset(2026, 9, 25, 10, 0, 0, TimeSpan.Zero), IntegrationReviewOutcome.Completed, 16, 0));
         var cut = Open();
-        cut.Find("[data-testid=iqr-history] .disclosure-body").HasAttribute("hidden").Should().BeTrue();
+        cut.Find("[data-testid=iqr-history]").HasAttribute("open").Should().BeFalse();
         cut.Find("[data-testid=iqr-history]").TextContent.Should().Contain("do not change the current readiness");
         cut.Find("[data-testid=iqr-review-readiness]").TextContent.Should().Be("Partially reviewable");
-        cut.Find("[data-testid=iqr-history] button").Click();
+        cut.Find("[data-testid=iqr-history]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.Find("[data-testid=iqr-history-list]").TextContent.Should().Contain("Completed");
         cut.Find("[data-testid=iqr-review-readiness]").TextContent.Should().Be("Partially reviewable");
     }

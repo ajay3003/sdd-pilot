@@ -132,7 +132,7 @@ public static class SkoleNaervaerReadinessPresentation
     {
         "trusted-environment" => new("Open Target Environment", "/admin/system-settings?section=target-environments", null),
         _ when row.Key.StartsWith("integration:", StringComparison.Ordinal) => new("Open Target Environment → Integration Catalog", IntegrationReviewPresentation.IntegrationsHref(profileId), null),
-        "idporten-client" or "altinn-app" or "altinn-environment" or "redirect-uri" or "client-secret" or "unattended-provider" or "reporter-auth"
+        "idporten-client" or "altinn-auth" or "altinn-app" or "altinn-environment" or "redirect-uri" or "client-secret" or "unattended-provider" or "reporter-auth"
             => new("View Altinn setup", profileId is null ? "/admin/system-settings?section=target-environments" : AltinnEnvironmentPresentation.AltinnHref(profileId), null),
         "test-reporter" => new("Open Test Data", "/test-data", null),
         "app-policy" => new("View details", null, "local"),

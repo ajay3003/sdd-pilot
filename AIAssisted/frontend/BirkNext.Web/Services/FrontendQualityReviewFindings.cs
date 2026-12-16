@@ -11,7 +11,7 @@ public static class FrontendQualityReviewFindings
     {
         if (report is null) return [];
         if (report.LogicalIssues.Count > 0)
-            return [.. report.LogicalIssues.Select(issue =>
+            return [.. report.LogicalIssues.Where(issue => !issue.Derived).Select(issue =>
         {
             var severity = issue.Derived || issue.Informational ? ReviewSeverity.Info : Severity(issue.PrimarySeverity);
             var node = Node(issue.Category);

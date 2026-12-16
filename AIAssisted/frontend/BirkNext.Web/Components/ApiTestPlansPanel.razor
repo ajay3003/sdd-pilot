@@ -3,6 +3,8 @@
 @using BirkNext.Web.Services
 @using Microsoft.JSInterop
 @using P = BirkNext.Web.Services.ApiTestPlansPresentation
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
@@ -387,6 +389,58 @@
 
 @code {
     [Parameter] public string? ProfileId { get; set; }
+    [Parameter] public bool RunAsOnly { get; set; }
+    [Parameter] public EventCallback<ReadinessReport> ReadinessChanged { get; set; }
+    private string? _publishedReadinessKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RunAsOnly || !ReadinessChanged.HasDelegate) return;
+        var report = BuildRunAsReadiness();
+        var key = string.Join("|", report.Evaluation.Facts.Select(f => $"{f.Kind}:{f.Area}:{f.Text}"));
+        if (key == _publishedReadinessKey) return;
+        _publishedReadinessKey = key;
+        await ReadinessChanged.InvokeAsync(report);
+    }
+
+    private ReadinessReport BuildRunAsReadiness()
+    {
+        if (_loading || !_loaded) return ReadinessReport.Checking("Checking Kjør som readiness.");
+        var facts = new List<ReadinessFact>();
+        if (!EnvironmentKnown || Profile?.EnvironmentType.ToString() == "Production")
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Choose a QA Target Environment",
+                fix: new("Open Target Environments", "/admin/system-settings?section=target-environments")));
+        else facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "QA Target Environment selected"));
+
+        var plan = _plans.FirstOrDefault(item => item.SeedKey == P.Kode67PlanKey && !item.Archived && _selected.Contains(item.PlanId));
+        if (plan is null)
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "The Kode 6/7 testplan is unavailable or not selected"));
+        else
+        {
+            var rows = P.Groups([plan], new HashSet<Guid> { plan.PlanId }, _calls).SelectMany(group => group.Rows).ToList();
+            var runAsRows = rows.Where(row => row.Case.RunAs is { Length: > 0 }).ToList();
+            if (runAsRows.Count == 0)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "No selected case has a Kjør som identity"));
+            foreach (var row in runAsRows)
+            {
+                var identity = row.Case.RunAs!;
+                var status = _runAs?.GetValueOrDefault(identity);
+                if (status is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.SignIn, $"{row.Case.Title} identity readiness is unknown", "identity checks were not available"));
+                else if (!status.Ready)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.SignIn, $"{row.Case.Title} is held", status.Reason));
+                else facts.Add(ReadinessFact.Ok(ReadinessAreas.SignIn, $"{row.Case.Title} identity is ready"));
+
+                var blocked = P.CannotRun(row, _sessionActive, EnvironmentKnown, _runAs, _signIn);
+                if (blocked == ApiTestPlans.NoSignInHeld)
+                    facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, "Required API sign-in is missing", "the affected Kjør som case is held"));
+                else if (blocked is { Length: > 0 })
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{row.Case.Title} is held", blocked));
+            }
+        }
+        return ReadinessReport.Evaluate(facts, new ReadinessLines("Kjør som cases are ready to run."));
+    }
+
     /// <summary>2026-12-10: the selected Target Environment (it lives in the browser). With it, cases that carry their own request run without the proxy.</summary>
     [Parameter] public BirkNext.Web.Models.FrontendAnalysisProfile? Profile { get; set; }
     private bool EnvironmentKnown => Profile is { TargetUrl.Length: > 0 } p && p.Id == ProfileId;

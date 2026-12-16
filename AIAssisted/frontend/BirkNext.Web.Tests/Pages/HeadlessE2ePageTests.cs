@@ -217,7 +217,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.Find("[data-testid=he-readiness-card-state]").TextContent.Should().Be("Ikke klar");
         var items = cut.FindAll("[data-testid=he-readiness-card-items] li");
         items.Where(i => i.GetAttribute("data-blocking") == "true").Select(i => i.TextContent).Should().ContainSingle().Which.Should().Contain("QA-miljø for testene");
-        items.Where(i => i.GetAttribute("data-blocking") == "false").Select(i => i.QuerySelector("span")!.TextContent)
+        items.Where(i => i.GetAttribute("data-blocking") == "false").Select(i => i.QuerySelector(".ui-readiness-item > span:not(.ui-tag)")!.TextContent)
             .Should().BeEquivalentTo(["Repoet M2lbE2eTests: skrivetilgang for grener", "testbruker01 har rolle som kan lese B022-0059",
                 "Variabelgruppe M2lbE2eTests med hemmelig E2E_TEST_PASSWORD (Pipelines › Library), og pipelinen har tilgang til gruppen"], "not confirmed yet and the user's word are limits, never ok");
         cut.FindAll("[data-testid=he-prereq]").Should().BeEmpty("the hand-built rows are gone");
@@ -1134,7 +1134,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         var cut = Page();
 
         var items = cut.FindAll("[data-testid=he-readiness-card-items] li");
-        items.TakeWhile(i => i.GetAttribute("data-blocking") == "true").Select(i => i.QuerySelector("span")!.TextContent).Should().Contain("Syntetisk barn for integrasjon");
+        items.TakeWhile(i => i.GetAttribute("data-blocking") == "true").Select(i => i.QuerySelector(".ui-readiness-item > span:not(.ui-tag)")!.TextContent).Should().Contain("Syntetisk barn for integrasjon");
         items.Should().NotContain(i => i.TextContent.Contains("Pipeline i Azure DevOps"), "what is in order is not listed as missing");
         var child = items.Single(i => i.TextContent.Contains("Syntetisk barn for integrasjon"));
         child.QuerySelector("a.ui-readiness-fix")!.GetAttribute("href").Should().Be(HeadlessE2ePresentation.TestDataIntegrationHref, "one fix link, straight to where it is fixed");

@@ -47,7 +47,7 @@ public sealed class ApiReviewHardeningScenarioTests
         binding.Meaning.Should().Contain("not approval or deployment").And.Contain("Live responses are compared against this file");
 
         var review = ApiReviewPreRunPresentation.Review(Rest(), ApiReviewAccessAvailability.Available, false, false, binding);
-        review.State.Should().Be(ApiReviewTargetReviewState.Ready);
+        review.State.Should().Be(ApiReviewTargetReviewState.Limited, "source-bound contracts still need runtime compatibility assessment");
         review.Action.Should().Be(ApiReviewTargetAction.None, "known evidence is never re-entered manually");
         review.ContractValue.Should().Be("OpenAPI · Source Analysis snapshot");
     }
@@ -61,15 +61,15 @@ public sealed class ApiReviewHardeningScenarioTests
         binding.CompatibilityLabel.Should().Be("Available to assess");
     }
 
-    // B — no contract evidence: neutral, runtime review still runs.
+    // B — no contract evidence: the runtime review can run with a contract-coverage limit.
     [Fact]
-    public void B_no_contract_is_not_available_and_never_limits_the_review()
+    public void B_no_contract_is_not_available_and_limits_contract_coverage_only()
     {
         var binding = ApiReviewContractBindings.Resolve(Rest(), []);
         binding.State.Should().Be(ApiReviewContractBindingState.NotAvailable);
         binding.Label.Should().Be("Not available");
         binding.Meaning.Should().Be("Runtime API review can still run. Contract compatibility will not be assessed.");
-        ApiReviewPreRunPresentation.Review(Rest(), ApiReviewAccessAvailability.Available, false, false, binding).State.Should().Be(ApiReviewTargetReviewState.Ready);
+        ApiReviewPreRunPresentation.Review(Rest(), ApiReviewAccessAvailability.Available, false, false, binding).State.Should().Be(ApiReviewTargetReviewState.Limited);
     }
 
     // C — several equally matching contracts, or several snapshots: review required, never auto-picked.

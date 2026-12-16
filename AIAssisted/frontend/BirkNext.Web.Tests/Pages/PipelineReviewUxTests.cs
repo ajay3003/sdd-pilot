@@ -21,6 +21,7 @@ public sealed class PipelineReviewUxTests : BunitContext
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static PipelineReviewResult Shop() => JsonSerializer.Deserialize<PipelineReviewResult>(
         File.ReadAllText(Path.GetFullPath(Path.Combine(TestPaths.SourceDirectory, "Pages", "Fixtures", "pipeline-review-shop.json"))), Json)!;
+    private PipelineReviewResult VisibleReview() => PipelineReviewFindings.WithoutProduction(_review);
 
     private static readonly Guid SnapshotId = Guid.Parse("5a0b0000-0000-0000-0000-000000000001");
     private static readonly Guid PreviousId = Guid.Parse("5a0b0000-0000-0000-0000-000000000002");
@@ -84,11 +85,12 @@ public sealed class PipelineReviewUxTests : BunitContext
     {
         var page = Page();
         var overview = page.Find("[data-testid=pr-overview]");
+        var visible = VisibleReview();
 
         overview.QuerySelectorAll("[data-testid=pr-finding]").Should().BeEmpty("instances live in Gaps");
-        page.Find("[data-testid=pr-counts]").TextContent.Should().Contain($"{_review.Findings.Count(f => f.Severity == PipelineFindingSeverity.High)} High");
+        page.Find("[data-testid=pr-counts]").TextContent.Should().Be(PipelineReviewPresentation.Counts(visible), "production findings are filtered before the summary is built");
         page.FindAll("[data-testid=pr-top-group]").Count.Should().BeLessThanOrEqualTo(4);
-        page.Find("[data-testid=pr-all-gaps]").TextContent.Should().Be($"View all {_review.Findings.Count} findings in {PipelineReviewGrouping.Group(_review.Findings).Count} groups");
+        page.Find("[data-testid=pr-all-gaps]").TextContent.Should().Be($"View all {visible.Findings.Count} findings in {PipelineReviewGrouping.Group(visible.Findings).Count} groups");
         // Triggers and artifacts are counts first; raw expressions and names are in collapsed details.
         page.Find("[data-testid=pr-trigger-summary]").TextContent.Should().NotBeEmpty();
         page.Find("[data-testid=pr-triggers]").Closest("details")!.HasAttribute("open").Should().BeFalse();
@@ -98,20 +100,21 @@ public sealed class PipelineReviewUxTests : BunitContext
     }
 
     [Fact]
-    public void GapsAreGroupedByRule_AndEveryUnderlyingFindingIsKept()
+    public void FindingsUseSharedSeverityGroups_AndEveryVisibleFindingIsKept()
     {
         var page = Page("gaps");
+        var visible = VisibleReview();
 
-        var groups = page.FindAll("[data-testid=pr-gap-group]");
-        groups.Sum(g => int.Parse(g.GetAttribute("data-count")!)).Should().Be(_review.Findings.Count);
-        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(_review.Findings.Count);
-        groups.Should().OnlyContain(g => !g.HasAttribute("open"), "groups start collapsed");
+        var groups = page.FindAll("[data-testid=pr-severity-group]");
+        var cards = PipelineReviewFindings.Findings(visible);
+        groups.Should().NotBeEmpty("the shared review template groups findings by severity");
+        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(cards.Count);
+        groups.Sum(g => g.QuerySelectorAll("[data-testid=pr-finding]").Length).Should().Be(cards.Count);
+        groups.Should().OnlyContain(g => !g.HasAttribute("open"));
         foreach (var group in groups)
         {
-            group.QuerySelectorAll("[data-testid=pr-finding]").Should().HaveCount(int.Parse(group.GetAttribute("data-count")!));
-            group.TextContent.Split("Why it matters").Length.Should().Be(2, "guidance appears once per group, not per instance");
+            group.QuerySelectorAll("[data-testid=pr-finding]").Should().NotBeEmpty();
         }
-        page.Find("[data-testid=pr-gaps-grouping]").TextContent.Should().StartWith($"{_review.Findings.Count} findings in {PipelineReviewGrouping.Group(_review.Findings).Count} groups");
     }
 
     [Fact]
@@ -120,11 +123,13 @@ public sealed class PipelineReviewUxTests : BunitContext
         var page = Page("gaps");
 
         page.Find("[data-testid=pr-gap-severity]").Change("High");
-        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(_review.Findings.Count(f => f.Severity == PipelineFindingSeverity.High));
+        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(VisibleReview().Findings.Count(f => f.Severity == PipelineFindingSeverity.High));
         page.Find("[data-testid=pr-gap-severity]").Change("");
         page.Find("[data-testid=pr-gap-environment]").Change("QA");
-        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(_review.Findings.Count(f => f.Environment == "QA"));
-        page.Find("[data-testid=pr-gaps-filtered]").TextContent.Should().Contain($"of {_review.Findings.Count} findings");
+        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(VisibleReview().Findings.Count(f => f.Environment == "QA"));
+        page.Find("[data-testid=pr-gaps-filtered]").TextContent.Should().Contain($"of {VisibleReview().Findings.Count} findings");
+        page.Find("[data-testid=pr-gap-search]").Input("no-result-matches-this");
+        page.FindAll("[data-testid=pr-finding]").Should().BeEmpty("the search filter narrows the already production-safe findings");
     }
 
     [Fact]
@@ -133,11 +138,11 @@ public sealed class PipelineReviewUxTests : BunitContext
         var page = Page("flow");
 
         var pipelines = page.FindAll("[data-testid=pr-flow-pipeline]");
-        pipelines.Should().HaveCount(_review.Pipelines.Count(p => !p.IsTemplate));
+        pipelines.Should().HaveCount(VisibleReview().Pipelines.Count(p => !p.IsTemplate));
         pipelines.Should().OnlyContain(p => !p.HasAttribute("open"));
         pipelines[0].QuerySelector("summary")!.TextContent.Should().Contain("Trigger").And.Contain("Gate").And.Contain("Status");
         page.Find("[data-testid=pr-story-details]").HasAttribute("open").Should().BeFalse();
-        page.FindAll("[data-testid=pr-story-step]").Should().HaveCount(_review.Story.Count, "evidence statements are kept, not removed");
+        page.FindAll("[data-testid=pr-story-step]").Should().HaveCount(VisibleReview().Story.Count, "evidence statements are kept, while production is hidden");
 
         page.Find("[data-testid=pr-flow-search]").Input("shop-build");
         page.Find("[data-testid=pr-flow-count]").TextContent.Should().StartWith("Showing 1 of");
@@ -180,7 +185,7 @@ public sealed class PipelineReviewUxTests : BunitContext
     {
         var page = Page("environments");
 
-        page.FindAll("[data-testid=pr-env-card]").Should().HaveCount(_review.Environments.Count);
+        page.FindAll("[data-testid=pr-env-card]").Should().HaveCount(VisibleReview().Environments.Count);
         page.Find("[data-testid=pr-approval-notice]").TextContent.Should().Contain("Approval/check metadata not included");
         foreach (var deployment in page.FindAll("[data-testid=pr-deployment]"))
         {
@@ -204,7 +209,7 @@ public sealed class PipelineReviewUxTests : BunitContext
         rows.Should().Contain(r => r.QuerySelector(".prv-trigger-labels") != null);
         rows.SelectMany(r => r.QuerySelectorAll(".prv-trigger-labels li")).Select(li => li.TextContent).Should().OnlyContain(l =>
             l == "Manual" || l == "Push" || l == "Pull request" || l == "Scheduled" || l == "Pipeline completion");
-        page.FindAll("[data-testid=pr-relationship]").Should().HaveCount(_review.Dependencies.Count);
+        page.FindAll("[data-testid=pr-relationship]").Should().HaveCount(VisibleReview().Dependencies.Count);
         page.FindAll("[data-testid=pr-relationship] .sd-pill, [data-testid=pr-relationship] [class*=pill]").Should().NotBeEmpty();
         page.Find("[data-testid=pr-coverage-details]").HasAttribute("open").Should().BeFalse();
     }
@@ -248,7 +253,7 @@ public sealed class PipelineReviewUxTests : BunitContext
 
         page.Find("[data-testid=pr-metadata]").HasAttribute("checked").Should().BeFalse();
         _api.Verify(a => a.ReviewAsync(It.IsAny<string>(), It.IsAny<Guid?>(), true, It.IsAny<CancellationToken>()), Times.Never);
-        page.Find("[data-testid=pr-ready-meaning]").TextContent.Should().Contain("does not mean the pipelines passed");
+        page.Find("[data-testid=pr-advanced]").TextContent.Should().Contain("do not prove that a run or deployment succeeded");
         page.Find("[data-testid=pr-boundary]").TextContent.Should().Contain("does not prove that a pipeline ran");
         page.Markup.Should().NotContain("Deployment succeeded").And.NotContain("Tests passed");
     }
@@ -259,8 +264,8 @@ public sealed class PipelineReviewUxTests : BunitContext
         _review = _review with { Pipelines = [.. _review.Pipelines.Select(p => p with { Platform = PipelinePlatform.GitHubActions })] };
         var page = Page("flow");
 
-        page.FindAll("[data-testid=pr-flow-pipeline]").Should().HaveCount(_review.Pipelines.Count(p => !p.IsTemplate));
+        page.FindAll("[data-testid=pr-flow-pipeline]").Should().HaveCount(VisibleReview().Pipelines.Count(p => !p.IsTemplate));
         page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
-        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(_review.Findings.Count);
+        page.FindAll("[data-testid=pr-finding]").Should().HaveCount(PipelineReviewFindings.Findings(VisibleReview()).Count);
     }
 }

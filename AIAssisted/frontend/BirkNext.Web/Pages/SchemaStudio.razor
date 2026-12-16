@@ -7,6 +7,8 @@
 @using BirkNext.Web.Services
 @using BirkNext.Web.Services.SchemaStudio
 @using BirkNext.Web.Shared.Components.Common
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @using Microsoft.AspNetCore.Components.Forms
 @inject SchemaStudioService Studio
 @inject IServiceProvider ServiceProvider
@@ -16,9 +18,9 @@
 @* One stable workspace shell for every view: the same max-width whatever the view shows. Wide tables, code and forms scroll inside their own
    regions (ss-table-wrap, ss-code-scroll), so no view can widen the page. Shared BirkNext styles throughout (buttons, status chips, empty states,
    disclosures, Export/More menu, sub-navigation); plain language first, exact XSD terms as secondary detail. *@
+<ReadinessPage Title="Schema Studio" Purpose="Review imported schemas and run local checks against their structure." GuideHref="/user-guide#schema-studio" TestIdPrefix="ss" Report="@SchemaReadiness">
+<ChildContent>
 <div class="ss-page" data-testid="ss-page">
-    <PageHeader Title="Schema Studio" Description="Explore, compare and test XML Schema (XSD) contracts. Imports are analyzed locally; remote schemas are never fetched." />
-    <ProjectContextStrip RequiresEnvironment="false" />
     @if (_handoffRequested && _handoffFailed is { } failed)
     {
         <div class="ss-error" role="alert" data-testid="ss-handoff-not-found"><strong>Requested contract not found in this snapshot.</strong> @failed No other schema was opened.
@@ -972,6 +974,8 @@
         </section>
     }
 </div>
+</ChildContent>
+</ReadinessPage>
 
 @code {
     private static IReadOnlyList<string> Tabs => SchemaStudioNavigation.AllViews;
@@ -1415,6 +1419,23 @@
     private readonly List<SchemaTestResult> _testResults = [];
     private SchemaPackage? _draftPreview;
     private SchemaPackage? Current => Studio.Packages.FirstOrDefault(p => p.Id == _selectedId);
+    private ReadinessReport SchemaReadiness
+    {
+        get
+        {
+            var facts = new List<ReadinessFact>();
+            if (Current is not { } package)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Definition, "Choose or import an XSD package"));
+            else
+            {
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Definition, "Schema package selected", $"{package.Files.Count} local file(s) are available for inspection."));
+                if (package.Diagnostics.Count > 0)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Some schema dependencies were not resolved", string.Join("; ", package.Diagnostics)));
+            }
+            facts.Add(ReadinessFact.Ok(ReadinessAreas.Engines, "Local schema analysis is available"));
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
     private SchemaFile? CurrentFile => Current?.Files.FirstOrDefault(f => f.Name == _fileName) ?? Current?.Files.FirstOrDefault();
 
     protected override async Task OnInitializedAsync()

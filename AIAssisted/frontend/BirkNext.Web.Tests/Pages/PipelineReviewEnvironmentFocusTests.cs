@@ -53,9 +53,9 @@ public sealed class PipelineReviewEnvironmentFocusTests : BunitContext
     {
         var page = Page(FrontendEnvironmentType.QA);
 
-        page.Find("[data-testid=pr-environment]").TextContent.Trim().Should().Be("QA");
         var focus = page.Find("[data-testid=pr-env-focus]");
         focus.GetAttribute("data-present").Should().Be("true");
+        focus.QuerySelector(".ui-tag")!.TextContent.Trim().Should().Be("QA");
         focus.TextContent.Should().Contain("deploys to DEV and then QA").And.Contain("your selected environment");
 
         // The QA validation card comes first and is marked as the user's.
@@ -71,7 +71,7 @@ public sealed class PipelineReviewEnvironmentFocusTests : BunitContext
         var visible = page.FindAll("[data-testid=pr-release-step] strong").Where(s => s.Closest("[data-testid=pr-path-before]") is null && s.Closest("[data-testid=pr-path-after]") is null)
             .Select(s => s.TextContent).ToList();
         visible.Should().Contain(s => s.Contains("QA deployment")).And.NotContain(s => s.Contains("DEV deployment"));
-        page.Find("[data-testid=pr-path-after]").QuerySelector("summary")!.TextContent.Should().Contain("Goes to: PROD");
+        page.Markup.Should().NotContain("PROD", "production environments must never be shown");
     }
 
     [Fact]
@@ -115,7 +115,6 @@ public sealed class PipelineReviewEnvironmentFocusTests : BunitContext
     public void Local_profile_keeps_every_stage_visible_and_unfiltered()
     {
         var page = Page(FrontendEnvironmentType.Local);
-        page.FindAll("[data-testid=pr-environment]").Should().BeEmpty();
         page.FindAll("[data-testid=pr-env-focus]").Should().BeEmpty();
         page.FindAll("[data-testid=pr-path-before]").Should().BeEmpty();
         page.Find("[data-testid=pr-validation-card]").GetAttribute("data-environment").Should().Be("DEV");
@@ -126,19 +125,19 @@ public sealed class PipelineReviewEnvironmentFocusTests : BunitContext
     {
         var page = Page(FrontendEnvironmentType.QA);
         page.FindAll("[data-testid=pr-boundary]").Should().ContainSingle();
-        page.Find("[data-testid=pr-about]").HasAttribute("open").Should().BeFalse();
-        page.Find("[data-testid=pr-about]").TextContent.Should().Contain("does not mean the pipelines passed");
-        page.Find("select[data-testid=pr-snapshot]").Should().NotBeNull("the snapshot picker is the kit Select");
+        page.Find("[data-testid=pr-advanced]").HasAttribute("open").Should().BeFalse();
+        page.Find("[data-testid=pr-advanced]").TextContent.Should().Contain("do not prove that a run or deployment succeeded");
+        page.Find("[data-testid=pr-snapshot].ui-source-picker").Should().NotBeNull("the snapshot picker is the kit SourcePicker");
         page.FindAll("[data-testid=pr-tabs] [data-key]").Select(t => t.GetAttribute("data-key"))
             .Should().Equal("overview", "flow", "gaps", "tests", "security", "environments", "dependencies", "changes");
-        page.Find("[data-testid=pr-page-views]").Should().NotBeNull();
+        page.Find("[data-testid=pr-extras]").Should().NotBeNull();
     }
 
     [Fact]
     public void Key_tooltips_explain_tags_tiles_and_disabled_buttons()
     {
         var page = Page(FrontendEnvironmentType.QA);
-        page.Find("[data-testid=pr-environment]").GetAttribute("title").Should().Contain("selected Target Environment");
+        page.Find("[data-testid=pr-env-focus] .ui-tag").GetAttribute("title").Should().Contain("selected Target Environment");
         page.FindAll("[data-testid=pr-summary-card]").Should().OnlyContain(t => !string.IsNullOrWhiteSpace(t.GetAttribute("title")));
         page.Find("[data-key=findings]").GetAttribute("title").Should().Contain("not pipeline failures");
         page.Find("[data-testid=pr-validation-card] div[title*=\"Test-gated\"], [data-testid=pr-validation-card] div[title*=\"only run after tests\"]")

@@ -99,14 +99,14 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         return cut;
     }
 
-    /// <summary>2026-12-13 layout rule: what readiness means and the readiness details come before the next action; status after it.</summary>
+    /// <summary>The shared template shows readiness first, followed by setup and the action.</summary>
     [Fact]
     public void ReadinessExplanationAndDetailsComeBeforeTheNextAction()
     {
         var cut = RunInventoryReview();
         cut.Find("[data-testid='dr-modes'] [data-key='Sbom']").Click();
 
-        var order = new[] { "dr-modes", "dr-readiness-card", "dr-readiness-checks", "dr-next-action" }
+        var order = new[] { "dr-readiness-card", "dr-modes", "dr-next-action" }
             .Select(id => cut.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
         order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder();
     }

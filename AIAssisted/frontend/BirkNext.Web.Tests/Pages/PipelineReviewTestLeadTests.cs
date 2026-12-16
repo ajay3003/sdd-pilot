@@ -55,11 +55,11 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
         _review = Shop() with { UnresolvedTemplates = [], Findings = [.. PipelineReviewScoring.QualityFindings(Shop().Findings)] };
         var page = Page();
 
-        page.Find("[data-testid=pr-review-readiness]").TextContent.Should().Contain("Source analysis complete");
-        page.Find("[data-testid=pr-source-coverage]").TextContent.Should().Contain("Partial", "review readiness and source coverage are separate and may differ");
-        page.Find("[data-testid=pr-runtime-metadata]").TextContent.Should().Contain("Not included");
-        page.Find("[data-testid=pr-ready-meaning]").TextContent.Should().Contain("does not mean the pipelines passed");
-        page.Find("[data-testid=pr-evidence-details]").HasAttribute("open").Should().BeFalse();
+        page.Find("[data-testid=pr-readiness-pill]").GetAttribute("data-state")
+            .Should().Be(page.Find("[data-testid=pr-readiness-card]").GetAttribute("data-state"), "the shared pill and card use the same review readiness");
+        page.Find("[data-testid=pr-coverage]").GetAttribute("data-partial").Should().Be("false", "visible pipelines are assessed even though the source domain status is Partial");
+        page.Find("[data-testid=pr-advanced]").TextContent.Should().Contain("do not prove that a run or deployment succeeded");
+        page.Find("[data-testid=pr-technical]").HasAttribute("open").Should().BeFalse();
         page.FindAll("[data-testid=pr-source-card], [data-testid=pr-enrichment]").Should().BeEmpty("the three large setup cards are gone");
         page.FindAll("[data-testid=pr-boundary]").Should().ContainSingle("one evidence-scope banner, not repeated warnings");
     }
@@ -81,9 +81,10 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
     public void TriggersReadInPlainLanguage_NeverABareNone()
     {
         var page = Page();
-        var runnable = _review.Pipelines.Where(p => !p.IsTemplate).ToList();
+        var assessed = PipelineReviewFindings.WithoutProduction(_review);
+        var runnable = assessed.Pipelines.Where(p => !p.IsTemplate).ToList();
 
-        page.FindAll("[data-testid=pr-trigger-row]").Should().HaveCount(runnable.Count);
+        page.FindAll("[data-testid=pr-trigger-row]").Should().HaveCount(runnable.Count, "production pipelines are filtered from the review");
         page.Find("[data-testid=pr-triggers]").TextContent.Should().NotMatchRegex(@"(?i)\bnone\b(?! )|trigger:\s*none|pr:\s*none");
 
         var reading = PipelineReviewGrouping.ReadTriggers(new ReviewedPipeline
@@ -148,9 +149,12 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
         var page = Page("gaps");
 
         page.Find("[data-testid=pr-tabs] [data-key=gaps]").TextContent.Should().Be("Findings");
-        page.Find("[data-testid=pr-gaps-meaning]").TextContent.Should().Contain("not proof that a pipeline execution failed");
-        page.Find("[data-testid=pr-gap-severity-summary]").TextContent.Should().Contain("group");
-        page.FindAll("[data-testid=pr-gap-group]").Should().OnlyContain(g => !g.HasAttribute("open"), "occurrences are collapsed by default");
+        page.Find("[data-testid=pr-boundary]").TextContent.Should().Contain("does not prove that a pipeline ran");
+        var groups = page.FindAll("[data-testid=pr-severity-group]");
+        groups.Should().NotBeEmpty("ReviewPage groups finding cards by severity");
+        groups.Select(g => Array.IndexOf(new[] { "Critical", "High", "Medium", "Low", "Info" }, g.GetAttribute("data-severity")))
+            .Should().BeInAscendingOrder();
+        groups.Should().OnlyContain(g => g.QuerySelectorAll("[data-testid=pr-finding]").Length > 0);
     }
 
     [Fact]
@@ -222,10 +226,11 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
     {
         var page = Page();
 
-        page.Find("[data-testid=pr-tech-file-count]").TextContent.Should().Be(_review.Pipelines.Count.ToString());
+        page.Find("[data-testid=pr-tech-file-count]").TextContent.Should().Be(PipelineReviewFindings.WithoutProduction(_review).Pipelines.Count.ToString());
         page.Find("[data-testid=pr-tech-files]").HasAttribute("open").Should().BeFalse("29 file paths are not dumped by default");
-        page.FindAll("[data-testid=pr-tech-pipeline]").Should().HaveCount(_review.Pipelines.Count);
+        var assessed = PipelineReviewFindings.WithoutProduction(_review);
+        page.FindAll("[data-testid=pr-tech-pipeline]").Should().HaveCount(assessed.Pipelines.Count);
         page.Find("[data-testid=pr-tech-file-search]").Input(_review.Pipelines[0].Name);
-        page.FindAll("[data-testid=pr-tech-pipeline]").Count.Should().BeLessThanOrEqualTo(_review.Pipelines.Count);
+        page.FindAll("[data-testid=pr-tech-pipeline]").Count.Should().BeLessThanOrEqualTo(assessed.Pipelines.Count);
     }
 }

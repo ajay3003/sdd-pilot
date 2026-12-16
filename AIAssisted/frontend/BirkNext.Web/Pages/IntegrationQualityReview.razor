@@ -3,6 +3,7 @@
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
+@using BirkNext.Ui
 @inject IIntegrationCatalogApiService Api
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject IWorkspaceSessionService Workspace
@@ -16,7 +17,9 @@
 <PageTitle>Integration Quality Review</PageTitle>
 
 @{
-    var toolReadiness = ToolReadinessNow();
+    var toolReadiness = CurrentView == IntegrationReviewPackTabs.Skolenaervaer.Key
+        ? _packReadiness ?? ReadinessReport.Checking("Leser forutsetningene for Skolenærvær.")
+        : ToolReadinessNow();
     var reviewFindings = _result is { } found ? IntegrationQualityReviewFindings.Findings(found, OpenDependencyFindings) : null;
     var reviewCoverage = _result is { } assessed ? IntegrationQualityReviewFindings.Coverage(assessed, OpenDependencyFindings) : null;
     var reviewDiagram = _result is { } diagramResult ? IntegrationQualityReviewFindings.DiagramFor(diagramResult, OpenDependencyFindings) : default;
@@ -24,10 +27,11 @@
 <ReviewPage Title="Integration Quality Review" Purpose="Review configured integrations using source, contract and runtime evidence."
             Evidence="@IntegrationQualityReviewFindings.Evidence(_result, _readiness)" EvidenceLimits="@IntegrationQualityReviewFindings.EvidenceLimits(_result, _readiness)" Report="@toolReadiness" ActionReport="@toolReadiness"
             OnCheckAgain="LoadReadinessAsync" GuideHref="/user-guide#integration-quality-review" TestIdPrefix="iqr"
+            Language="@(CurrentView == IntegrationReviewPackTabs.Skolenaervaer.Key ? "nb" : "en")"
             Findings="@reviewFindings" Coverage="@reviewCoverage" DiagramNodes="@reviewDiagram.Nodes" DiagramEdges="@reviewDiagram.Edges" DiagramTitle="Integration relationships"
             ExtraTabs="@(_result is null ? ReviewViews : null)" SelectedExtra="@CurrentView" SelectedExtraChanged="SelectReviewView" ExtrasLabel="Integration review views"
             HistoryCount="@_history.Count"
-            Loading="@(_profile is null && _error is null)" LoadingText="Loading the active test environment" Error="@_error"
+            Loading="@(_profile is null && _error is null)" LoadingText="Loading the active test environment"
             Class="iqr-page" data-testid="iqr-page" data-state="@(_result is null ? "setup" : "reviewed")">
     <Scope>
         <ProjectContextStrip />
@@ -47,6 +51,7 @@
         @if (_profile is not null && _readiness is not null && CurrentView == IntegrationReviewPrerunPresentation.ReviewView)
         {
             <Button Variant="ButtonVariant.Primary" data-testid="iqr-run" Disabled="@(_running || _sourceBusy || !action.CanRun)"
+                    Title="Read-only review. No messages are published, consumed or changed."
                     DisabledReason="@(action.DisabledReason ?? (_running ? "The review is running." : _sourceBusy ? "Source evidence is being read." : null))"
                     Busy="@_running" OnClick="RunAsync">Run review</Button>
         }
@@ -58,6 +63,11 @@
     </Action>
     <Extras>
     <div class="iqr-page-content">
+
+    @if (_error is { } reviewError)
+    {
+        <Alert Severity="AlertSeverity.Warning" data-testid="iqr-error">@reviewError</Alert>
+    }
 
     @if (_linkedRunProblem is { } linked)
     {
@@ -483,7 +493,10 @@
         @if (IntegrationReviewPackTabs.Find(CurrentView) is { } packTab)
         {
             <section class="iqr-group" aria-label="@packTab.Label" data-testid="@($"iqr-group-{packTab.Key}")">
-                <DynamicComponent Type="packTab.Component" />
+                <DynamicComponent Type="packTab.Component" Parameters="@(new Dictionary<string, object>
+                    {
+                        [nameof(SkoleNaervaerPack.ReadinessChanged)] = EventCallback.Factory.Create<ReadinessReport>(this, OnPackReadinessChanged)
+                    })" />
             </section>
         }
 
@@ -1148,6 +1161,7 @@
     private FrontendAnalysisProfile? _profile;
     private FrontendAnalysisContext? _context;
     private IntegrationReviewReadiness? _readiness;
+    private ReadinessReport? _packReadiness;
     private IntegrationCatalog? _catalog;
     private IntegrationReviewResult? _result;
     private IReadOnlyList<IntegrationReviewRunSummary> _history = [];
@@ -1393,6 +1407,12 @@
         var facts = report.Evaluation.Facts.Concat(limits.Select(f => new BirkNext.Readiness.ReadinessFact(
             BirkNext.Readiness.ReadinessFactKind.Limit, "External dependencies", f.Title, f.Fix)));
         return ReadinessReport.Evaluate(facts, checkedAt: report.CheckedAt);
+    }
+
+    private Task OnPackReadinessChanged(ReadinessReport report)
+    {
+        _packReadiness = report;
+        return Task.CompletedTask;
     }
 
     private async Task LoadReadinessAsync()

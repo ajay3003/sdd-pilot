@@ -38,14 +38,18 @@ public sealed class FrontendQualityReviewActiveEnginesUITests : BunitContext
         var status = new Mock<IFrontendQualityEngineStatusApiService>();
         status.Setup(s => s.GetStatusAsync(It.IsAny<ReviewAuthenticationModeDto>(), It.IsAny<ReviewEngineSelectionDto>(), It.IsAny<CancellationToken>()))
             .Returns((ReviewAuthenticationModeDto _, ReviewEngineSelectionDto selection, CancellationToken _) =>
-                pendingStatus?.Task ?? Task.FromResult<FrontendQualityEngineStatusReportDto?>(new FrontendQualityEngineStatusReportDto
+            {
+                if (selection.ReadinessEngines is { Count: 0 })
+                    return Task.FromResult<FrontendQualityEngineStatusReportDto?>(new FrontendQualityEngineStatusReportDto { Engines = [] });
+                return pendingStatus?.Task ?? Task.FromResult<FrontendQualityEngineStatusReportDto?>(new FrontendQualityEngineStatusReportDto
                 {
                     Engines = (selection.ReadinessEngines ?? []).Select(id => new FrontendQualityEngineStatusDto
                     {
                         EngineId = id, DisplayName = id.ToString(), Layer1Allowed = true, Layer2Enabled = true, AuthModeSupported = true, Available = true,
                         Layer3Readiness = new FrontendQualityEngineReadinessDto { EngineId = id, IsAvailable = true },
                     }).ToList(),
-                }));
+                });
+            });
         var factory = new Mock<IFrontendAnalysisContextFactory>();
         factory.Setup(f => f.GetActiveContextAsync()).ReturnsAsync(context);
         Services.AddSingleton(status.Object);
@@ -64,7 +68,7 @@ public sealed class FrontendQualityReviewActiveEnginesUITests : BunitContext
 
     /// <summary>The landing's primary button: its label is the run text or the "Checking N active engines…" progress text.</summary>
     private static IElement RunButton(IRenderedComponent<FrontendQualityReview> page) =>
-        page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review") || b.TextContent.Contains("Checking ") || b.TextContent.Contains("Analysing"));
+        page.FindAll("[data-testid=fqr-run], [data-testid=fqr-run-again]").Should().ContainSingle().Which;
 
     [Fact]
     public void DefaultConfiguration_TwoActiveEngines_NoStatusProbe_RunEnabledImmediately()
@@ -106,17 +110,18 @@ public sealed class FrontendQualityReviewActiveEnginesUITests : BunitContext
     }
 
     [Fact]
-    public async Task EnabledBackendEngine_ProbesOnlyThatEngine_AndRunWaitsWhileChecking()
+    public async Task EnabledBackendEngine_ProbesOnlyThatEngine_AndRunStaysEnabledWhileChecking()
     {
         var pending = new TaskCompletionSource<FrontendQualityEngineStatusReportDto?>();
         var status = Register(Context(t => t.EnableBrowserRuntimeEngine = true), pending);
 
         var page = Render<FrontendQualityReview>();
 
-        page.Find("[data-testid=fqr-engine-summary]").TextContent.Should().Contain("Required: 2/2 available").And.Contain("1 checking");
-        page.Find("[data-testid=fqr-engine-status-pending]").TextContent.Should().Be("Checking 1 active engine…");
-        RunButton(page).TextContent.Trim().Should().Be("Checking 1 active engine…");
-        RunButton(page).HasAttribute("disabled").Should().BeTrue("Layer 1–2 status for the active backend engine feeds the execution snapshot");
+        page.Find("[data-testid=fqr-engine-summary]").TextContent.Should().Contain("Required: 2/2 available");
+        page.Find("[data-testid=fqr-technical-disclosure-toggle]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-readiness-pending]").TextContent.Should().Contain("Checking runtime readiness of 1 active engine"));
+        RunButton(page).TextContent.Trim().Should().Be("Run review");
+        RunButton(page).HasAttribute("disabled").Should().BeFalse("checking runtime readiness does not disable Run");
         status.Verify(s => s.GetStatusAsync(It.IsAny<ReviewAuthenticationModeDto>(),
             It.Is<ReviewEngineSelectionDto>(sel => sel.ReadinessEngines != null && sel.ReadinessEngines.Count == 0),
             It.IsAny<CancellationToken>()), Times.Once, "phase 1 fetches layers only, no readiness probe");

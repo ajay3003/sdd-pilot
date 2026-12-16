@@ -1,5 +1,6 @@
 using System.Net;
 using Bunit;
+using BirkNext.Readiness;
 using BirkNext.Integrations;
 using BirkNext.Web.Models;
 using BirkNext.Web.Components;
@@ -7,6 +8,7 @@ using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
 using BirkNext.Web.Tests.Components;
 using FluentAssertions;
+using BirkNext.Ui;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -26,6 +28,7 @@ public sealed class SkoleNaervaerPackTests : BunitContext
     private readonly Mock<IIntegrationCatalogApiService> _integrations = new();
     private readonly FakeJourneys _journeys = new();
     private FrontendAnalysisContext _context = new();
+    private ReadinessReport? _engineReadiness;
 
     public SkoleNaervaerPackTests()
     {
@@ -50,7 +53,8 @@ public sealed class SkoleNaervaerPackTests : BunitContext
     private IRenderedComponent<SkoleNaervaerPack> Open(string? tab = null)
     {
         if (tab is not null) Services.GetRequiredService<NavigationManager>().NavigateTo($"integration-quality-review?view=skolenaervaer&tab={tab}");
-        return Render<SkoleNaervaerPack>();
+        return Render<SkoleNaervaerPack>(parameters => parameters
+            .Add(component => component.ReadinessChanged, EventCallback.Factory.Create<ReadinessReport>(this, report => _engineReadiness = report)));
     }
 
     private static string State(AngleSharp.Dom.IElement cell) => cell.QuerySelector(".ui-tag")!.TextContent;
@@ -420,14 +424,13 @@ public sealed class SkoleNaervaerPackTests : BunitContext
             },
         ]);
         var page = Open("rapportmottak");
-        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-attention-item]").Should().HaveCount(2));
-        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-kind]").Select(kind => kind.TextContent).Should().Equal("Trenger: Source-derived configuration", "Trenger: Source evidence");
-        var auth = page.Find("[data-testid=snt-attention-item][data-key=altinn-auth]");
-        auth.QuerySelector("[data-testid=snt-blocker-guidance] .disclosure-toggle")!.GetAttribute("aria-expanded").Should().Be("false");
-        auth.QuerySelector("[data-testid=snt-blocker-guidance] .disclosure-toggle")!.Click();
-        page.Find("[data-testid=snt-attention-item][data-key=altinn-auth] [data-testid=sgl-value]").TextContent.Should().Be("Bearer JWT");
-        page.Find("[data-testid=snt-attention-item][data-key=altinn-auth] [data-testid=sgl-runtime]").TextContent.Should().Be("No — declared in source only");
-        page.FindAll("[data-testid=snt-attention-item][data-key='source:MM'] [data-testid=snt-blocker-guidance]").Should().BeEmpty();
+        page.WaitForAssertion(() => _engineReadiness?.Evaluation.Facts.Any(fact => fact.Codes?.Contains("altinn-auth") == true).Should().BeTrue());
+        var auth = _engineReadiness!.Evaluation.Facts.Single(fact => fact.Codes?.Contains("altinn-auth") == true);
+        auth.Kind.Should().Be(ReadinessFactKind.Blocker);
+        auth.Tip.Should().Contain("Bearer JWT");
+        auth.Fix!.Href.Should().Contain("section=target-environments").And.Contain("focus=altinn");
+        _engineReadiness.Evaluation.Facts.Any(fact => fact.Codes is not null && fact.Codes.Contains("source:MM")).Should().BeTrue(
+            "source evidence is a separate engine fact instead of a page-built checklist row");
     }
 
     [Fact]
@@ -551,24 +554,22 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         page.Find("[data-testid=snt-open-run]").ClassList.Should().Contain("ui-btn-secondary", "no strong run action while clearly blocked");
         page.Find("[data-testid=snt-configure-altinn]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=external&profile=dev&focus=altinn");
 
-        // Tester actions grouped, each with an owner and one action; the raw checks stay behind a disclosure.
+        // Backend rows appear once in the shared engine report; the pack does not render a second checklist.
         page.FindAll("[data-testid=snt-blocker-group]").Select(group => group.GetAttribute("data-group")).Should().Equal("source", "authentication");
         page.FindAll("[data-testid=snt-blocker-owner]").Select(o => o.TextContent).Should().Equal("Owner: Prosjektkilder", "Owner: Target Environment");
-        page.Find("[data-testid=snt-blocker-details-body]").HasAttribute("hidden").Should().BeTrue("the prerequisite checks are collapsed");
-        page.FindAll("[data-testid=snt-attention-item]").Select(li => li.GetAttribute("data-key")).Should().Equal("altinn-auth", "source:MM");
-        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-source-badge]").Should().OnlyContain(badge => badge.TextContent == "Kilde: BirkNext");
-        page.FindAll("[data-testid=snt-resolved], [data-testid=snt-resolved-none]").Should().BeEmpty("\"Resolved automatically: 0\" is not shown");
-
         var expected = IntegrationJourneyPanelTests.SamplePack().Journeys.Single(view => view.Journey.JourneyId == "rapportmottak").Prerequisites;
-        page.FindAll("[data-testid=snt-prerequisite]").Select(li => $"{li.GetAttribute("data-key")}={li.GetAttribute("data-state")}")
-            .Should().BeEquivalentTo(expected.Select(p => $"{p.Key}={p.State}"), "every prerequisite appears once in the technical details, with the backend's state");
+        var reportFacts = _engineReadiness!.Evaluation.Facts.Where(fact => fact.Codes?.Any(key => expected.Any(row => row.Key == key)) == true).ToList();
+        reportFacts.SelectMany(fact => fact.Codes!).Should().BeEquivalentTo(expected.Select(row => row.Key),
+            "every backend row is represented once in the shared readiness engine");
+        reportFacts.Single(fact => fact.Codes!.Contains("altinn-auth")).Tip.Should().Contain("Authentication not configured");
+        page.FindAll("[data-testid=snt-prerequisite], [data-testid=snt-check-list]").Should().BeEmpty("the tab does not render a second checklist");
         page.FindAll("[data-testid=snt-rapport-details] .disclosure-toggle").Should().OnlyContain(t => t.GetAttribute("aria-expanded") == "false", "technical details are collapsed");
 
         page.Find("[data-testid=snt-rapport-run-toggle]").GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=snt-open-run]").Click();
         page.Find("[data-testid=snt-rapport-run-toggle]").GetAttribute("aria-expanded").Should().Be("true");
         page.FindAll("#snt-rapport [data-testid=ijp-panel][data-embedded=true]").Should().ContainSingle();
-        page.FindAll("#snt-rapport [data-testid=ijp-prerequisites]").Should().BeEmpty("the page presents the prerequisites once, grouped");
+        page.FindAll("#snt-rapport [data-testid=ijp-prerequisites]").Should().BeEmpty("the page does not duplicate the readiness report");
         _journeys.Started.Should().BeEmpty("opening the run page starts nothing");
     }
 
@@ -618,19 +619,19 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         page.WaitForAssertion(() => page.Find("[data-testid=snt-tt02-decision]").GetAttribute("data-code").Should().Be("B"));
         page.Find("[data-testid=snt-tt02-decision]").TextContent.Should().Contain("ID-porten configuration incomplete").And.Contain("TT02 submission readiness")
             .And.NotContain("B.", "the internal root-cause order is not a formal classification, so no letter is shown");
-        page.Find("[data-testid=snt-resolved]").GetAttribute("data-count").Should().Be("17");
-        page.Find("[data-testid=snt-resolved-item][data-key=idporten-client] .snt-source").TextContent.Should().Be("Integration Quality Review");
-        page.Find("[data-testid=snt-resolved-item][data-key=redirect-uri] .snt-source").TextContent.Should().Be("Local execution config");
-        page.Find("[data-testid=snt-resolved-item][data-key=synthetic-data] .snt-source").TextContent.Should().Be("Test Data");
-        page.FindAll("[data-testid=snt-attention-item]").Select(li => li.GetAttribute("data-key")).Should().Equal("client-secret");
-        page.Find("[data-testid=snt-attention-item]").GetAttribute("data-category").Should().Be("Authentication");
+        var facts = _engineReadiness!.Evaluation.Facts;
+        var clientSecret = facts.Single(fact => fact.Codes?.Contains("client-secret") == true);
+        clientSecret.Kind.Should().Be(ReadinessFactKind.Limit, "this input limits the unattended first run but is optional for interactive execution");
+        clientSecret.Area.Should().Be("Authentication");
+        facts.Single(fact => fact.Codes?.Contains("idporten-client") == true).Kind.Should().Be(ReadinessFactKind.Ok);
+        facts.Single(fact => fact.Codes?.Contains("redirect-uri") == true).Kind.Should().Be(ReadinessFactKind.Ok);
+        facts.Single(fact => fact.Codes?.Contains("synthetic-data") == true).Kind.Should().Be(ReadinessFactKind.Ok);
         page.Find("[data-testid=snt-blocker-group]").GetAttribute("data-group").Should().Be("authentication");
         page.Find("[data-testid=snt-blocker-group]").TextContent.Should().Contain("ID-porten-testoppsett").And.Contain("1 check incomplete");
 
-        // The missing secret points to its owner, Target Environment → Connected Systems → Altinn — never a terminal or PowerShell helper.
-        var action = page.Find("[data-testid=snt-attention-item] a");
-        action.TextContent.Should().Be("View Altinn setup");
-        action.GetAttribute("href").Should().Contain("section=target-environments").And.Contain("tab=external").And.Contain("focus=altinn");
+        // The shared engine fact points to the owner; the tab stores no editable copy.
+        clientSecret.Fix!.Label.Should().Be("View Altinn setup");
+        clientSecret.Fix.Href.Should().Contain("section=target-environments").And.Contain("tab=external").And.Contain("focus=altinn");
         page.Find("[data-testid=snt-group-local-toggle]").Click();
         page.Find("[data-testid=snt-local-setup]").TextContent.Should().Contain("Target Environment → Connected Systems → Altinn").And.Contain("Kjøringen lagrer ingenting selv")
             .And.NotContain(".ps1").And.NotContain("PowerShell").And.NotContain("restart the backend from");
@@ -645,13 +646,11 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         _journeys.Pack = _journeys.Pack with { EnvironmentTrusted = false, EnvironmentDetail = "Not in TargetEnvironments:Trusted (technical)." };
         var page = Open("rapportmottak");
 
-        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-blocker-group]").Should().NotBeEmpty());
-        var groups = page.FindAll("[data-testid=snt-blocker-group]");
-        groups.Count.Should().BeInRange(1, 6, "tester actions, not a wall of checks");
-        groups.Sum(g => int.Parse(g.QuerySelector("[data-testid=snt-blocker-checks]")!.TextContent.Split(' ')[0])).Should()
-            .Be(page.FindAll("[data-testid=snt-check-list] [data-testid=snt-attention-item]").Count, "every underlying check is still counted and listed in the details");
-        groups.Should().OnlyContain(g => g.QuerySelector("[data-testid=snt-blocker-owner]") != null && g.QuerySelector("[data-testid=snt-blocker-action]") != null);
-        page.FindAll("[data-testid=snt-blocker-action].btn-primary").Should().HaveCountLessThanOrEqualTo(1, "at most one strong next action");
+        page.WaitForAssertion(() => _engineReadiness?.Evaluation.Facts.Any(fact => fact.Codes?.Any(unresolved.Contains) == true).Should().BeTrue());
+        var inputFacts = _engineReadiness!.Evaluation.Facts.Where(fact => fact.Codes?.Any(unresolved.Contains) == true).ToList();
+        inputFacts.SelectMany(fact => fact.Codes!).Should().BeEquivalentTo(unresolved,
+            "every backend input is represented in the shared readiness engine");
+        inputFacts.Any(fact => fact.Fix is not null).Should().BeTrue("actionable unresolved inputs keep their owning fix");
         var visible = string.Join(" ", page.FindAll("#snt-rapport > *").Where(e => e.Closest("[hidden]") is null && e.GetAttribute("data-testid") != "snt-rapport-details").Select(e => e.TextContent));
         visible.Should().NotContain("Trusted environment").And.NotContain("Not trusted").And.NotContain("TargetEnvironments:Trusted");
     }
@@ -770,8 +769,8 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         WithRapportmottakRows("idporten-client");
         var page = Open("rapportmottak");
 
-        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-attention-item]").Should().ContainSingle());
-        page.Find("[data-testid=snt-attention-item] a").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=external&profile=dev&focus=altinn",
+        page.WaitForAssertion(() => _engineReadiness?.Evaluation.Facts.Any(fact => fact.Codes?.Contains("idporten-client") == true).Should().BeTrue());
+        _engineReadiness!.Evaluation.Facts.Single(fact => fact.Codes?.Contains("idporten-client") == true).Fix!.Href.Should().Be("/admin/system-settings?section=target-environments&tab=external&profile=dev&focus=altinn",
             "the Altinn environment is configured once in Target Environment → Connected Systems → Altinn, never again on the run page");
         var outsideRun = page.FindAll("#snt-rapport input, #snt-rapport select, #snt-rapport textarea").Where(field => field.Closest("[data-testid=ijp-panel]") is null && field.Closest("[data-testid=atp-panel]") is null);
         outsideRun.Should().BeEmpty("client id, scopes, redirect, secret, reporter and child are resolved from their owners, never re-entered here");

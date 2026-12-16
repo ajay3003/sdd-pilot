@@ -508,7 +508,7 @@
     <Card id="tt-aqr" Title="7 · Test API-ene (API Quality Review)" HeadingLevel="3" Icon="IconName.Code" Color="UiColor.Accent" Class="ug-howto-card">
         <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Se om verktøyet er klart" Where="API Quality Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
-                Kortet rett over Kjør-knappen sjekker Target Environment, de fangede kallene, API-målene og innloggingen. Ingen gjennomgang kjører før du trykker «Run API Quality Review». Sjekken bare leser. «Check again» sjekker på nytt.
+                Readinesskortet viser forutsetningene for fanen du har valgt: API-mål og innlogging på Review, valgte tester under Contract checks og saksbehandlere for Kode 6/7 under «Kjør som». Det leser bare lagret oppsett; kontroller mot et API starter først når du kjører dem.
             </Step>
             <Step Title="Les begrensningene før du kjører" Where="Kortet → «Limits»" WhereHref="/user-guide#klarhet" Result="Hver begrensning på én linje, med lenken som retter den. Merket og kortet sier det samme.">
                 «Ready with limits» betyr at du kan kjøre, men at resultatet dekker mindre. Et eksempel er at bare offentlige kall er dekket fordi innlogging ikke er satt opp,
@@ -542,7 +542,7 @@
                 Første gang er alle testplanene valgt. Valget ditt huskes: etter «Clear all» forblir listen tom også når du laster siden på nytt eller trykker «Refresh»,
                 og siden sier «No testplans selected — choose one to run». «Run all cases that can run» er da slått av og sier hvorfor.
             </Step>
-            <Step Title="Kjør som en person (Kode 6/7)">Et testtilfelle som sier «Runs as», kjøres som den personen. Uten innlogging for den personen er «Run» slått av og sier hvorfor.</Step>
+            <Step Title="Kjør som en person (Kode 6/7)">«Kjør som» åpner Kode 6/7-testplanen. Det felles klarhetskortet viser testtilfeller som holdes tilbake og manglende API-innlogging. Hvert testtilfelle kontrollerer fortsatt identiteten før en forespørsel sendes.</Step>
             <Step Title="Testtilfeller som sjekkes av gjennomgangen" Where="«Testplans checked by API review»" WhereHref="/api-quality-review?view=api-review">Disse testtilfellene får resultatet fra hver kjøring av gjennomgangen, med en lenke til kjøringen.</Step>
             <Step Title="Kontrakter" Where="«Contract checks»">REST- og GraphQL-kontrakter blir testet; en versjon som bryter kontrakten, viser hva den påvirker. Importer kontrakten med «From Source Analysis», så hører den til prosjektet (for eksempel M2LB) og kan knyttes til testmiljøet under «Configure environment». En kontrakt lastet opp som fil eller fra en URL hører ikke til noe prosjekt, og den står ikke der før du importerer den fra kilden.</Step>
             <Step Result="«Automatic run: 13 sent — …», hvert testtilfelle med koden det fikk. Flere testplaner for dette verktøyet: «US 51990 – Skoletjeneste via API Quality Review» og «Kode 6/7 – API-kall ende til ende» (kjøres som Saksbehandler A og B)." Title="Ekte eksempel: «US 52881 – kodemappinger via API Quality Review»">
@@ -557,7 +557,7 @@
                 Readinesskortet viser om et testmiljø, topologitjenesten og OpenAPI-mål er tilgjengelige. «Refresh view» bruker lagrede bevis. «Discover» leser godkjente adresser først når du kjører oppdagelsen.
             </Step>
             <Step Title="Se om verktøyet er klart" Where="Integration Quality Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
-                Kortet rett over Kjør-knappen sjekker de konfigurerte integrasjonene og bevisene som er lagret for dem. Ingenting kontaktes før du trykker «Run review»; Skolenærvær-fanen har sin egen klarsjekk. Sjekken bare leser. «Check again» sjekker på nytt.
+                Klarhetskortet sjekker konfigurerte integrasjoner og lagrede bevis på Review. På Skolenærvær viser det QA-målmiljøet og forutsetningene for flytene. Ingenting kontaktes før du starter en kjøring; «Check again» leser bare lagrede bevis.
             </Step>
             <Step Title="Les gjennomgangen" Where="Verktøy → Integration Quality Review → «Review»" WhereHref="/integration-quality-review">Hver integrasjon med underlaget sitt. «What can be reviewed» står over «Run review»; resultatet og «Previous runs» kommer etter knappen. «Setup &amp; evidence» viser hva som er satt opp.</Step>
             <Step Title="Kjør manuelle meldingsflyttester" Where="Skolenærvær → Manuelle meldingsflyttester" WhereHref="/integration-quality-review?view=skolenaervaer" Result="Tre redigerbare testtilfeller for kvitteringsfeil, gjenoppretting etter slettet innhold og Feilmelding-leveranse.">Åpne Testplaner for å redigere dem. De krever QA/MU og syntetiske testdata; stand-ins kan ikke bekrefte krysstjenesteleveranse.</Step>

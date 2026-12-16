@@ -148,6 +148,8 @@ public sealed class FrontendQualityResultDensityTests : BunitContext
     {
         var clone = (IElement)element.Clone(true);
         foreach (var hidden in clone.QuerySelectorAll("[hidden]").ToList()) hidden.Remove();
+        foreach (var disclosure in clone.QuerySelectorAll("details:not([open])").ToList())
+            foreach (var child in disclosure.Children.Where(child => child.TagName != "SUMMARY").ToList()) child.Remove();
         return clone.TextContent;
     }
 

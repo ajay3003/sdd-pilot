@@ -51,12 +51,12 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         _sources = new(true, [option], SnapshotId);
         _result = result;
         var page = Render<BirkNext.Web.Pages.PipelineReview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=pr-status]"));
+        page.WaitForAssertion(() => page.Find("[data-testid=pr-readiness-pill]"));
         return page;
     }
 
     private static string Status(IRenderedComponent<BirkNext.Web.Pages.PipelineReview> page) =>
-        page.Find("[data-testid=pr-status] .sd-pill").GetAttribute("data-status")!;
+        page.Find("[data-testid=pr-readiness-pill]").GetAttribute("data-state")!;
 
     private static PipelineReviewResult Stale() => new() { SourceSnapshotId = SnapshotId, State = "NeedsReanalysis", StateReason = "Analyze again." };
 
@@ -65,9 +65,8 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 1, pipelines: 3), Stale());
 
-        Status(page).Should().Be("Needs refresh");
-        page.Find("[data-testid=pr-status] .visually-hidden").TextContent.Should().Be("Pipeline Review status: ");
-        page.Find("[data-testid=pr-status] .sd-pill").ClassList.Should().Contain("sd-pill-partial").And.NotContain("sd-pill-attention", "stale evidence is amber, never red");
+        Status(page).Should().Be("NotReady", "the selected review requires refreshed evidence");
+        page.Find("[data-testid=pr-readiness-pill]").TextContent.Should().Contain("Not ready");
         var state = page.Find("[data-testid=pr-state]");
         state.GetAttribute("data-state").Should().Be("NeedsReanalysis");
         page.Find("[data-testid=pr-evidence-versions]").TextContent.Should().Contain("v1").And.Contain("v4", "Pipeline Review needs CI/CD evidence v4 since 2026-12-13");
@@ -82,7 +81,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         }
 
         page.FindAll("[data-testid=pr-summary-card]").Should().BeEmpty("counts exist only for a reviewed result — never 0 for unknown");
-        page.FindAll("[data-testid=pr-readiness-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("3 pipeline files"), "the older evidence's file count stays in the evidence details");
+        page.Find("[data-testid=pr-snapshot]").GetAttribute("data-source").Should().Be(SnapshotId.ToString(), "the old evidence remains selected while it needs refresh");
     }
 
     [Fact]
@@ -90,9 +89,8 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 2, pipelines: 4, status: "Ready", ciCdStatus: "Partial", repository: "shop"), Shop());
 
-        Status(page).Should().Be("Partial");
-        page.FindAll("[data-testid=pr-provider]").Select(p => p.TextContent).Should().Equal("Pipeline provider: Azure Pipelines");
-        page.Find("[data-testid=pr-provider-fact]").TextContent.Should().Be("Azure Pipelines");
+        Status(page).Should().Be("ReadyWithLimits");
+        page.Find("[data-testid=pr-snapshot]").GetAttribute("data-source").Should().Be(SnapshotId.ToString());
         var tiles = page.FindAll("[data-testid=pr-summary-card]").ToDictionary(t => t.GetAttribute("data-key")!, t => t.QuerySelector("dd")!.TextContent);
         tiles.Keys.Should().Equal("pipelines", "deployments", "tests", "environments", "findings", "artifacts");
         tiles["tests"].Should().Be(Shop().Tests.Count.ToString());
@@ -103,18 +101,18 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     [Fact]
     public void DependencyAutomation_IsGroupedByCapability_WithEveryStepBehindADisclosure()
     {
-        var restore = new PipelineDependencyAutomation("Restore / install", "api-dev", "Build", "dotnet restore", "Configured", "Resolved set not recorded in source.");
+        var visiblePipelineIds = PipelineReviewFindings.WithoutProduction(Shop()).Pipelines.Select(p => p.Id).Take(2).ToArray();
+        var restore = new PipelineDependencyAutomation("Restore / install", visiblePipelineIds[0], "Build", "dotnet restore", "Configured", "Resolved set not recorded in source.");
         var result = Shop() with
         {
             DependencyAutomation =
             [
-                restore, restore with { Pipeline = "api-qa" }, restore with { Pipeline = "api-qa", Step = "docker build" },
-                new("Security / license scan", "api-dev", "Build", "Trivy", "Configured (failure tolerated)", "Scan result not assessed: no run evidence."),
+                restore, restore with { Pipeline = visiblePipelineIds[1] }, restore with { Pipeline = visiblePipelineIds[1], Step = "docker build" },
+                new("Security / license scan", visiblePipelineIds[0], "Build", "Trivy", "Configured (failure tolerated)", "Scan result not assessed: no run evidence."),
             ],
         };
         var page = Page(Option(ciCd: 2, pipelines: 4, repository: "shop"), result);
         page.Find("[data-testid=pr-tabs] [data-key=tests]").Click();
-
         var kinds = page.FindAll("[data-testid=pr-dependency-kind]");
         kinds.Select(k => k.GetAttribute("data-kind")).Should().Equal("Restore / install", "Security / license scan");
         kinds[0].TextContent.Should().Contain("3 step(s) in 2 pipeline(s)").And.Contain("Configured 3");
@@ -131,7 +129,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         var clean = Shop() with { UnresolvedTemplates = [], Findings = [.. PipelineReviewScoring.QualityFindings(Shop().Findings)] };
         var page = Page(Option(ciCd: 2, pipelines: 4, ciCdStatus: "Partial", repository: "shop"), clean);
 
-        Status(page).Should().Be("Source analysis complete", "the CI/CD domain's static-reader 'Partial' disclaimer is not partial coverage");
+        Status(page).Should().Be("ReadyWithLimits", "coverage remains partial even when no quality gap is reported");
     }
 
     [Fact]
@@ -139,7 +137,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 2, pipelines: 0, ciCdStatus: "NotDetected"), new PipelineReviewResult { State = "NoPipelines", StateReason = "No pipeline definition was found in this snapshot." });
 
-        Status(page).Should().Be("N/A");
+        Status(page).Should().Be("NotReady", "missing pipeline definitions are a real prerequisite");
         page.Find("[data-testid=pr-state]").TextContent.Should().Contain("No pipeline definition detected").And.Contain("Technology Coverage");
     }
 
@@ -148,7 +146,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 2, pipelines: 0, ciCdStatus: "Unsupported"), new PipelineReviewResult { State = "NoPipelines", StateReason = "Pipeline files of an unsupported provider." });
 
-        Status(page).Should().Be("Unsupported");
+        Status(page).Should().Be("NotReady", "the pipeline provider could not be assessed");
         page.Find("[data-testid=pr-state]").TextContent.Should().Contain("provider not supported").And.Contain("not a quality failure");
     }
 
@@ -157,8 +155,8 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 2, pipelines: 0, ciCdStatus: "FailedAnalysis"), new PipelineReviewResult { State = "NoPipelines", StateReason = "The YAML could not be read." });
 
-        Status(page).Should().Be("Analysis failed");
-        page.Find("[data-testid=pr-status] .sd-pill").ClassList.Should().Contain("sd-pill-attention");
+        Status(page).Should().Be("NotReady");
+        page.Find("[data-testid=pr-readiness-pill]").TextContent.Should().Contain("Not ready");
         page.Find("[data-testid=pr-state]").GetAttribute("data-state").Should().Be("FailedAnalysis");
     }
 
@@ -167,12 +165,9 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     {
         var page = Page(Option(ciCd: 1, pipelines: 2, repository: null), Stale());
 
-        page.Find("[data-testid=pr-source-name]").TextContent.Should().Be("M2LB _2_");
-        page.Find("[data-testid=pr-source-coverage]").TextContent.Should().Contain("Partial");
-        page.Find("[data-testid=pr-evidence-details]").TextContent.Should().Contain("Needs refresh");
-        page.Find("[data-testid=pr-snapshot] option").TextContent.Should().Be("M2LB _2_ · 2026-10-01 11:14 UTC · Partial · needs refresh · latest");
-        page.Find("[data-testid=pr-technical-body]").HasAttribute("hidden").Should().BeTrue();
-        page.Find("[data-testid=pr-technical-body]").TextContent.Should().Contain("M2LB _2_.zip").And.Contain(SnapshotId.ToString());
+        page.Find("[data-testid=pr-snapshot]").GetAttribute("data-source").Should().Be(SnapshotId.ToString());
+        page.Find("[data-testid=pr-technical]").HasAttribute("open").Should().BeFalse();
+        page.Find("[data-testid=pr-technical]").TextContent.Should().Contain("M2LB _2_.zip").And.Contain(SnapshotId.ToString());
     }
 
     [Fact]
@@ -181,13 +176,13 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         var page = Page(Option(ciCd: 2, pipelines: 4, repository: "shop"), Shop());
 
         var box = page.Find("[data-testid=pr-metadata]");
-        box.GetAttribute("aria-describedby").Should().Be("pr-metadata-help");
-        page.Find("#pr-metadata-help").TextContent.Should().Contain("works without them").And.Contain("not a prerequisite");
-        page.Find("[data-testid=pr-runtime-metadata] .sd-pill").GetAttribute("data-status").Should().Be("Not included");
-        page.FindAll("[data-testid=pr-tabs] [data-key=flow]").Should().ContainSingle("the source review is usable without metadata");
+        box.GetAttribute("title").Should().Contain("source review works without this");
+        page.Find("[data-testid=pr-limitations]").TextContent.Should().Contain("metadata was not requested");
 
         box.Change(true);
-        page.WaitForAssertion(() => page.Find("[data-testid=pr-runtime-metadata] .sd-pill").GetAttribute("data-status").Should().Be("Included"));
+        page.WaitForAssertion(() => page.Find("[data-testid=pr-technical]").TextContent.Should().Contain("Available"));
+        _api.Verify(a => a.ReviewAsync(It.IsAny<string>(), It.IsAny<Guid?>(), true, It.IsAny<CancellationToken>()), Times.Once,
+            "runtime metadata is an optional enrichment and the source review can run without it");
     }
 
     [Fact]

@@ -91,7 +91,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
         await Register(active);
         var page = Render<FrontendQualityReview>();
         page.Markup.Should().Contain(message);
-        page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).HasAttribute("disabled").Should().BeTrue();
+        page.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeTrue();
         page.FindAll("a").Should().Contain(a => a.TextContent.Contains("Open Target Environments"));
         page.FindAll("[data-testid=fqr-target-access]").Should().BeEmpty();
         _orchestrator.Invocations.Should().BeEmpty();
@@ -108,7 +108,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
 
         // Active target disappears between landing and clicking Run (e.g. deleted in another tab).
         _settings.Settings.ActiveProfileId = null;
-        var run = page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review"));
+        var run = page.Find("[data-testid=fqr-run]");
         run.HasAttribute("disabled").Should().BeFalse("landing was rendered while the target was still active");
         await run.ClickAsync(new());
 
@@ -122,7 +122,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
             banner.QuerySelectorAll("a").Should().Contain(a => a.TextContent.Contains("Open Target Environments"));
         });
         _orchestrator.Invocations.Should().BeEmpty();
-        page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).HasAttribute("disabled").Should().BeTrue();
+        page.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeTrue();
 
         // Transient: dismiss removes it; the landing configuration state still explains the missing target.
         page.Find("[data-testid=fqr-run-not-started] button").Click();
@@ -141,7 +141,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
             .Returns(() => pending.Task);
         var page = Render<FrontendQualityReview>();
         _settings.SelectActiveProfile("dev"); // change after landing, before clicking Run
-        var run = page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review"));
+        var run = page.Find("[data-testid=fqr-run]");
         var running = page.InvokeAsync(() => run.Click());
         page.WaitForAssertion(() => execution!.ActiveProfile.Id.Should().Be("dev"));
         _settings.SelectActiveProfile("qa"); // change while orchestration is suspended
@@ -154,7 +154,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
         new ReportExportService().ExportFrontendQualityReview(stored, "test").Should().Contain("M2LB DEV").And.NotContain("qa.example.org");
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Back to Frontend Quality Review").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=fqr-access-target]").TextContent.Should().Contain("QA"));
-        page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).Click();
+        page.Find("[data-testid=fqr-run]").Click();
         page.WaitForAssertion(() => execution!.ActiveProfile.Id.Should().Be("qa"));
     }
 
@@ -167,7 +167,7 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
                 new FrontendQualityReviewOrchestrationResult(QualityReport: new() { TargetUrl = context.TargetUrl, GeneratedAt = DateTime.UtcNow }, PreflightBlocked: true));
         var page = Render<FrontendQualityReview>();
 
-        await page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).ClickAsync(new());
+        await page.Find("[data-testid=fqr-run]").ClickAsync(new());
 
         var session = Services.GetRequiredService<RuntimeReviewSessionService>().QualityReview;
         page.WaitForAssertion(() => session.Status.Should().Be(RuntimeReviewStatus.Failed, "nothing assessed is not a completed review with no findings"));
@@ -182,11 +182,11 @@ public sealed class ActiveTargetEnvironmentUITests : BunitContext
             .ThrowsAsync(new InvalidOperationException("engine host crashed"));
         var page = Render<FrontendQualityReview>();
 
-        await page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).ClickAsync(new());
+        await page.Find("[data-testid=fqr-run]").ClickAsync(new());
 
-        page.WaitForAssertion(() => page.Find("[data-testid=fqr-run-error]").TextContent.Should().Contain("engine host crashed").And.Contain("Review stopped"));
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-run-error]").TextContent.Should().Contain("engine host crashed").And.Contain("stopped unexpectedly"));
         page.FindAll("[data-testid=fqr-run-not-started]").Should().BeEmpty("the review did start");
         Services.GetRequiredService<RuntimeReviewSessionService>().QualityReview.Status.Should().Be(RuntimeReviewStatus.Failed);
-        page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review")).HasAttribute("disabled").Should().BeFalse("no stuck spinner");
+        page.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeFalse("no stuck spinner");
     }
 }

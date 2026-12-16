@@ -492,7 +492,7 @@
     "Pages/ApiQualityReview.razor": 3,
     "Pages/AzureEnvironmentAnalysis.razor": 5,
     "Pages/ChangeReview.razor": 3,
-    "Pages/ContractTesting.razor": 7,
+    "Pages/ContractTesting.razor": 6,
     "Pages/CorrelationReview.razor": 2,
     "Pages/CriticalE2ERegression.razor": 1,
     "Pages/CriticalE2ESuggestions.razor": 2,

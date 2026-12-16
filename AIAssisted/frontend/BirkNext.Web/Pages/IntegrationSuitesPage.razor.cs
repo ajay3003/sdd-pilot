@@ -1,6 +1,8 @@
 ﻿using BirkNext.ContractTesting;
 using BirkNext.Integrations;
 using BirkNext.IntegrationSuites;
+using BirkNext.Readiness;
+using BirkNext.Ui;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using Microsoft.AspNetCore.Components;
@@ -108,6 +110,74 @@ public partial class IntegrationSuitesPage
     private string? _projectName;
     /// <summary>The workspace project the server scopes generation and runs to (never inferred from a snapshot or a name).</summary>
     private string? _projectKey;
+
+    private ReadinessReport SuiteReadiness
+    {
+        get
+        {
+            if (_initializing) return ReadinessReport.Checking("Loading stored source and suite evidence.");
+            var facts = new List<ReadinessFact>();
+            facts.Add(Api is null
+                ? ReadinessFact.Blocker(ReadinessAreas.Engines, "Suite service is unavailable")
+                : ReadinessFact.Ok(ReadinessAreas.Engines, "Suite service is available"));
+
+            if (_area is "execute" or "readiness")
+            {
+                if (_suite is null)
+                    facts.Add(ReadinessFact.Blocker(ReadinessAreas.Evidence, _area == "execute"
+                        ? "Open a generated suite before running stages" : "Open or generate a suite to review its readiness"));
+                else if (_suite.Composite is { } composite)
+                {
+                    foreach (var blocker in composite.Blockers)
+                    {
+                        var label = string.IsNullOrWhiteSpace(blocker.Reason) ? blocker.Stage : blocker.Reason;
+                        facts.Add(string.Equals(blocker.Severity, "Blocking", StringComparison.OrdinalIgnoreCase)
+                            ? ReadinessFact.Blocker(ReadinessAreas.Evidence, label, blocker.Action)
+                            : ReadinessFact.Limit(ReadinessAreas.Evidence, label, blocker.Action));
+                    }
+                    if (composite.Blockers.Count == 0)
+                        facts.Add(ReadinessFact.Ok(ReadinessAreas.Evidence, "Suite readiness checks report no blockers"));
+                }
+                else if (_area == "readiness")
+                {
+                    foreach (var item in _suite.Readiness)
+                    {
+                        var kind = item.State switch
+                        {
+                            SuiteItemReadiness.Ready => ReadinessFactKind.Ok,
+                            SuiteItemReadiness.Blocked => ReadinessFactKind.Blocker,
+                            _ => ReadinessFactKind.Limit,
+                        };
+                        facts.Add(new ReadinessFact(kind, ReadinessAreas.Evidence, item.Name, item.Detail));
+                    }
+                }
+                if (string.IsNullOrWhiteSpace(_projectKey))
+                    if (_area == "execute") facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Choose a project for the run", fix: new("Open project sources", "/project-import")));
+                if (_area == "execute")
+                {
+                    if (_environment is null || _environment.IsProduction)
+                        facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Choose a non-production test environment", fix: new("Open Target Environments", "/admin/system-settings?section=target-environments")));
+                    else
+                        facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "A test environment is selected"));
+                }
+            }
+            else if (_area == "generate")
+            {
+                if (string.IsNullOrWhiteSpace(_projectKey))
+                    facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Choose a project before generating a suite", fix: new("Open project sources", "/project-import")));
+                else facts.Add(ReadinessFact.Ok(ReadinessAreas.Scope, "A project is selected"));
+                if (Picked is null && _context is null)
+                    facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Choose a source snapshot or saved integration context"));
+                else facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Source evidence is selected"));
+            }
+            else if (_area == "sources" && _snapshots is not { Count: > 0 } && _context is null)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Import source evidence before building a suite", fix: new("Open project sources", "/project-import")));
+            else
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Stored suite and source evidence is available"));
+
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
 
     private async Task DownloadReportAsync(IntegrationSuite suite)
     {

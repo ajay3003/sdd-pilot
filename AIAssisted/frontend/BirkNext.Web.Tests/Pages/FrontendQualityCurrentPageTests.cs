@@ -99,7 +99,7 @@ public sealed class FrontendQualityCurrentPageTests : BunitContext
         page.Find("[data-testid=fqr-page-scope-current]").TextContent.Should().Contain("Current page only — /admin/page-0");
 
         page.Find("[data-testid=fqr-page-scope-current-input]").Change(true);
-        page.WaitForAssertion(() => page.Find("[data-testid=fqr-run]").TextContent.Should().Contain("Review current page"));
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-run]").TextContent.Trim().Should().Be("Run review"));
         page.Find("[data-testid=fqr-run]").Click();
 
         page.WaitForAssertion(() => _orchestrator.Verify(o => o.RunAsync($"{Origin}/admin/page-0",

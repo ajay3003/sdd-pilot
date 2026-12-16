@@ -4,6 +4,8 @@
 @using BirkNext.Web.Models
 @using BirkNext.Web.Components
 @using CI = BirkNext.Web.Services.ContractImportPresentation
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @inject IServiceProvider Services
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject NavigationManager Nav
@@ -202,6 +204,57 @@
 </div>
 
 @code {
+    [Parameter] public EventCallback<ReadinessReport> ReadinessChanged { get; set; }
+    private string? _publishedReadinessKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ReadinessChanged.HasDelegate) return;
+        var report = BuildEngineReadiness();
+        var key = string.Join("|", report.Evaluation.Facts.Select(f => $"{f.Kind}:{f.Area}:{f.Text}"));
+        if (key == _publishedReadinessKey) return;
+        _publishedReadinessKey = key;
+        await ReadinessChanged.InvokeAsync(report);
+    }
+
+    private ReadinessReport BuildEngineReadiness()
+    {
+        if (_loading) return ReadinessReport.Checking("Checking contract test readiness.");
+        var facts = new List<ReadinessFact>();
+        if (_environment is null || _environment.IsProduction)
+        {
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, _environment?.IsProduction == true
+                ? "Choose a QA Target Environment" : "No QA Target Environment is active",
+                fix: new("Open Target Environments", "/admin/system-settings?section=target-environments")));
+        }
+        else facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "QA Target Environment selected"));
+
+        var selected = (_tests ?? []).Where(test => _selected.Contains(test.Test.Id)).ToList();
+        if (_tests is null) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Contract tests are not available yet"));
+        else if (selected.Count == 0) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Select contract tests to run"));
+        foreach (var test in selected)
+        {
+            foreach (var item in test.Readiness.Items)
+            {
+                var kind = item.State switch
+                {
+                    ReadinessItemState.Ok => ReadinessFactKind.Ok,
+                    ReadinessItemState.Warning => ReadinessFactKind.Limit,
+                    ReadinessItemState.Missing or ReadinessItemState.Blocked => ReadinessFactKind.Blocker,
+                    _ => ReadinessFactKind.Limit,
+                };
+                facts.Add(new ReadinessFact(kind, item.Area, item.Area, item.Text));
+            }
+            if (test.Readiness.State != ContractTestReadinessState.Ready && test.Readiness.Items.Count == 0)
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, $"{test.Test.Name} is held", "check the case details"));
+        }
+        foreach (var signIn in RP.SignIns(selected).Where(item => !item.Ok))
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, $"Sign-in missing for {signIn.Area}"));
+        if (selected.Count > 0 && selected.Any(test => test.Readiness.State != ContractTestReadinessState.Ready))
+            facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Some selected cases are held", "only cases with passing checks can run"));
+        return ReadinessReport.Evaluate(facts, new ReadinessLines("Selected contract tests are ready to run."));
+    }
+
     [SupplyParameterFromQuery(Name = "contract")] public string? ContractKey { get; set; }
     [SupplyParameterFromQuery(Name = "v")] public int? VersionQuery { get; set; }
     [SupplyParameterFromQuery(Name = "cview")] public string? ViewQuery { get; set; }
@@ -1011,13 +1064,6 @@
         _ => true,
     });
 
-    /// <summary>What stops tests from running, grouped by readiness area (from the backend readiness, never recomputed): one line per area.</summary>
-    private IEnumerable<(string Area, ReadinessItemState State, int Tests, string Example)> Blockers() =>
-        (_tests ?? []).SelectMany(t => t.Readiness.Items.Where(i => i.State != ReadinessItemState.Ok).Select(i => (Test: t.Test.Id, Item: i)))
-            .GroupBy(x => x.Item.Area)
-            .Select(g => (g.Key, g.Max(x => x.Item.State), g.Select(x => x.Test).Distinct().Count(), g.First().Item.Text))
-            .OrderByDescending(b => b.Item2).ThenByDescending(b => b.Item3);
-
     private static string ReadinessLabel(ContractTestReadinessState s) => s switch
     {
         ContractTestReadinessState.Ready => "Ready",
@@ -1383,19 +1429,6 @@
                 <div><dt>Blocked</dt><dd>@blocked</dd></div>
                 <div><dt>Never run</dt><dd>@_tests.Count(t => t.Last is null)</dd></div>
             </dl>
-            @if (Blockers().ToList() is { Count: > 0 } blockers)
-            {
-                <details class="ct-blockers" data-testid="ct-blockers" open="@(ready == 0)">
-                    <summary><strong>What stops tests from running</strong> <span class="ct-muted">@blockers.Count area(s)</span></summary>
-                    <ul class="ct-checks">
-                        @foreach (var b in blockers)
-                        {
-                            <li data-testid="ct-blocker" data-area="@b.Area"><span class="ct-state ct-item-@b.State.ToString().ToLowerInvariant()">@b.State</span> <strong>@b.Area</strong> · @b.Tests test(s) — <span class="ct-muted">@b.Example</span></li>
-                        }
-                    </ul>
-                    <p class="ct-muted">Endpoint and authentication are set per contract above; Test Data values in <a href="test-data">Test Data</a> (generated sets are listed under Generate test data).</p>
-                </details>
-            }
             <div class="ct-filterbar">
                 <input type="search" class="form-control ct-search" placeholder="Search tests or operations" aria-label="Search tests" data-testid="ct-test-search" @bind="_testFilter" @bind:event="oninput" />
                 <label class="ct-inline">Show

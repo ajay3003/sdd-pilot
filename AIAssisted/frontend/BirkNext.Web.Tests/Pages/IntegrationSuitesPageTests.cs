@@ -77,6 +77,17 @@ public sealed class IntegrationSuitesPageTests : BunitContext
 
     private static void Pick(IRenderedComponent<IntegrationSuitesPage> cut) => cut.Find("[data-testid=its-snapshot-option]").Change(Snap.ToString("D"));
 
+    [Fact]
+    public void Shared_readiness_card_reports_generation_prerequisites()
+    {
+        var cut = RenderGenerateArea();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=its-snapshot-option]"));
+
+        cut.Find("[data-testid=its-readiness-pill]").Should().NotBeNull();
+        cut.Find("[data-testid=its-readiness-card]").TextContent.Should().Contain("Choose a project before generating a suite");
+        cut.Find("[data-testid=its-readiness-card]").TextContent.Should().Contain("Choose a source snapshot or saved integration context");
+    }
+
     private IRenderedComponent<IntegrationSuitesPage> Generated()
     {
         var cut = RenderGenerateArea();

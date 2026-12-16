@@ -3,6 +3,8 @@
 @using BirkNext.IntegrationSuites
 @using BirkNext.ContractTesting
 @using BirkNext.Web.Models
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @inject IIntegrationSuiteApiService Api
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject NavigationManager Navigation
@@ -16,12 +18,13 @@
    stage, human approvals, static compatibility), 2 Generate & Review (draft suites — composite or single-snapshot), 3 Resolve Readiness (three levels,
    actionable blockers), 4 Execute & Evidence (approved plan, authorised composite runs, stage timeline, correlation, coverage). The page shows what the
    backend stored and never computes a pass. *@
+<ReadinessPage Title="Integration Test Suites" Purpose="Build evidence-backed suites and run approved stages in a test environment." GuideHref="/user-guide#integration-suites" TestIdPrefix="its" Report="@SuiteReadiness" Loading="@_initializing">
+<Notices>
+    <BirkNext.Web.Components.HelpLink Topic="integration-suites" Text="Guide: integration test suites" />
+</Notices>
+<ChildContent>
 <div class="its" data-testid="its-page" aria-busy='@(_busy || _initializing ? "true" : "false")'>
     <header class="its-head">
-        <h1>Integration Test Suites</h1>
-        <p class="its-note">Build one end-to-end suite from several imported sources: map every stage of the integration to evidence-backed source snapshots,
-            generate a draft over the existing contracts, Test Data and Kode 6/7 reviews, resolve what blocks a run, and run approved stages as one correlated transaction.
-            <BirkNext.Web.Components.HelpLink Topic="integration-suites" Text="Guide: multi-source E2E" /></p>
         @if (_journey is { } journey)
         {
             @* Handed over from Integration Journeys (?journey=): the declared journey as context for choosing sources and scope. A suite generated
@@ -607,3 +610,5 @@
             break;
     }
 </div>
+</ChildContent>
+</ReadinessPage>

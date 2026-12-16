@@ -11,6 +11,7 @@ namespace BirkNext.Web.Services;
 public static class ApiTestPlansPresentation
 {
     public const string ViewId = "testplaner";
+    public const string RunAsViewId = "runas";
     public static string StorageKey(string? projectKey) => $"birknext.aqr.testplans.{projectKey ?? "all"}";
 
     /// <summary>2026-12-11: the seeded Kode 6/7 API testplan — the former «M01 – Gradert tilgang (Kode 6/7)» page (/security-classification-review)

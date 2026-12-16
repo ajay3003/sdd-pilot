@@ -25,7 +25,7 @@
     <Setup>
         @if (_profile is null)
         {
-            <p role="status" data-testid="it-no-environment">Select a test environment in the ContextBar to see its topology.</p>
+            <p role="status" data-testid="it-no-environment">Select a Target Environment in the ContextBar to see its topology.</p>
         }
         else if (_profile.EnvironmentType == FrontendEnvironmentType.Production)
         {
@@ -46,8 +46,8 @@
                 {
                     <Button Variant="ButtonVariant.Secondary" Icon="IconName.MagnifyingGlass" Title="Shows which declared OpenAPI documents are eligible to read" data-testid="it-discover"
                             Disabled="@(_loading || !action.CanRun)" DisabledReason="@(_loading ? "Topology is loading." : action.DisabledReason)"
-                            aria-expanded="@(_discoverOpen ? "true" : "false")" aria-controls="it-discovery" OnClick="() => _discoverOpen = !_discoverOpen">Discover OpenAPI interfaces</Button>
-                    <span class="it-note" id="it-discover-state" data-testid="it-discover-state">@(_view?.Discovery.Eligible.Count is > 0 ? $"{_view.Discovery.Eligible.Count} components eligible" : "No eligible OpenAPI targets")</span>
+                            aria-expanded="@(_discoverOpen ? "true" : "false")" aria-controls="it-discovery" aria-describedby="it-discover-state" OnClick="() => _discoverOpen = !_discoverOpen">Discover OpenAPI interfaces…</Button>
+                    <span class="it-note" id="it-discover-state" data-testid="it-discover-state">@(_view?.Discovery.Eligible.Count is > 0 ? $"{_view.Discovery.Eligible.Count} components · {_view.Discovery.Hosts.Count} hosts eligible" : "No eligible OpenAPI targets")</span>
                     @if (_discoverOpen)
                     {
                         <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Title="Reads only the declared documents on approved hosts" data-testid="it-discover-run"

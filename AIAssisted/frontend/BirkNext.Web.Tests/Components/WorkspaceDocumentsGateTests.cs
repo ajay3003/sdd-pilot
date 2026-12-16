@@ -53,12 +53,18 @@ public sealed class WorkspaceDocumentsGateTests : BunitContext
     }
 
     [Fact]
-    public void A_page_that_reads_no_documents_renders_at_once_and_loads_nothing()
+    public void Integration_quality_review_waits_for_its_source_documents_before_rendering()
     {
+        var pending = new TaskCompletionSource<WorkspaceDocumentsDto?>();
+        _persistence.Setup(p => p.LoadDocumentsAsync(Workspace, It.IsAny<CancellationToken>())).Returns(pending.Task);
         var cut = Gate(typeof(BirkNext.Web.Pages.IntegrationQualityReview));
 
-        cut.Find("#page");
-        _persistence.Verify(p => p.LoadDocumentsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.Find("[data-testid=workspace-documents-loading]").TextContent.Should().Contain("Loading project documents");
+        cut.FindAll("#page").Should().BeEmpty("the integration review uses the workspace specifications before it renders");
+        pending.SetResult(new WorkspaceDocumentsDto { Revisions = { [Revision] = "# Integration contract" } });
+        cut.WaitForAssertion(() => cut.Find("#page"));
+        _persistence.Verify(p => p.LoadDocumentsAsync(Workspace, It.IsAny<CancellationToken>()), Times.Once);
+        _repository.SddLifecycle.Revisions.Single().Content.Should().Be("# Integration contract");
     }
 
     [Fact]

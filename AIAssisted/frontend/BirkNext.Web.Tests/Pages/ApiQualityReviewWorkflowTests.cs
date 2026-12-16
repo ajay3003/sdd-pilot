@@ -164,6 +164,17 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
     // 1, 2, 3, 4, 5.
     [Fact]
+    public void PreRunDoesNotShowReviewSummaryOrCoverageBeforeAReportExists()
+    {
+        var page = Landing();
+
+        page.FindAll("[data-ui-review-summary]").Should().BeEmpty("no review result exists before Run");
+        page.FindAll("[data-ui-review-findings]").Should().BeEmpty("findings and coverage only describe an existing report");
+        page.FindAll("[data-testid=aqr-coverage]").Should().BeEmpty();
+    }
+
+    // 1, 2, 3, 4, 5.
+    [Fact]
     public void PreRunReadsTargetScopeAccessFirst_ThenTheRunDecisionWithRunLast()
     {
         var page = Landing();

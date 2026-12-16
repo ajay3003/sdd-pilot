@@ -40,7 +40,7 @@ public sealed class ApiReviewPreRunStructureTests : BunitContext
         var review = ApiReviewPreRunPresentation.Review(Rest(), ApiReviewAccessAvailability.Available, hasFallback: false, schemaUnavailablePreviously: false);
         review.AccessReady.Should().BeTrue("a missing contract never makes the runtime review unavailable");
         review.StatusLine.Should().Be("Runtime review available · Not available");
-        review.State.Should().Be(ApiReviewTargetReviewState.Ready, "a missing contract is a coverage note, not a limitation");
+        review.State.Should().Be(ApiReviewTargetReviewState.Limited, "a missing contract limits contract coverage while runtime review remains runnable");
         review.Binding!.CompatibilityLabel.Should().Be("Not assessed");
         review.WillRun.Should().Contain(["Security", "Error handling", "Response timing"]);
     }

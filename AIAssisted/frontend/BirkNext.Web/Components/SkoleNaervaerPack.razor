@@ -3,6 +3,8 @@
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @implements IDisposable
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject IIntegrationCatalogApiService IntegrationApi
@@ -290,7 +292,6 @@
                        Hub configuration (owned by the Integration Catalog's platforms) are shared. Every send needs confirmation.
                        2026-12-13 layout rule: the confirmation note and the prerequisites come before the run panel. *@
                     <p class="snt-muted">Hver kjøring må bekreftes, og backenden sjekker alle sikkerhetsporter på nytt. Kjøringene vises i Historikk og kan registreres i testplaner.</p>
-                    @PrerequisiteDetails(view)
                     <section class="snt-summary-card" aria-label="Utdanningsdata-kjøring" data-testid="snt-education-run" data-blocked="@(blocked ? "true" : "false")">
                         @if (_profile is { } educationProfile)
                         {
@@ -301,7 +302,6 @@
                 }
                 else
                 {
-                    @PrerequisiteDetails(view)
                     @if (journeyId == RapportmottakId)
                     {
                         @RapportmottakDetails(view)
@@ -594,6 +594,7 @@
             {
                 _pack = (await journeys.PacksAsync(_profile.Id, _disposed.Token)).Value?.FirstOrDefault(pack => pack.PackId == PackId) ?? _pack;
                 _guidance = (await journeys.SourceGuidanceAsync(_profile.Id, PackId, _disposed.Token)).Value is { } fresh ? SourceGuidancePresentation.Resolved(fresh) : _guidance;
+                await PublishReadinessAsync();
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _applyError = "The values could not be applied."; }
@@ -633,6 +634,72 @@
     /// <summary>False until the active Target Environment and readiness have been read: nothing is called Not ready before that is known.</summary>
     private bool _initialized;
     private const string TestPackOverview = "overview";
+
+    /// <summary>The pack's facts are evaluated by the same engine as the surrounding review page.</summary>
+    [Parameter] public EventCallback<ReadinessReport> ReadinessChanged { get; set; }
+    private string? _publishedReadinessKey;
+
+    private async Task PublishReadinessAsync()
+    {
+        if (!ReadinessChanged.HasDelegate) return;
+        var report = BuildEngineReadiness();
+        var key = string.Join("|", report.Evaluation.Facts.Select(f => $"{f.Kind}:{f.Area}:{f.Text}"));
+        if (key == _publishedReadinessKey) return;
+        _publishedReadinessKey = key;
+        await ReadinessChanged.InvokeAsync(report);
+    }
+
+    private ReadinessReport BuildEngineReadiness()
+    {
+        if (!_initialized) return ReadinessReport.Checking("Sjekker Skolenærvær.").WithNorwegianLines("Skolenærvær er klart for en kontrollert kjøring.", null);
+        var facts = new List<ReadinessFact>();
+        if (_profile is null || _profile.EnvironmentType.ToString() == "Production")
+        {
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Velg et QA-målmiljø", fix: new("Velg målmiljø", "/admin/system-settings?section=target-environments")));
+            return ReadinessReport.Evaluate(facts, new ReadinessLines("Skolenærvær er klart for en kontrollert kjøring.")).WithNorwegianLines("Skolenærvær er klart for en kontrollert kjøring.", null);
+        }
+
+        facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "QA-målmiljø valgt"));
+        if (_pack is null)
+        {
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Evidence, "Vurdering av Skolenærvær er ikke tilgjengelig"));
+            return ReadinessReport.Evaluate(facts).WithNorwegianLines("Skolenærvær er klart for en kontrollert kjøring.", null);
+        }
+        var views = _pack?.Journeys ?? [];
+        if (views.Count == 0)
+        {
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Ingen Skolenærvær-flyter er tilgjengelige"));
+        }
+        else
+        {
+            foreach (var view in views)
+            foreach (var row in view.Prerequisites)
+            {
+                var heldCase = row.Key.Contains("case", StringComparison.OrdinalIgnoreCase)
+                    || row.Key.Contains("scenario", StringComparison.OrdinalIgnoreCase)
+                    || row.Key.Contains("held", StringComparison.OrdinalIgnoreCase);
+                var kind = row.State switch
+                {
+                    JourneyReadinessState.Ready => ReadinessFactKind.Ok,
+                    JourneyReadinessState.Partial => ReadinessFactKind.Limit,
+                    _ when !row.Mandatory || heldCase => ReadinessFactKind.Limit,
+                    _ => ReadinessFactKind.Blocker,
+                };
+                var ownerAction = kind is ReadinessFactKind.Ok ? null : SkoleNaervaerReadinessPresentation.ActionFor(row, _profile.Id);
+                var fix = ownerAction?.Href is { Length: > 0 } href ? new ReadinessFix(ownerAction.Label, href) : null;
+                var guidanceDetails = SourceGuidancePresentation.For(_guidance, row.Key)
+                    .SelectMany(suggestion => new[] { suggestion.Detail, suggestion.Value, suggestion.ConfiguredValue, suggestion.ResolvedValue })
+                    .Where(text => !string.IsNullOrWhiteSpace(text));
+                facts.Add(new ReadinessFact(kind, row.Category.ToString(), row.Label, Fix: fix)
+                {
+                    Tip = string.Join(" ", new[] { row.Detail }.Concat(row.Diagnostics).Concat(guidanceDetails).Where(text => !string.IsNullOrWhiteSpace(text))),
+                    Codes = [row.Key],
+                });
+            }
+        }
+        return ReadinessReport.Evaluate(facts, new ReadinessLines("Skolenærvær er klart for en kontrollert kjøring."))
+            .WithNorwegianLines("Skolenærvær er klart for en kontrollert kjøring.", null);
+    }
 
     /// <summary>The pack's own descriptor; until it loads (or without the endpoint), the same registration as the backend declares.</summary>
     private TestPackDescriptor? Descriptor => _descriptor;
@@ -1040,18 +1107,6 @@
                                 <span class="snt-muted">· Source: IQR / Source Analysis / public metadata</span>
                                 <a href="@AltinnEnvironmentPresentation.ContractHref(_profile!.Id)" data-testid="snt-review-contract">Se kontrakten</a></p>
                         }
-                        @if (group.Items.Count > 0)
-                        {
-                            <ul class="snt-prerequisites">
-                                @foreach (var item in group.Items)
-                                {
-                                    <li data-testid="snt-prerequisite" data-key="@item.Key" data-state="@item.State">
-                                        <Tag Color="@ToneColor(IntegrationJourneyPresentation.ReadinessTone(item.State))">@IntegrationJourneyPresentation.Readiness(item.State)</Tag>
-                                        <span><strong>@item.Label</strong>@(item.Mandatory ? "" : " (not a blocker)") — @item.Detail</span>
-                                    </li>
-                                }
-                            </ul>
-                        }
                     </ReviewDisclosure>
                 </div>
             }
@@ -1216,6 +1271,7 @@
         try { await InitializeAsync(); }
         catch (Exception ex) when (_disposed.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException) { }
         finally { _initialized = true; }
+        await PublishReadinessAsync();
     }
 
     private async Task InitializeAsync()

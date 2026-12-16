@@ -93,7 +93,16 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
     private IRenderedComponent<IntegrationQualityReview> Open(string? view = null)
     {
         if (view is not null) Services.GetRequiredService<NavigationManager>().NavigateTo($"integration-quality-review?view={view}");
-        return Render<IntegrationQualityReview>();
+        var cut = Render<IntegrationQualityReview>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-readiness-pill]").GetAttribute("data-state").Should().NotBe("Checking"));
+        return cut;
+    }
+
+    private static int Position(IRenderedComponent<IntegrationQualityReview> cut, string testId)
+    {
+        var all = cut.FindAll("[data-testid]").Select(e => e.GetAttribute("data-testid")).ToList();
+        all.Should().Contain(testId);
+        return all.IndexOf(testId);
     }
 
     private static Dictionary<string, string> States(IRenderedComponent<IntegrationQualityReview> cut) =>
@@ -183,8 +192,8 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         cut.Find("[data-testid=iqr-review-scope]").TextContent.Should().Contain("HTTP/API");
         cut.FindAll("[data-testid=iqr-domain-status]").Select(s => s.TextContent).Should().Equal("Ready", "Reviewable with limitations", "Not verified at runtime");
         cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review");
-        cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-run], [data-testid=iqr-run-from-review]").Should().ContainSingle("one Run review button in Review");
-        cut.Find("[data-testid=iqr-group-coverage]").TextContent.Should().Contain("No messages are published, consumed or changed.");
+        cut.FindAll("[data-testid=iqr-run]").Should().ContainSingle("the shared ReviewPage action appears once");
+        cut.Find("[data-testid=iqr-group-coverage]").TextContent.Should().Contain("it never sends a message");
     }
 
     [Fact]
@@ -208,9 +217,9 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
     {
         Arrange();
         var cut = Open();
-        cut.FindAll("[data-testid=iqr-views] a").Select(a => (a.GetAttribute("data-testid"), a.TextContent))
-            .Should().Equal(("iqr-view-review", "Review"), ("iqr-view-setup-evidence", "Setup & evidence"));
-        cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page");
+        cut.FindAll("[data-testid=iqr-extras] [role=tab]").Select(a => (a.GetAttribute("data-testid"), a.TextContent))
+            .Should().Equal(("iqr-extra-review", "Review"), ("iqr-extra-setup-evidence", "Setup & evidence"));
+        cut.Find("[data-testid=iqr-extra-review]").GetAttribute("aria-selected").Should().Be("true");
         IntegrationReviewPrerunPresentation.Views.Select(v => v.Key).Should().Equal("review", "setup-evidence", "skolenaervaer");
         IntegrationReviewPrerunPresentation.ViewsFor(_ => false, "review").Select(v => v.Key).Should().Equal(["review", "setup-evidence"], "the Skolenærvær tab only when the project has the pack");
         IntegrationReviewPrerunPresentation.ViewsFor(_ => true, "review").Select(v => v.Key).Should().Equal("review", "setup-evidence", "skolenaervaer");
@@ -229,7 +238,7 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         IntegrationReviewPrerunPresentation.ResolveView(requested).Should().Be(IntegrationReviewPrerunPresentation.ReviewView);
         Arrange();
         var cut = Open(requested);
-        cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page");
+        cut.Find("[data-testid=iqr-extra-review]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid=iqr-group-coverage]").HasAttribute("hidden").Should().BeFalse();
         cut.Find("[data-testid=iqr-group-coverage] [data-testid=iqr-subject-name]").TextContent.Should().Be("Portal – report intake");
     }
@@ -240,10 +249,14 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         Arrange();
         var cut = Open();
         var landing = cut.Find("[data-testid=iqr-group-coverage] [data-testid=iqr-review-landing]");
-        foreach (var id in new[] { "iqr-run-decision", "iqr-steps", "iqr-subject", "iqr-light", "iqr-readiness", "iqr-run" })
+        foreach (var id in new[] { "iqr-run-decision", "iqr-steps", "iqr-subject", "iqr-light", "iqr-readiness" })
             landing.QuerySelector($"[data-testid={id}]").Should().NotBeNull($"{id} (formerly on Overview) is part of the Review landing");
-        var ids = cut.FindAll("[data-testid=iqr-group-coverage] [data-testid]").Select(e => e.GetAttribute("data-testid")).ToList();
-        ids.IndexOf("iqr-review-landing").Should().BeLessThan(ids.IndexOf("iqr-domain-readiness"), "the landing comes first, the review areas below it");
+        cut.Find("[data-testid=iqr-run]").Should().NotBeNull("the shared template owns the one action");
+        var templateOrder = new[] { "iqr-readiness-card", "iqr-run", "iqr-group-coverage" }
+            .Select(id => cut.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
+        templateOrder.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder("the shared template places readiness and action before review results");
+        new[] { "iqr-readiness-card", "iqr-domain-readiness", "iqr-run", "iqr-group-coverage", "iqr-review-landing" }
+            .Select(id => Position(cut, id)).Should().BeInAscendingOrder("readiness, setup, action, then review results");
         cut.Find("[data-testid=iqr-decision-details]").GetAttribute("href").Should().EndWith("#iqr-domains-heading", "readiness details are on the same view");
         cut.FindAll("[data-testid=iqr-result]").Should().BeEmpty();
 
@@ -330,8 +343,8 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         _api.Readiness = _api.Readiness! with { Subjects = [.. _api.Readiness!.Subjects, second] };
         var cut = Open();
         // Each integration with its type, and the environment-wide review only as an explicit last choice.
-        cut.FindAll("[data-testid=iqr-subject-select] option").Select(o => o.TextContent).Should().Equal("Portal – report intake · HTTP/API", "Period closed · Service Bus", "All enabled integrations (environment-wide review)");
-        cut.Find("[data-testid=iqr-subject-select] select").Change("dev:sb:closed");
+        cut.FindAll("[data-testid=iqr-subject-selector] option").Select(o => o.TextContent).Should().Equal("Portal – report intake · HTTP/API", "Period closed · Service Bus", "All enabled integrations (environment-wide review)");
+        cut.Find("[data-testid=iqr-subject-selector]").Change("dev:sb:closed");
         cut.Find("[data-testid=iqr-subject-name]").TextContent.Should().Be("Period closed");
     }
 
@@ -365,16 +378,16 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         _api.ScopeRequests.Last().Should().Be(IntakeId, "without a choice the first integration is reviewed — never a silent environment-wide mix");
         cut.Find("[data-testid=iqr-review-scope]").TextContent.Should().StartWith("Review scope: Portal – report intake · HTTP/API").And.NotContain("Service Bus");
 
-        cut.Find("[data-testid=iqr-subject-select] select").Change("dev:sb:closed");
+        cut.Find("[data-testid=iqr-subject-selector]").Change("dev:sb:closed");
         _api.ScopeRequests.Last().Should().Be("dev:sb:closed", "switching recomputes the plan from the backend");
         cut.Find("[data-testid=iqr-review-scope]").TextContent.Should().StartWith("Review scope: Period closed · Service Bus").And.NotContain("HTTP/API");
         cut.Find("[data-testid=iqr-review-scope]").GetAttribute("data-scope").Should().Be("dev:sb:closed");
 
-        cut.Find("[data-testid=iqr-subject-select] select").Change("all");
+        cut.Find("[data-testid=iqr-subject-selector]").Change("all");
         _api.ScopeRequests.Last().Should().BeNull("the environment-wide review is an explicit choice");
         cut.Find("[data-testid=iqr-review-scope]").TextContent.Should().StartWith("Review scope: all 2 enabled integrations (environment-wide review)");
 
-        cut.Find("[data-testid=iqr-subject-select] select").Change("dev:sb:closed");
+        cut.Find("[data-testid=iqr-subject-selector]").Change("dev:sb:closed");
         cut.Find("[data-testid=iqr-run]").Click();
         _api.RunScopes.Last().Should().Be("dev:sb:closed", "the run reviews the selected integration only");
     }

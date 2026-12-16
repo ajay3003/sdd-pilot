@@ -520,17 +520,20 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
     // ── 2026-12-06: AQR and Contract Testing split — which page when, About this page, stored contract version chosen in Contract Testing ──
 
     [Fact]
-    public void ContractChecks_IsTheFourthTab_WithATooltip_AndRendersContractTestingInside()
+    public void ContractChecks_AndRunAs_AreTabsWithTooltips()
     {
         var page = Landing(authenticated: true);
         page.FindAll("[data-testid=aqr-which-page]").Should().BeEmpty("2026-12-11: Contract Testing is a tab, not another page");
         page.FindAll("[data-testid=aqr-contract-testing]").Should().BeEmpty();
         var tabs = page.FindAll("[data-testid=aqr-extras] a[data-key]");
-        tabs.Select(t => t.GetAttribute("data-key")).Should().Equal("review", ApiTestPlansPresentation.ViewId, ApiReviewCheckedPresentation.ViewId, ContractChecks.ViewId);
-        var contracts = tabs.Last();
+        tabs.Select(t => t.GetAttribute("data-key")).Should().Equal("review", ApiTestPlansPresentation.ViewId, ApiReviewCheckedPresentation.ViewId, ContractChecks.ViewId, ApiTestPlansPresentation.RunAsViewId);
+        var contracts = tabs.Single(t => t.GetAttribute("data-key") == ContractChecks.ViewId);
         contracts.TextContent.Should().Contain("Contract checks");
         contracts.GetAttribute("href").Should().Be("/api-quality-review?view=contracts");
         contracts.GetAttribute("title").Should().Be(ContractChecks.TabTooltip);
+        var runAs = tabs.Single(t => t.GetAttribute("data-key") == ApiTestPlansPresentation.RunAsViewId);
+        runAs.TextContent.Should().Contain("Kjør som");
+        runAs.GetAttribute("href").Should().Contain($"plan={ApiTestPlansPresentation.Kode67PlanKey}");
         tabs.Should().OnlyContain(t => !string.IsNullOrWhiteSpace(t.GetAttribute("title")), "every tab says what it does");
     }
 

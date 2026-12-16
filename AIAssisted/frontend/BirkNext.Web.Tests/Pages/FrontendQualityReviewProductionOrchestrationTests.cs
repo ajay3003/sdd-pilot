@@ -45,8 +45,7 @@ public sealed class FrontendQualityReviewProductionOrchestrationTests : BunitCon
         Services.AddSingleton(Mock.Of<IFrontendQualityEngineStatusApiService>());
 
         var component = Render<FrontendQualityReview>();
-        var runButton = component.FindAll("button")
-            .Single(button => button.TextContent.Contains("Run Frontend Quality Review", StringComparison.Ordinal));
+        var runButton = component.Find("[data-testid=fqr-run]");
 
         await component.InvokeAsync(() => runButton.Click());
 

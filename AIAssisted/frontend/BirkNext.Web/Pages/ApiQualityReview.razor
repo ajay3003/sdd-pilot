@@ -36,13 +36,18 @@
         var targetSummary = _context is null ? null : ApiReviewPresentation.TargetSummary(_context, _capabilities, _targets);
         var targetReviews = ApiReviewPreRunPresentation.TargetReviews(_targets, _selected, access.Availability, _schemaArtifacts, _history?.LastReport, _contractBindings);
         // 2026-12-13: the tool readiness (kit ReadinessCard above Run + ReadinessPill in the title row), from the same read-only assessment.
-        var toolReadiness = ToolReadinessPresentation.ApiQualityReview(readiness, _evaluated, _assessing, _assessmentError,
+        var reviewToolReadiness = ToolReadinessPresentation.ApiQualityReview(readiness, _evaluated, _assessing, _assessmentError,
             readiness.Level == ApiReviewReadinessLevel.Blocked ? ApiReviewPreRunPresentation.Blockers(targetReviews) : [], _readinessCheckedAt,
             // 2026-12-13: public calls only, on an environment not known to be public (effective sign-in requirement): a limit, with the fix.
             signIn: _context is null ? null : BirkNext.Readiness.ReadinessFacts.SignIn(
                 ToolReadinessPresentation.EffectiveSignInRequired(_context.ActiveProfileOrNull, ServiceProvider.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService),
                 signInConfigured: _capabilities?.AuthenticatedApi == true, publicOnly: _capabilities?.AuthenticatedApi != true,
                 ApiReviewRunEligibility.AuthenticationHref(_context.ActiveProfile.Id), "calls"));
+        var toolReadiness = _pageView == ContractChecks.ViewId
+            ? _contractTabReadiness ?? ReadinessReport.Checking("Checking contract test prerequisites.")
+            : _pageView == ApiTestPlansPresentation.RunAsViewId
+                ? _runAsTabReadiness ?? ReadinessReport.Checking("Checking Kjør som prerequisites.")
+                : reviewToolReadiness;
     }
     <ReviewPage Title="API Quality Review" Evidence="@ApiQualityReviewFindings.EvidenceBadges(_report)"
                 Purpose="Review API behavior, security, contracts, errors, and response timing."
@@ -443,7 +448,7 @@
     @if (_pageView == ContractChecks.ViewId)
     {
         @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing lives here; its own sub-view is ?cview=. *@
-        <BirkNext.Web.Pages.ContractTesting />
+        <BirkNext.Web.Pages.ContractTesting ReadinessChanged="OnContractReadinessChanged" />
     }
     else if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
     {
@@ -462,6 +467,12 @@
         {
             <p class="page-lead" data-testid="aqr-automation-no-environment">Choose a Target Environment first: automatic runs resend the calls captured in it.</p>
         }
+    }
+    else if (_pageView == ApiTestPlansPresentation.RunAsViewId)
+    {
+        var runAsProfileId = _context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId;
+        <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@runAsProfileId" Profile="@(_context?.ActiveProfileOrNull ?? _automationProfile)"
+                                                    RunAsOnly="true" ReadinessChanged="OnRunAsReadinessChanged" />
     }
     else
     {
@@ -1005,13 +1016,18 @@
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     private string _pageView = "review";
     private string? _pageViewFrom;
+    private ReadinessReport? _contractTabReadiness;
+    private ReadinessReport? _runAsTabReadiness;
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
         [new("review", "Review real calls", IconName.MagnifyingGlass, Href: "/api-quality-review", Tip: "Judges the calls the app really made in the selected Target Environment: security, errors and response times."),
          new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}", Tip: "Runs testplan API cases automatically by resending captured calls."),
          // 2026-12-10 (user: «Testplans checked by API review»): cases proved by the review's own checks (US 52854); results recorded per run.
          new(BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId, "Testplans checked by API review", IconName.ShieldCheckmark, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId}", Tip: "Testplan cases that the review's own checks prove, with the result of each run."),
          // 2026-12-11 (user: «build it as AQR tab»): Contract Testing became this tab; /api-quality-review/contracts redirects here.
-         new(ContractChecks.ViewId, "Contract checks", IconName.Code, Href: "/" + ContractChecks.Base, Tip: ContractChecks.TabTooltip)];
+         new(ContractChecks.ViewId, "Contract checks", IconName.Code, Href: "/" + ContractChecks.Base, Tip: ContractChecks.TabTooltip),
+         new(ApiTestPlansPresentation.RunAsViewId, "Kjør som", IconName.Person,
+             Href: $"/api-quality-review?view={ApiTestPlansPresentation.RunAsViewId}&plan={ApiTestPlansPresentation.Kode67PlanKey}",
+             Tip: "Check Kode 6/7 case readiness and sign-in before running as a case handler.")];
     /// <summary>A captured call opened from Endpoint Discovery ("Check this call in API Quality Review").</summary>
     [SupplyParameterFromQuery(Name = "call")] public string? CallParam { get; set; }
     private string? _seenFocusCall => CallParam;
@@ -1125,7 +1141,7 @@
 
     protected override void OnParametersSet()
     {
-        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId || ViewParam == ContractChecks.ViewId ? ViewParam : "review"; }
+        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId || ViewParam == ContractChecks.ViewId || ViewParam == ApiTestPlansPresentation.RunAsViewId ? ViewParam : "review"; }
         var fromUrl = Tabs.FirstOrDefault(t => string.Equals(t, TabParam, StringComparison.OrdinalIgnoreCase)) ?? "Overview";
         if (_urlTab != fromUrl) { _tab = fromUrl; _urlTab = fromUrl; }
     }
@@ -1134,7 +1150,22 @@
     {
         if (!PageViews.Any(tab => tab.Key == view)) return;
         _pageView = view;
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("view", view == "review" ? null : view));
+        var uri = Navigation.GetUriWithQueryParameter("view", view == "review" ? null : view);
+        if (view == ApiTestPlansPresentation.RunAsViewId)
+            uri = Navigation.GetUriWithQueryParameter("plan", ApiTestPlansPresentation.Kode67PlanKey);
+        Navigation.NavigateTo(uri);
+    }
+
+    private Task OnContractReadinessChanged(ReadinessReport report)
+    {
+        _contractTabReadiness = report;
+        return Task.CompletedTask;
+    }
+
+    private Task OnRunAsReadinessChanged(ReadinessReport report)
+    {
+        _runAsTabReadiness = report;
+        return Task.CompletedTask;
     }
 
     /// <summary>Writes the result tab to the URL after the user changes it (replace: no history entry per click; other parameters are kept).</summary>

@@ -166,7 +166,7 @@
     "Pages/IntegrationJourneys.razor": 2,
     "Pages/IntegrationQualityReview.razor": 4,
     "Pages/IntegrationSuiteDetail.razor": 1,
-    "Pages/IntegrationSuitesPage.razor": 3,
+    "Pages/IntegrationSuitesPage.razor": 2,
     "Pages/IntegrationTopologyPage.razor": 6,
     "Pages/ManualTestingDiscover.razor": 5,
     "Pages/ManualTestingPlan.razor": 5,
@@ -174,6 +174,7 @@
     "Pages/ObservedJourneyPanel.razor": 1,
     "Pages/ParquetViewer.razor": 4,
     "Pages/PerformanceTestReview.razor": 8,
+    "Pages/PipelineReview.razor": 9,
     "Pages/ProjectImport.razor": 5,
     "Pages/QualityReview.razor": 5,
     "Pages/SampleProjects.razor": 1,
@@ -187,8 +188,7 @@
     "Pages/TestDataPage.razor": 3,
     "Pages/TestPlanSuggestions.razor": 20,
     "Pages/UiTestAutomationPlans.razor": 3,
-    "Pages/WorkspaceTransfer.razor": 1,
-    "Pages/PipelineReview.razor": 9
+    "Pages/WorkspaceTransfer.razor": 1
   },
   "g3-paragraphs": {
     "Pages/Admin/SystemSettings.razor": 11,
@@ -205,7 +205,7 @@
     "Pages/FrontendQualityReview.razor": 17,
     "Pages/ImplementationReview.razor": 8,
     "Pages/IntegrationQualityReview.razor": 31,
-    "Pages/IntegrationSuitesPage.razor": 21,
+    "Pages/IntegrationSuitesPage.razor": 20,
     "Pages/IntegrationTopologyPage.razor": 13,
     "Pages/ManualTesting.razor": 12,
     "Pages/ManualTestingDeveloperReview.razor": 3,
@@ -332,8 +332,7 @@
     "Shared/Components/Results/ShowMore.razor": 2
   },
   "g5-icon-only-without-name": {},
-  "g6-repeated-readiness": {
- },
+  "g6-repeated-readiness": {},
   "g6-success-summary": {},
   "g6b-own-prerequisites": {
     "Components/Admin/SettingsOverview.razor": 1,
@@ -353,13 +352,12 @@
     "Components/MessageVerificationPanel.razor": 1,
     "Components/PerformanceScenarioSteps.razor": 1,
     "Components/ProjectSetupPanel.razor": 1,
-    "Components/SkoleNaervaerPack.razor": 4,
+    "Components/SkoleNaervaerPack.razor": 2,
     "Components/TechnicalDashboard.razor": 1,
     "Components/TestDataTesterReadiness.razor": 1,
     "Pages/AiGeneratedCodeReview.razor": 1,
     "Pages/CriticalE2ESuggestions.razor": 1,
     "Pages/IntegrationSuiteDetail.razor": 1,
-    "Pages/IntegrationSuitesPage.razor": 2,
     "Pages/ParquetViewer.razor": 2,
     "Pages/TaskToSpecAlignment.razor": 2
   },
@@ -368,10 +366,8 @@
     "Pages/AiGeneratedCodeReview.razor": 1,
     "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
-    "Pages/IntegrationSuitesPage.razor": 1,
     "Pages/ParquetViewer.razor": 1,
-   "Pages/QualityReview.razor": 1,
-    "Pages/SchemaStudio.razor": 1,
+    "Pages/QualityReview.razor": 1,
     "Pages/TaskToSpecAlignment.razor": 1,
     "Pages/TestCoverageReview.razor": 1
   },

@@ -28,6 +28,9 @@ public sealed class SchemaStudioPageTests : BunitContext
         var page = Render<SchemaStudio>();
 
         Assert.Contains("Schema Studio", page.Markup);
+        Assert.Contains("ss-readiness-pill", page.Markup);
+        Assert.Contains("ss-readiness-card", page.Markup);
+        Assert.Contains("Choose or import an XSD package", page.Markup);
         Assert.Contains("Choose one or more .xsd files", page.Markup);
         Assert.Contains("Choose an XSD ZIP package", page.Markup);
         Assert.Contains("Start with schema evidence", page.Markup);

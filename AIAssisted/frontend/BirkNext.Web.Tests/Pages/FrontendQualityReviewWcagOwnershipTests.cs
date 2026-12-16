@@ -37,7 +37,7 @@ public sealed class FrontendQualityReviewWcagOwnershipTests : BunitContext
     private async Task<IRenderedComponent<FrontendQualityReview>> RunReview()
     {
         var page = Render<FrontendQualityReview>();
-        var run = page.FindAll("button").Single(b => b.TextContent.Contains("Run Frontend Quality Review", StringComparison.Ordinal));
+        var run = page.Find("[data-testid=fqr-run]");
         await page.InvokeAsync(() => run.Click());
         return page;
     }

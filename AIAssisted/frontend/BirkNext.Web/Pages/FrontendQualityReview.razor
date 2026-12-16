@@ -361,7 +361,9 @@
                     }
                     @if (_runNotStartedReason is { } notStarted)
                     {
-                        <Alert Severity="AlertSeverity.Danger" data-testid="fqr-run-not-started">@notStarted</Alert>
+                        <Alert Severity="AlertSeverity.Danger" data-testid="fqr-run-not-started">@notStarted <a href="/admin/system-settings?section=target-environments">Open Target Environments</a>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="fqr-run-not-started-dismiss" OnClick="() => _runNotStartedReason = null">Dismiss</Button>
+                        </Alert>
                     }
                 </div>
             }
@@ -1780,8 +1782,8 @@
             // The run attempt itself is reported, not only the landing configuration state: the
             // active target changed or disappeared between landing and clicking Run.
             _runNotStartedReason = _context.ActiveTargetError is { Length: > 0 } error
-                ? $"{error} Select a Target Environment and choose Set as Active."
-                : "The active Target Environment has no Frontend URL. Save a valid Frontend URL before running the review.";
+                ? $"Review not started: {error} Select a Target Environment and choose Set as Active."
+                : "Review not started: the active Target Environment has no Frontend URL. Save a valid Frontend URL before running the review.";
             _running = false;
             _access = null;
             _caps = null;

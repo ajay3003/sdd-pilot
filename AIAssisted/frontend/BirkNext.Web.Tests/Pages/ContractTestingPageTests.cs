@@ -1,7 +1,9 @@
 using System.Globalization;
 using BirkNext.ContractTesting;
 using BirkNext.ExecutionEvidence;
+using BirkNext.Readiness;
 using BirkNext.SourceDomains;
+using BirkNext.Ui;
 using BirkNext.Web.Models;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
@@ -354,6 +356,7 @@ public sealed class ContractTestingPageTests : BunitContext
     }
 
     private readonly Api _api = new();
+    private ReadinessReport? _engineReadiness;
     private readonly FrontendAnalysisContext _context = new()
     {
         ActiveProfile = new FrontendAnalysisProfile { Id = "local-synthetic", Name = "Local synthetic", EnvironmentType = FrontendEnvironmentType.Local }, TargetUrl = "http://localhost:5288/",
@@ -371,7 +374,8 @@ public sealed class ContractTestingPageTests : BunitContext
     private IRenderedComponent<BirkNext.Web.Pages.ContractTesting> Open(string query)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(BirkNext.Web.Services.ContractChecks.Link(query));
-        var page = Render<BirkNext.Web.Pages.ContractTesting>();
+        var page = Render<BirkNext.Web.Pages.ContractTesting>(parameters => parameters
+            .Add(component => component.ReadinessChanged, EventCallback.Factory.Create<ReadinessReport>(this, report => _engineReadiness = report)));
         page.WaitForAssertion(() => page.Find("[data-testid=ct-page]").GetAttribute("aria-busy").Should().Be("false"));
         return page;
     }
@@ -807,9 +811,11 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Tests_name_what_stops_them_from_running_grouped_by_area()
     {
         var page = Open("?contract=children-api&cview=tests");
-        var blockers = page.FindAll("[data-testid=ct-blocker]");
-        blockers.Select(b => b.GetAttribute("data-area")).Should().Equal("Target Environment", "Test Data");
-        blockers[1].TextContent.Should().Contain("1 test(s)").And.Contain("Select a dataset that provides id");
+        page.WaitForAssertion(() => _engineReadiness?.Evaluation.Facts.Any(fact => fact.Label == "Select contract tests to run").Should().BeTrue());
+        _engineReadiness!.Evaluation.State.Should().Be(BirkNext.Readiness.ReadinessState.NotReady);
+        page.FindAll("[data-testid=ct-test-row]").Single(row => row.GetAttribute("data-op")!.StartsWith("GET", StringComparison.Ordinal))
+            .QuerySelector("[data-testid=ct-test-select]")!.Change(true);
+        page.WaitForAssertion(() => _engineReadiness!.Evaluation.Blockers.Any(fact => fact.Label == "Test Data" && fact.Detail!.Contains("Select a dataset that provides id", StringComparison.Ordinal)).Should().BeTrue());
         page.Find("[data-testid=ct-test-search]").Input("POST");
         page.FindAll("[data-testid=ct-test-row]").Should().ContainSingle().Which.GetAttribute("data-op").Should().Be("POST /children");
     }

@@ -68,10 +68,10 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run   own list (pre-run panel)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
-  Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   own list (Resolve Readiness, blockers)   needed   ReadinessPage migration — remaining pages  
+  Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   engine (project, sources, suite blockers, test target)   yes   migrated (ReadinessPage migration — remaining pages)  
   AI Change Review   `Pages/AIChangeAuditor.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages  
-  Schema Studio   `Pages/SchemaStudio.razor`   Run tests, Generate library   none   needed   ReadinessPage migration — remaining pages  
+  Schema Studio   `Pages/SchemaStudio.razor`   Run tests, Generate library   engine (package selected, local analysis, dependency limits)   yes   migrated (ReadinessPage migration — remaining pages)  
   Integration Topology   `Pages/IntegrationTopologyPage.razor`   Discover   engine (target, topology service, input coverage and eligible OpenAPI targets)   yes   ReadinessPage migration — remaining pages
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   none   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
   Change Review   `Pages/ChangeReview.razor`   Decide per change   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages

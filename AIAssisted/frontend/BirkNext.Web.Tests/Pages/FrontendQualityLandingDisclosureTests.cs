@@ -143,11 +143,10 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         decide.QuerySelector("[data-testid=fqr-target-summary]").Should().NotBeNull();
         decide.QuerySelector("[data-testid=fqr-readiness]").Should().NotBeNull();
         // 2026-12-13: the engines (step 2) and the review access (step 3) set up or explain the run, so they are in it too — above Run.
-        var all = decide.QuerySelectorAll("[data-testid]").ToList();
-        var run = all.FindIndex(e => e.GetAttribute("data-testid") == "fqr-run-bar");
-        run.Should().BeGreaterThan(0);
         foreach (var id in new[] { "fqr-capabilities", "fqr-coverage" })
-            all.FindIndex(e => e.GetAttribute("data-testid") == id).Should().BeInRange(0, run - 1, $"{id} is in the decision area, before Run");
+            decide.QuerySelector($"[data-testid={id}]").Should().NotBeNull($"{id} is in the decision area");
+        page.Markup.IndexOf("data-testid=\"fqr-run-bar\"", StringComparison.Ordinal)
+            .Should().BeGreaterThan(page.Markup.IndexOf("data-testid=\"fqr-decide\"", StringComparison.Ordinal), "the shared template places the action after setup");
     }
 
     // 3, 6. Readiness is stated once, at review level, and nowhere else at that prominence.
@@ -169,7 +168,7 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         var page = Page();
 
         var run = page.Find("[data-testid=fqr-run-bar] [data-testid=fqr-run]");
-        run.TextContent.Trim().Should().Be("Run Frontend Quality Review");
+        run.TextContent.Trim().Should().Be("Run review");
         run.HasAttribute("disabled").Should().BeFalse();
         // It is not inside any disclosure body.
         run.Closest(".disclosure-body").Should().BeNull();

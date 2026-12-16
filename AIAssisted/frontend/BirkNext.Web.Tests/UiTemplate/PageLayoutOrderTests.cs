@@ -20,7 +20,6 @@ public sealed class PageLayoutOrderTests
         { "Pages/ContractTesting.razor", ["data-testid=\"ct-signins\"", "@RunOptions()\n            <div class=\"ct-row ct-runbar\" data-testid=\"ct-runbar\">", "data-testid=\"ct-test-table\""] },
         { "Pages/IntegrationQualityReview.razor", ["<ReviewPage Title=\"Integration Quality Review\"", "<Scope>", "@ReviewCoverage(readiness, profile)", "</Scope>", "<Action Context=\"action\">", "data-testid=\"iqr-run\"", "</Action>", "<Extras>", "<History>", "</ReviewPage>"] },
         { "Components/SkoleNaervaerPack.razor", ["data-testid=\"snt-default-setup\"", "data-testid=\"snt-real-calls\"", "data-testid=\"snt-run-bar\"", "data-testid=\"snt-quickrun-message\"", "data-testid=\"snt-dry-run\""] },
-        { "Components/SkoleNaervaerPack.razor", ["@PrerequisiteDetails(view)\n                    <section", "data-testid=\"snt-education-run\""] },
         { "Components/SkoleNaervaerPack.razor", ["@RapportmottakDetails(view)\n                        @RapportmottakAction(view)", "TestId=\"snt-rapport-run\""] },
         { "Pages/PerformanceTestReview.razor", ["TestId=\"pt-guided-setup\"", "data-testid=\"pt-readiness-cta\""] },
         { "Pages/PerformanceTestReview.razor", ["<ReviewPage Title=\"Performance Test Review\"", "    <Scope>", "    </Scope>", "    <Action Context=\"action\">", "    </Action>", "    <History>", "    </ReviewPage>"] },
