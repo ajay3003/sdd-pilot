@@ -62,10 +62,10 @@ public sealed class RelationshipReviewFindingsTests
             RelationResolution.Ambiguous, RelationResolution.Ambiguous, CorrelationConfidence.High, "identity/1", "1", [], "fingerprint",
             "Two declarations disagree.", RelationReviewState.Conflict, null, true);
         return new ReviewItemView("item-1", ReviewItemKind.Decision, ReviewItemType.IdentityConflict, 0, "Two declarations disagree.",
-            ReviewTargetKind.Relation, relation.RelationKey, relation, null, source, [], "identity/1", "1", "Pending", interpretation, now);
+            ReviewTargetKind.Relation, relation.RelationKey, relation, null, source, [], "identity/1", "1", "Pending", interpretation, now, null);
     }
 
     private static CanonicalSummaryView Summary(Guid interpretation, int decisions) =>
         new("qa", interpretation, DateTimeOffset.UtcNow, [], new Dictionary<string, int>(), new Dictionary<string, int>(), 0, 0, decisions, 0,
-            new CanonicalContractCounts(0, 0, 0, 0, 0), [], [], [], decisions, 0);
+            new CanonicalContractCounts(0, 0, 0, 0, 0), [], [], decisions, 0);
 }

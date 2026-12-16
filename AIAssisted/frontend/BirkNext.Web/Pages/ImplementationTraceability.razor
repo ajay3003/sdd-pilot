@@ -81,12 +81,12 @@
                         Title="The organization, token and project every Azure DevOps feature uses" data-testid="ct-open-settings">Open Azure DevOps settings</Button>
             }
         </EmptyActions>
-        @if (!_gitHubCode && _report is { } loaded)
-        {
-            <SourceLine>
+        <SourceLine>
+            @if (!_gitHubCode && _report is { } loaded)
+            {
                 <span data-testid="it-source">@loaded.Tasks.Count work item@(loaded.Tasks.Count == 1 ? "" : "s") loaded from @loaded.Source@(string.IsNullOrEmpty(loaded.StatusMessage) ? "" : $" · {loaded.StatusMessage}")</span>
-            </SourceLine>
-        }
+            }
+        </SourceLine>
         <Notices>
             <p class="it-boundary" data-testid="ct-boundary">Change provenance shows which code changed; it does not prove that a requirement is correctly implemented.
                 <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="implementation-review" Title="Source-backed evidence, without Azure DevOps">Implementation Evidence Review</Button></p>
@@ -101,15 +101,15 @@
                 <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="it-error">@_errorMessage</Alert>
             }
         </Notices>
-        @if (_report is not null && !_gitHubCode)
-        {
-            <Toolbar>
+        <Toolbar>
+            @if (_report is not null && !_gitHubCode)
+            {
                 @* 2026-12-13 layout rule: «Export HTML» exports the report, so it sits at the top of the report. *@
                 <div class="it-report-actions" data-testid="it-report-actions">
                     <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtml" Title="Download this report as an HTML file" data-testid="it-export-html">Export HTML</Button>
                 </div>
-            </Toolbar>
-        }
+            }
+        </Toolbar>
         <ChildContent>
             @if (_gitHubCode)
             {

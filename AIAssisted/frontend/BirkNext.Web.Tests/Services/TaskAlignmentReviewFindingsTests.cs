@@ -36,7 +36,7 @@ public sealed class TaskAlignmentReviewFindingsTests
         {
             TotalTasks = 1,
             Findings = [Finding("T-3", AlignmentStatus.Linked, AlignmentRisk.Low)],
-        })).State.Should().Be(ReadinessState.Ready, "a classified clean task and full coverage may be green");
+        })).State.Should().Be(BirkNext.Readiness.ReadinessState.Ready, "a classified clean task and full coverage may be green");
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class TaskAlignmentReviewFindingsTests
         var coverage = TaskAlignmentReviewFindings.Coverage(new AlignmentReport());
 
         coverage.Should().NotBeNull();
-        ReviewFindings.Summarize([], coverage).State.Should().Be(ReadinessState.ReadyWithLimits);
+        ReviewFindings.Summarize([], coverage).State.Should().Be(BirkNext.Readiness.ReadinessState.ReadyWithLimits);
     }
 
     private static TaskFinding Finding(string id, AlignmentStatus status, AlignmentRisk risk) => new()

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using BirkNext.ExecutionEvidence;
 using BirkNext.Parquet;
+using BirkNext.Readiness;
+using BirkNext.Ui;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -13,6 +15,13 @@ public partial class ParquetViewer
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly (string Key, string Label)[] Areas = [("overview", "Quality Overview"), ("validation", "Validation"), ("explore", "Explore & Compare"), ("evidence", "Evidence & History")];
+    private static readonly IReadOnlyList<Tabs.TabItem> AreaTabs = [.. Areas.Select(a => new Tabs.TabItem(a.Key, a.Label, Tip: a.Key switch
+    {
+        "overview" => "Review the selected file and its dataset contract.",
+        "validation" => "Run checks and review requirements and schema compatibility.",
+        "explore" => "Inspect rows, profile columns, and compare a baseline.",
+        _ => "Save evidence and review earlier results.",
+    }))];
     private static readonly (ParquetRuleKind Kind, string Label)[] EditorKinds =
     [
         (ParquetRuleKind.NotNull, "Required (never empty)"), (ParquetRuleKind.RequiredWhen, "Required when another column has a value"), (ParquetRuleKind.Unique, "Unique (one or more columns)"),
@@ -64,6 +73,44 @@ public partial class ParquetViewer
     private DateOnly? _runFrom;
     private Guid? _runId, _deleteId;
     private bool _manual, _busy;
+
+    private ReadinessReport ReadinessNow
+    {
+        get
+        {
+            var facts = new List<ReadinessFact>();
+            if (_current is null)
+            {
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Open a Parquet file"));
+            }
+            else
+            {
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Dataset file opened"));
+                if (_association is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Definition, "Dataset contract", _discovery is { Candidates.Count: > 0 } ? "choose a match" : "not available; only file-level checks can run"));
+                else if (_association.ReviewStatus != "Confirmed")
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Definition, "Contract association", "confirmation is still needed"));
+                else
+                    facts.Add(ReadinessFact.Ok(ReadinessAreas.Definition, "Contract association confirmed"));
+
+                if (_result?.Validation is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Validation result", "not run yet"));
+                else
+                    facts.Add(ReadinessFact.Ok(ReadinessAreas.Evidence, "Validation result available"));
+                var waiting = _rules.Count(r => r.Review == RuleReviewState.NeedsReview);
+                if (waiting > 0)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Definition, "Business rules", $"{waiting} need approval before they can run"));
+                if (_association is not null && _manifest is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Delivery manifest", "not attached; manifest checks are not assessed"));
+                if (_profileId is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Target, "Target Environment", "not selected; evidence cannot be saved"));
+                if (_runId is null)
+                    facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Execution run", "not linked; end-to-end evidence is not assessed"));
+            }
+            return ReadinessReport.Evaluate(facts, new ReadinessLines(
+                Ready: "The dataset review is ready.", Limits: "Dataset review", NotReady: "Open a Parquet file."));
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -145,6 +192,8 @@ public partial class ParquetViewer
         if (area == "explore" && _exploreView == "data" && _rows is null) await LoadRowsAsync(0);
         Nav.NavigateTo(Nav.GetUriWithQueryParameter("area", area), replace: true);
     }
+
+    private Task SelectAreaAsync(string area) => GoAsync(area);
 
     // ── Contract ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -549,17 +598,6 @@ public partial class ParquetViewer
             case "Review findings": _area = "validation"; _validationView = _rules.Any(r => r.Review == RuleReviewState.NeedsReview) ? "rules" : "requirements"; break;
             default: await GoAsync("evidence"); break;
         }
-    }
-
-    private IEnumerable<string> Prerequisites()
-    {
-        if (_association is null) yield return _discovery is { Candidates.Count: > 0 } ? "Choose the dataset contract this file must satisfy." : "No dataset contract is available: requirement coverage cannot be assessed.";
-        else if (_association.ReviewStatus != "Confirmed") yield return "Confirm the contract association.";
-        var waiting = _rules.Count(r => r.Review == RuleReviewState.NeedsReview);
-        if (waiting > 0) yield return $"{waiting} generated business rule(s) await a test lead's approval.";
-        if (_association is not null && _manifest is null) yield return "No delivery manifest attached: manifest checks are not assessed.";
-        if (_profileId is null) yield return "No Target Environment selected: evidence cannot be saved.";
-        yield return "Link an execution run when saving evidence to assess end-to-end evidence.";
     }
 
     private ParquetRuleResult? Result(string ruleId) => _result?.Validation?.Results.FirstOrDefault(r => r.RuleId == ruleId);

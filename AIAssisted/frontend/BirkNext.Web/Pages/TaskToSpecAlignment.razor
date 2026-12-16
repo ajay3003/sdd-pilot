@@ -209,7 +209,7 @@
                                 var key = "a-" + result.TaskId;
                                 var expanded = _expandedFindings.Contains(key);
                                 <li class="ir-row" data-status="@result.Status" data-testid="ir-row">
-                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" OnClick="() => ToggleFinding(key)">
+                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="@($"ir-detail-{key}")" OnClick="() => ToggleFinding(key)">
                                         <span class="ir-task-id">@result.TaskId</span>
                                         <span class="ir-row-title">@result.Title</span>
                                         <span class="ir-row-meta">
@@ -338,7 +338,7 @@
                                 var key = "r-" + result.TaskId;
                                 var expanded = _expandedFindings.Contains(key);
                                 <li class="ir-row" data-priority="@result.ImpactLevel" data-testid="ir-risk-row">
-                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" OnClick="() => ToggleFinding(key)">
+                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="@($"ir-detail-{key}")" OnClick="() => ToggleFinding(key)">
                                         <span class="ir-task-id">@result.TaskId</span>
                                         <span class="ir-row-title">@result.Title</span>
                                         <span class="ir-row-meta">
@@ -883,7 +883,7 @@
 
     private RenderFragment PriorityCard(string key, int count, string label, string hint) => __builder =>
     {
-        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--priority" data-priority="@key" data-testid="ir-priority-@key.ToLowerInvariant()"
+        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--priority" data-priority="@key" data-testid="@($"ir-priority-{key.ToLowerInvariant()}")"
                 Pressed="@(_activeImpactFilter == key)" OnClick="() => SetImpactFilter(key)">
             <span class="ir-card-value">@count</span>
             <span class="ir-card-label">@label</span>

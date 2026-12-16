@@ -1,6 +1,9 @@
 @page "/parquet-viewer"
 @using BirkNext.Parquet
 @using BirkNext.ExecutionEvidence
+@using BirkNext.Reviews
+@using BirkNext.Ui
+@using BirkNext.Web.Services
 @inject IParquetApiService Api
 @inject IExecutionEvidenceApiService Runs
 @inject IFrontendAnalysisContextFactory ContextFactory
@@ -8,108 +11,96 @@
 @inject NavigationManager Nav
 @implements IAsyncDisposable
 
-<PageTitle>Parquet Quality Review · BirkNext</PageTitle>
+<PageTitle>Parquet Quality Review</PageTitle>
 
 @* Parquet Quality Review. A file is opened into a temporary, expiring session (the original is never changed); a dataset contract from an imported
    Source Analysis snapshot drives generated rules; schema, data, business rules and end-to-end evidence are separate results. Every figure comes from
    the backend; saved evidence never holds row values. *@
-<div class="pq" data-testid="pq-page">
-    <header class="pq-head">
-        <div class="pq-title">
-            <h1>Parquet Quality Review</h1>
-            <span class="pq-sub">Contract-driven validation of Parquet datasets</span>
-        </div>
-        @if (_current is { } f)
-        {
-            <div class="pq-source" data-testid="pq-source" aria-label="Open file">
-                <div class="pq-source-main">
-                    <strong class="pq-wrap" data-testid="pq-name">@f.FileName</strong>
-                    <span class="pq-context">Local file · @Bytes(f.SizeBytes) · <span data-testid="pq-rows">@f.Rows.ToString("N0", Inv)</span> rows · @f.Columns.Count columns · session until @Utc(f.ExpiresAt)</span>
-                </div>
-                <span class="pq-pill @(_association is null ? "pq-pill-neutral" : _association.ReviewStatus == "Confirmed" ? "pq-pill-pass" : "pq-pill-warn")" data-testid="pq-contract-chip">
-                    @(_association is null ? "No contract selected" : $"{_association.ContractKey} {_association.ContractVersion} · {(_association.ReviewStatus == "Confirmed" ? "confirmed" : "proposed")}")
-                </span>
-                <div class="pq-source-actions">
-                    <label class="btn-secondary pq-file-btn">Open another file<InputFile OnChange="OpenAsync" accept=".parquet" class="pq-file-input" data-testid="pq-file" /></label>
-                    <button type="button" class="sd-link" @onclick="CloseFileAsync" data-testid="pq-close">Close file</button>
-                </div>
-            </div>
-        }
-        @if (_busy) { <p class="pq-note" role="status" data-testid="pq-busy">@(_busyText ?? "Working…")</p> }
-        @if (_error is { } error) { <p class="sd-reason" role="alert" data-testid="pq-error">@error</p> }
-    </header>
+<ReviewPage Title="Parquet Quality Review" Purpose="Validate a dataset, review quality findings, and save evidence for a test environment."
+            GuideHref="@UserGuideContent.Href("howto-parquet-quality-review")" Report="@ReadinessNow"
+            Findings="@ParquetReviewFindings.Findings(_result, _baseline)" Coverage="@ParquetReviewFindings.Coverage(_result, _rules)"
+            DiagramNodes="@ParquetReviewFindings.Nodes(_result)" DiagramEdges="@ParquetReviewFindings.Edges(_result)" DiagramTitle="Dataset checks"
+            ExtraTabs="@(_current is null && _area != "evidence" ? null : AreaTabs)" SelectedExtra="@_area" SelectedExtraChanged="SelectAreaAsync" ExtrasLabel="Dataset review areas"
+            TestIdPrefix="pq" Class="pq" data-testid="pq-page">
+    <Scope>
+        <div class="pq" data-testid="pq-scope">
+            <header class="pq-head">
+                @if (_current is { } f)
+                {
+                    <div class="pq-source" data-testid="pq-source" aria-label="Open file">
+                        <div class="pq-source-main">
+                            <strong class="pq-wrap" data-testid="pq-name">@f.FileName</strong>
+                            <span class="pq-context">Local file · @Bytes(f.SizeBytes) · <span data-testid="pq-rows">@f.Rows.ToString("N0", Inv)</span> rows · @f.Columns.Count columns · session until @Utc(f.ExpiresAt)</span>
+                        </div>
+                        <span class="pq-pill @(_association is null ? "pq-pill-neutral" : _association.ReviewStatus == "Confirmed" ? "pq-pill-pass" : "pq-pill-warn")" data-testid="pq-contract-chip">
+                            @(_association is null ? "No contract selected" : $"{_association.ContractKey} {_association.ContractVersion} · {(_association.ReviewStatus == "Confirmed" ? "confirmed" : "proposed")}")
+                        </span>
+                        <div class="pq-source-actions">
+                            <label class="btn-secondary pq-file-btn">Open another file<InputFile OnChange="OpenAsync" accept=".parquet" class="pq-file-input" data-testid="pq-file" /></label>
+                            <button type="button" class="sd-link" @onclick="CloseFileAsync" data-testid="pq-close">Close file</button>
+                        </div>
+                    </div>
+                }
+                @if (_busy) { <p class="pq-note" role="status" data-testid="pq-busy">@(_busyText ?? "Working…")</p> }
+                @if (_error is { } error) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="pq-error">@error</Alert> }
+            </header>
 
-    @if (_current is null && _area != "evidence")
-    {
-        <section class="pq-card pq-start" data-testid="pq-empty" aria-label="Open a Parquet file">
-            <h2>Open a Parquet file to review</h2>
-            <p class="pq-note">BirkNext reads a temporary copy (up to 64 MB) that expires after two hours; your file is never changed. After expiry, saved evidence and reports stay available but the file must be opened again to validate.</p>
-            <div class="pq-start-actions">
-                <label class="btn-primary pq-file-btn">Open local Parquet file<InputFile OnChange="OpenAsync" accept=".parquet" class="pq-file-input" data-testid="pq-file" /></label>
-                <button type="button" class="btn-secondary" @onclick='() => GoAsync("evidence")' data-testid="pq-open-history">Open saved evidence</button>
-            </div>
-            @if (_recent.Count > 0)
+            @if (_current is null && _area != "evidence")
             {
-                <h3>Recent files (still in their session)</h3>
-                <ul class="pq-list" data-testid="pq-recent">
-                    @foreach (var r in _recent)
+                <section class="pq-card pq-start" data-testid="pq-empty" aria-label="Open a Parquet file">
+                    <h2>Open a Parquet file to review</h2>
+                    <p class="pq-note">The file is read from a temporary copy (up to 64 MB) that expires after two hours; your original stays unchanged. Saved evidence and reports remain available after expiry, but the file must be opened again to validate.</p>
+                    <div class="pq-start-actions">
+                        <label class="btn-primary pq-file-btn">Open local Parquet file<InputFile OnChange="OpenAsync" accept=".parquet" class="pq-file-input" data-testid="pq-file" /></label>
+                        <button type="button" class="btn-secondary" @onclick='() => GoAsync("evidence")' data-testid="pq-open-history">Open saved evidence</button>
+                    </div>
+                    @if (_recent.Count > 0)
                     {
-                        <li><button type="button" class="sd-link" @onclick="() => ResumeAsync(r)">@r.FileName</button> <span class="pq-context">@r.Rows.ToString("N0", Inv) rows · until @Utc(r.ExpiresAt)</span></li>
+                        <h3>Recent files (still in their session)</h3>
+                        <ul class="pq-list" data-testid="pq-recent">
+                            @foreach (var r in _recent)
+                            {
+                                <li><button type="button" class="sd-link" @onclick="() => ResumeAsync(r)">@r.FileName</button> <span class="pq-context">@r.Rows.ToString("N0", Inv) rows · until @Utc(r.ExpiresAt)</span></li>
+                            }
+                        </ul>
                     }
-                </ul>
+                    <p class="pq-note">Blob Storage files are previewed on the Blob Storage page; opening them here is not supported.</p>
+                </section>
             }
-            <p class="pq-note">Blob Storage files are previewed on the Blob Storage page; opening them here is not supported.</p>
-        </section>
-    }
-    else
-    {
-        <nav class="pq-tabs" aria-label="Parquet Quality Review areas" role="tablist">
-            @foreach (var (key, label) in Areas)
+            else if (_area == "overview" && _current is { } o)
             {
-                <button type="button" role="tab" class="pq-tab" aria-selected="@(_area == key ? "true" : "false")" @onclick="() => GoAsync(key)" data-testid="@($"pq-tab-{key}")">@label</button>
-            }
-        </nav>
-
-        @switch (_area)
-        {
-            case "overview" when _current is { } o:
                 @Overview(o)
-                break;
-            case "validation" when _current is { } o:
-                @Validation(o)
-                break;
-            case "explore" when _current is { } o:
-                @Explore(o)
-                break;
-            case "evidence":
-                @Evidence()
-                break;
+            }
+        </div>
+    </Scope>
+    <Action Context="action">
+        @if (_current is not null)
+        {
+            <Button Variant="ButtonVariant.Primary" Disabled="@_busy" DisabledReason="@(_busy ? "The review is running." : null)" OnClick="NextActionAsync" data-testid="pq-next-action">@NextAction()</Button>
         }
-    }
-</div>
+    </Action>
+    <Extras>
+        <div class="pq">
+            @switch (_area)
+            {
+                case "overview":
+                    break;
+                case "validation" when _current is { } v:
+                    @Validation(v)
+                    break;
+                case "explore" when _current is { } e:
+                    @Explore(e)
+                    break;
+                case "evidence":
+                    @Evidence()
+                    break;
+            }
+        </div>
+    </Extras>
+</ReviewPage>
 
 @code {
     private RenderFragment Overview(ParquetOverview o) => @<section class="pq-area" data-testid="pq-overview" aria-label="Quality Overview">
-        <div class="pq-dims" data-testid="pq-dimensions">
-            @foreach (var d in Dimensions())
-            {
-                <div class="pq-dim" data-testid="pq-dimension" data-state="@d.State"><span class="pq-dim-name">@d.Name</span><span class="pq-pill @PillClass(d.State)">@StateLabel(d.State)</span><span class="pq-context">@d.Reason</span></div>
-            }
-        </div>
-        <dl class="pq-kpis" data-testid="pq-kpis">
-            <div><dt>Requirements</dt><dd>@(_result?.Coverage.Count ?? 0)</dd></div>
-            <div><dt>Passed</dt><dd data-testid="pq-kpi-passed">@Cov(RequirementStatus.CoveredPass)</dd></div>
-            <div><dt>Failed</dt><dd data-testid="pq-kpi-failed">@Cov(RequirementStatus.CoveredFail)</dd></div>
-            <div><dt>Not assessed</dt><dd data-testid="pq-kpi-na">@(Cov(RequirementStatus.NotAssessed) + Cov(RequirementStatus.Blocked))</dd></div>
-            <div><dt>Not supported</dt><dd>@Cov(RequirementStatus.NotSupported)</dd></div>
-            <div><dt>Rows examined</dt><dd>@(_result?.Validation is { RowsExamined: > 0 } v ? v.RowsExamined.ToString("N0", Inv) : "Not assessed")</dd></div>
-            <div><dt>Schema</dt><dd>@(_result?.Schema.Compatibility switch { null or SchemaCompatibility.NotAssessed => "Not assessed", var c => Words(c.ToString()) })</dd></div>
-            <div><dt>Baseline</dt><dd>@(_baseline?.Assessment.Overall is { } b ? Words(b.ToString()) : "Not compared")</dd></div>
-        </dl>
-        <div class="pq-next" data-testid="pq-next">
-            <span>Recommended next action:</span>
-            <button type="button" class="btn-primary" @onclick="NextActionAsync" data-testid="pq-next-action">@NextAction()</button>
-        </div>
         <section class="pq-card" aria-label="Contract association" data-testid="pq-contract">
             <h2>Contract</h2>
             @if (_association is { } a)
@@ -123,7 +114,7 @@
                     <div><dt>Match</dt><dd data-testid="pq-match">@Words(a.Match.ToString()) · @a.Confidence confidence</dd></div>
                     <div><dt>Review</dt><dd>@(a.ReviewStatus == "Confirmed" ? "Confirmed (recorded with your name when evidence is saved)" : "Proposed — confirm after checking the evidence")</dd></div>
                 </dl>
-                @if (candidate?.Contract.GovernanceReason is { Length: > 0 } why) { <p class="pq-note">@why A synthetic or locally opened file is never a verified production delivery.</p> }
+                @if (candidate?.Contract.GovernanceReason is { Length: > 0 } why) { <p class="pq-note">@why A synthetic or locally opened file is never a verified delivery.</p> }
                 <ul class="pq-bullets">@foreach (var r in a.Reasons) { <li>@r</li> }</ul>
                 @if (a.ColumnMappings.Count > 0)
                 {
@@ -180,11 +171,8 @@
                 @foreach (var l in _discovery?.Limitations ?? []) { <p class="pq-note">@l</p> }
             }
         </section>
-        <section class="pq-card" aria-label="Prerequisites" data-testid="pq-prereqs">
-            <h2>Open prerequisites</h2>
-            @{ var pre = Prerequisites().ToList(); }
-            @if (pre.Count == 0) { <p class="pq-note">None.</p> }
-            else { <ul class="pq-bullets">@foreach (var p in pre) { <li>@p</li> }</ul> }
+        <section class="pq-card" aria-label="Delivery manifest" data-testid="pq-manifest-panel">
+            <h2>Delivery manifest</h2>
             <details class="pq-manifest" data-testid="pq-manifest">
                 <summary>Delivery manifest @(_manifest is null ? "(not attached)" : "(attached)")</summary>
                 @if (_manifest is { } mf) { <p class="pq-note">Period @(mf.Period ?? "—") · contract @(mf.ContractVersion ?? "—") · rows @(mf.RowCount?.ToString("N0", Inv) ?? "—") · @mf.Source</p> }

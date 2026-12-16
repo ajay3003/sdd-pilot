@@ -48,7 +48,7 @@ public sealed class DeveloperTestReviewFindingsTests
         var group = new DevReviewPlanGroup("group-1", "module", "Group one", 1, "fingerprint");
         var current = new DevReviewGroup { GroupId = group.GroupId, Module = group.Module, PrimaryFile = "tests.cs", TrackReason = "Source evidence" };
         var state = new DevReviewPlanGroupState(group, current,
-            new DevReviewDecision { GroupId = group.GroupId, Status }, false, null, [], [], []);
+            new DevReviewDecision { GroupId = group.GroupId, Status = Status }, false, null, [], [], []);
         return new DevReviewPlanView(Guid.NewGuid(), "Review", 1, "project", new DevReviewPlanContent(),
             new DevReviewModel { Groups = [current] }, [state], DateTimeOffset.UtcNow, "reviewer");
     }

@@ -1199,6 +1199,20 @@
     </Card>
 </section>
 
+<section id="howto-parquet-quality-review" class="ug-section ug-topic" data-topic="howto-parquet-quality-review" aria-labelledby="howto-parquet-quality-review-title">
+    <h2 id="howto-parquet-quality-review-title" class="ug-section-title" tabindex="-1">Slik gjennomgår du et Parquet-datasett</h2>
+    <GuideArticleMeta Topic="howto-parquet-quality-review" />
+    <Card id="tp-parquet-quality-review" Title="Kontroller et datasett" HeadingLevel="3" Icon="IconName.Table" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Dette ser du">
+            <Step Title="Åpne filen" Where="Quality &amp; Testing → Parquet Quality Review" WhereHref="/parquet-viewer">Velg en lokal Parquet-fil. BirkNext leser en midlertidig kopi; originalen endres ikke.</Step>
+            <Step Title="Velg og bekreft kontrakten" Where="Quality Overview">Kontroller at kontrakten gjelder datasettet. Uten kontrakt kan du undersøke filen, men kravdekningen blir begrenset.</Step>
+            <Step Title="Les oppsummeringen" Where="Status, dekning og funn">«Not ready» betyr at et alvorlig funn trenger retting. «Ready with limits» betyr at noe ikke kunne kontrolleres. Åpne funnene for forklaring og neste handling.</Step>
+            <Step Title="Valider og undersøk" Where="Validation · Explore &amp; Compare">Kjør valideringen, vurder regler som trenger godkjenning, se på skjema og rader, og sammenlign med en baseline ved behov.</Step>
+            <Step Title="Lagre bevis" Where="Evidence &amp; History">Velg testmiljø og knytt til en kjøring når du har den. Lagret bevis inneholder resultat og filidentitet, aldri radverdiene.</Step>
+        </StepList>
+    </Card>
+</section>
+
 <section id="how-to-ai-change-review" class="ug-section ug-topic" data-topic="how-to-ai-change-review" aria-labelledby="how-to-ai-change-review-title">
     <h2 id="how-to-ai-change-review-title" class="ug-section-title" tabindex="-1">Vurdere konsekvensene av en endring</h2>
     <GuideArticleMeta Topic="how-to-ai-change-review" />

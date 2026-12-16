@@ -49,6 +49,8 @@ public static class UserGuideContent
             "tp-kinds", "tp-seeded", "tp-testdata", "tp-automated", "tp-lifecycle", "tp-always", "tp-implementation-evidence", "tp-traceability-suggestions"),
         new("how-to-code-risk-review", "Code Risk Review", HowTo, "code risk review kildegjennomgang source analysis baseline findings coverage evidence rule results recommendations change risk",
             "tp-code-risk-review"),
+        new("howto-parquet-quality-review", "Slik gjennomgår du et Parquet-datasett", HowTo, "parquet dataset quality review local file contract validation findings coverage schema baseline save evidence target environment",
+            "tp-parquet-quality-review"),
         new("how-to-ai-change-review", "Vurdere konsekvensene av en endring", HowTo, "change impact review ai change auditor affected requirements tests regression scope risk analysis suggestions coverage gaps",
             "tp-ai-change-review"),
         new("howto-documentation-drift", "Sammenligne dokumentasjon", HowTo, "documentation drift documentation comparison authored generated evidence findings checked coverage changes versions",

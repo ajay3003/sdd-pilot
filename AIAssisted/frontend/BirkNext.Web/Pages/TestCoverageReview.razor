@@ -524,17 +524,17 @@
     }
 
         </ChildContent>
-        @if (_history.Count > 0)
-        {
-            <History>
+        <History>
+            @if (_history.Count > 0)
+            {
                 <ul class="tco-list" data-testid="tco-history">
                     @foreach (var h in _history)
                     {
                         <li><Button Variant="ButtonVariant.Link" OnClick="() => OpenAsync(h.RunId)">@h.CompletedAt.ToLocalTime().ToString("g") · @h.Label</Button></li>
                     }
                 </ul>
-            </History>
-        }
+            }
+        </History>
     </ReviewPage>
 </div>
 

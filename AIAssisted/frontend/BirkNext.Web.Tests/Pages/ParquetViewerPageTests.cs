@@ -14,7 +14,7 @@ namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
 /// Parquet Quality Review page: compact source selection, contract discovery and confirmation, generated rules with review/approval, requirement
-/// coverage and separate quality dimensions, rule drill-down into the data grid (typed filter chips, no unlabelled "and" field, paging of full-scan
+/// coverage and shared review findings, rule drill-down into the data grid (typed filter chips, no unlabelled "and" field, paging of full-scan
 /// matches), a type-specific rule editor with preview, exact profile with the contract aggregate, baseline comparison, a searchable run picker,
 /// saved evidence, history and report. Synthetic fixtures; the page never computes figures itself.
 /// </summary>
@@ -154,7 +154,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     {
         var cut = Render<ParquetViewer>();
         cut.Find("[data-testid=pq-empty]");
-        cut.FindAll("[data-testid^=pq-tab-]").Should().BeEmpty("no work area before a file is open");
+        cut.FindAll("[data-testid^=pq-extra-]").Should().BeEmpty("no work area before a file is open");
         cut.FindComponent<InputFile>().UploadFiles(File("skolenaervaer-dekning-example.parquet"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=pq-overview]"));
         return cut;
@@ -169,7 +169,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     }
 
     [Fact]
-    public void Opening_shows_a_compact_source_bar_four_areas_and_separate_quality_results()
+    public void Opening_shows_a_compact_source_bar_and_the_shared_review_summary()
     {
         var cut = OpenPage();
         cut.Find("[data-testid=pq-name]").TextContent.Should().Be("skolenaervaer-dekning-example.parquet");
@@ -177,7 +177,8 @@ public sealed class ParquetViewerPageTests : BunitContext
         cut.Find("[data-testid=pq-contract-chip]").TextContent.Should().Contain("No contract selected");
         cut.FindAll("[role=tab]").Select(t => t.TextContent).Should().Equal("Quality Overview", "Validation", "Explore & Compare", "Evidence & History");
         cut.FindAll("[data-testid=pq-file-compare]").Should().BeEmpty("the baseline is chosen in Compare, not before the explorer");
-        cut.FindAll("[data-testid=pq-dimension]").Select(d => d.GetAttribute("data-state")).Should().Equal("Pass", "NotAssessed", "Pass", "NotAssessed", "NotAssessed");
+        cut.FindAll("[data-ui-review-page]").Should().ContainSingle();
+        cut.Find("[data-testid=pq-readiness-pill]").GetAttribute("data-state").Should().Be("ReadyWithLimits");
         cut.Find("[data-testid=pq-candidate]").GetAttribute("data-match").Should().Be("CandidateMapping");
         cut.Find("[data-testid=pq-candidate]").TextContent.Should().Contain("a hint only").And.Contain("Not explained by the source");
         cut.Find("[data-testid=pq-next-action]").TextContent.Should().Be("Select contract");
@@ -191,7 +192,8 @@ public sealed class ParquetViewerPageTests : BunitContext
         cut.Find("[data-testid=pq-mappings]").TextContent.Should().Contain("periode → period").And.Contain("documented");
         cut.Find("[data-testid=pq-contract-chip]").TextContent.Should().Contain("proposed");
         cut.Find("[data-testid=pq-next-action]").TextContent.Should().Be("Confirm contract");
-        cut.FindAll("[data-testid=pq-dimension]")[1].GetAttribute("data-state").Should().Be("Fail");
+        cut.Find("[data-testid=pq-readiness-pill]").GetAttribute("data-state").Should().Be("NotReady", "the failed schema finding is High");
+        cut.Find("[data-testid=pq-next-action]").HasAttribute("disabled").Should().BeFalse("findings do not disable the action used to check a fix");
         // Declaring a mapping goes through the server, labelled as declared.
         cut.Find("[data-testid=pq-declare-category]").Change("name");
         cut.Find("[data-testid=pq-declare-apply]").Click();
@@ -205,7 +207,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Generated_business_rules_wait_for_approval_and_failures_drill_into_the_data()
     {
         var cut = OpenWithContract();
-        cut.Find("[data-testid=pq-tab-validation]").Click();
+        cut.Find("[data-testid=pq-extra-validation]").Click();
         var rules = cut.FindAll("[data-testid=pq-rule]");
         rules.Select(r => r.GetAttribute("data-review")).Should().Equal("Active", "NeedsReview");
         rules[1].GetAttribute("data-outcome").Should().Be("NotRun", "an unapproved business rule is not run");
@@ -238,7 +240,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Requirements_and_schema_checks_show_expected_actual_and_status()
     {
         var cut = OpenWithContract();
-        cut.Find("[data-testid=pq-tab-validation]").Click();
+        cut.Find("[data-testid=pq-extra-validation]").Click();
         cut.Find("[data-testid=pq-view-requirements]").Click();
         cut.FindAll("[data-testid=pq-requirement]").Select(r => r.GetAttribute("data-status")).Should().Equal("NotAssessed", "NotSupported");
         cut.Find("[data-testid=pq-coverage]").TextContent.Should().Contain("Never a single percentage");
@@ -251,7 +253,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void The_rule_editor_shows_only_the_fields_of_the_rule_type_and_previews_before_adding()
     {
         var cut = OpenPage();
-        cut.Find("[data-testid=pq-tab-validation]").Click();
+        cut.Find("[data-testid=pq-extra-validation]").Click();
         cut.Find("[data-testid=pq-rule-new]").Click();
         cut.Find("[data-testid=pq-rule-kind]").Change(ParquetRuleKind.Unique.ToString());
         cut.FindAll("[data-testid=pq-rule-values]").Should().BeEmpty();
@@ -277,7 +279,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Applying_a_filter_closes_the_filter_editor_once_without_flicker()
     {
         var cut = OpenPage();
-        cut.Find("[data-testid=pq-tab-explore]").Click();
+        cut.Find("[data-testid=pq-extra-explore]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pq-grid]"));
         var browser = new DetailsToggleBrowser<ParquetViewer>(cut, "details.pq-filter-add", "class");
         browser.Click("pq-filter-add").Should().Be(0);
@@ -300,7 +302,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Data_filters_are_typed_chips_with_explicit_scope_and_no_unlabelled_field()
     {
         var cut = OpenPage();
-        cut.Find("[data-testid=pq-tab-explore]").Click();
+        cut.Find("[data-testid=pq-extra-explore]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pq-grid]"));
         cut.Find("[data-testid=pq-scope]").TextContent.Should().Be("Rows 1–50 of 1000");
         cut.Find("[data-testid=pq-filter-column]").Change("id");
@@ -332,7 +334,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Baseline_comparison_is_chosen_in_compare_and_classified()
     {
         var cut = OpenWithContract();
-        cut.Find("[data-testid=pq-tab-explore]").Click();
+        cut.Find("[data-testid=pq-extra-explore]").Click();
         cut.Find("[data-testid=pq-view-compare]").Click();
         cut.Find("[data-testid=pq-compare-empty]");
         cut.Find("[data-testid=pq-compare-run]").HasAttribute("disabled").Should().BeTrue();
@@ -351,7 +353,7 @@ public sealed class ParquetViewerPageTests : BunitContext
     public void Evidence_uses_a_searchable_run_picker_and_history_reopens_without_the_file()
     {
         var cut = OpenWithContract();
-        cut.Find("[data-testid=pq-tab-evidence]").Click();
+        cut.Find("[data-testid=pq-extra-evidence]").Click();
         cut.Find("[data-testid=pq-run-search]").Change("Bufdata");
         cut.Find("[data-testid=pq-run-find]").Click();
         _runs.Verify(r => r.RunsAsync(It.Is<ExecutionRunFilter?>(f => f!.EnvironmentId == "dev" && f.Search == "Bufdata"), It.IsAny<CancellationToken>()));

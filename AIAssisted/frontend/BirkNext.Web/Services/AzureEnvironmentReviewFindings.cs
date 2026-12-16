@@ -17,7 +17,7 @@ public static class AzureEnvironmentReviewFindings
         if (snapshot is null) return null;
 
         var findings = snapshot.Observations.Where(o => o.ForReview).Select(o => new ReviewFinding(
-            $"observation:{o.ResourceId}:{o.Key}", "Observed configuration needs review", ReviewSeverity.Medium, P.Area(o.Area))
+            $"observation:{o.ResourceId}:{o.Key}", "Observed configuration needs review", ReviewSeverity.Medium, AzureEnvironmentPresentation.Area(o.Area))
         {
             Fix = "Review this observation against the environment's intended design",
             Tip = o.Statement,

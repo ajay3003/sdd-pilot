@@ -45,7 +45,7 @@ else
                 <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => OpenGroup(view, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</Button>
             }
         </Action>
-        @Body()
+        <ChildContent>@Body()</ChildContent>
     </ReviewPage>
 }
 

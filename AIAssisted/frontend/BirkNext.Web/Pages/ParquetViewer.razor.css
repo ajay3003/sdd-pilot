@@ -22,9 +22,6 @@
 .pq-start { justify-items: start; }
 .pq-start-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-.pq-tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--clr-border, #d1d5db); }
-.pq-tab { border: 0; border-bottom: 3px solid transparent; background: none; padding: .5rem .75rem; font-weight: 500; }
-.pq-tab[aria-selected="true"] { border-bottom-color: var(--clr-primary, #1d4ed8); font-weight: 700; }
 .pq-subtabs, .pq-filters, .pq-actions, .pq-toolbar, .pq-pager, .pq-runs { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .pq-toolbar, .pq-runs { align-items: end; }
 .pq-area { display: grid; gap: .75rem; }

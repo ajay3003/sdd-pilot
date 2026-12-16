@@ -17,7 +17,7 @@
 <ReviewPage Title="Environment Analysis" Purpose="Review read-only observations and deployment evidence for the selected target environment."
             GuideHref="/user-guide#howto-azure-environment-analysis" Evidence="@F.Evidence"
             EvidenceLimits="@F.EvidenceLimits(_snapshot, Availability?.IsUnavailable == true)"
-            Findings="@F.Findings(_snapshot)" Coverage="@F.Coverage(_snapshot, Availability?.IsUnavailable == true)"
+            Findings="@F.Findings(_snapshot)" Coverage="@F.Coverage(_snapshot)"
             DiagramNodes="@F.Nodes(_snapshot)" DiagramEdges="@F.Edges(_snapshot)" DiagramTitle="Observed resources"
             Report="@CurrentReadiness" Loading="@(!_loaded)" LoadingText="Loading environment evidence"
             TestIdPrefix="az" ExtraTabs="@ExtraTabs" SelectedExtra="@_extra" SelectedExtraChanged="SelectExtra" ExtrasLabel="Environment evidence"
@@ -49,8 +49,8 @@
 
     @* ── Connection ─────────────────────────────────────────────────────────────────────────────────────── *@
     <Card Icon="IconName.Cloud" Class="sd-panel" data-testid="az-connection">
-        @{ var (connectionLabel, connectionTone) = P.Connection(_status); }
-        <Header><h2 id="az-connection-h">Environment connection <Tag Text="@connectionLabel" Color="@ToneColor(connectionTone)" data-testid="az-connection-state" /></h2></Header>
+        <Header><h2 id="az-connection-h">Environment connection <Tag Text="@P.Connection(_status).Label" Color="@ToneColor(P.Connection(_status).Tone)" data-testid="az-connection-state" /></h2></Header>
+        <ChildContent>
         @if (Availability is { IsUnavailable: true })
         {
             @* Not a configuration problem for anyone to fix: the product capability itself is unavailable. *@
@@ -109,6 +109,7 @@
                 <p>Your active roles decide what you can see. BirkNext never infers permissions from group names and never changes anything, even if you are Owner.</p>
             </Details>
         }
+        </ChildContent>
     </Card>
 
     <p class="sd-boundary" data-testid="az-boundary">@EnvironmentBoundary</p>
@@ -123,6 +124,7 @@
         {
             <Card Icon="IconName.Filter" Class="sd-panel" data-testid="az-scope">
                 <Header><h2 id="az-scope-h">Environment scope</h2></Header>
+                <ChildContent>
                 @if (_subscriptionsError is not null) { <p class="sd-reason" role="alert" data-testid="az-subscriptions-error">@_subscriptionsError</p> }
                 @if (_subscriptions.Count == 0 && _subscriptionsError is null)
                 {
@@ -146,6 +148,7 @@
                     </Select>
                 </div>
                 @if (_analyzeError is not null) { <p class="sd-reason" role="alert" data-testid="az-analyze-error">@_analyzeError</p> }
+                </ChildContent>
             </Card>
         }
 
@@ -184,16 +187,19 @@
         {
     <Card Icon="IconName.CheckmarkCircle" Class="sd-panel" data-testid="az-quality">
         <Header><h2 id="az-quality-h">Runtime quality evidence @CapabilityBadge("runtime-quality")</h2></Header>
+        <ChildContent>
         @CapabilityNote("runtime-quality")
         <ReviewDisclosure Text="Show recorded quality evidence" CollapseText="Hide recorded quality evidence" TestId="az-quality-disclosure" Class="disclosure-inline" @bind-Expanded="_qualityExpanded">
             @if (_qualityExpanded) { <BirkNext.Web.Components.QualityEvidenceSummary ProfileId="@_qualityProfileId" /> }
         </ReviewDisclosure>
+        </ChildContent>
     </Card>
         }
         else if (_extra == "delivery")
         {
     <Card Icon="IconName.ArrowRight" Class="sd-panel" data-testid="az-delivery">
         <Header><h2 id="az-delivery-h">Delivery path @CapabilityBadge("delivery")</h2></Header>
+        <ChildContent>
         @CapabilityNote("delivery")
         <ReviewDisclosure Text="Show delivery evidence ladder" CollapseText="Hide delivery evidence ladder" TestId="az-delivery-disclosure" Class="disclosure-inline" @bind-Expanded="_deliveryExpanded">
             @if (_deliveryExpanded)
@@ -202,6 +208,7 @@
                     Note="Declared → delivery path defined → deployment observed → runtime observed → validated, each from its own evidence. Environment observations never mark a pipeline deployment as executed." />
             }
         </ReviewDisclosure>
+        </ChildContent>
     </Card>
         }
 </Extras>
@@ -483,6 +490,7 @@
         var (statusLabel, statusTone) = P.Status(s.Status);
         <Card Icon="IconName.Cloud" Class="sd-panel" data-testid="az-result">
             <Header><h2 id="az-result-h">Observed environment <Tag Text="@statusLabel" Color="@ToneColor(statusTone)" data-testid="az-status" /></h2></Header>
+            <ChildContent>
             <p class="sd-muted sd-provenance" data-testid="az-provenance">Captured @P.Utc(s.CapturedAt) · @string.Join(", ", s.Subscriptions.Select(x => x.DisplayName))@(s.Scope.ResourceGroups.Count > 0 ? $" · resource groups {string.Join(", ", s.Scope.ResourceGroups)}" : "")@(s.Scope.Environment is { } env ? $" · represents {env.Raw}" : "") · collector v@(s.CollectorVersion)</p>
             <DescriptionList Entries="@SnapshotSummary(s)" Class="sd-summary" data-testid="az-summary" />
             <Tabs Items="@SnapshotTabs" Selected="@_tab" SelectedChanged="ShowTab" Label="Snapshot views" TestIdPrefix="az-tab-" />
@@ -496,6 +504,7 @@
                 case "suggestions": @RenderSuggestions() break;
                 default: @RenderOverview(s) break;
             }
+            </ChildContent>
         </Card>
     };
 
@@ -691,6 +700,7 @@
                     var (label, tone) = P.State(state);
                     <Details Summary="@label" Open="@(state is DeclaredObservedState.ConfigurationDiffers or DeclaredObservedState.AmbiguousMatch)" Class="az-details" data-testid="@($"az-compare-{state}")">
                         <SummaryContent><Tag Text="@label" Color="@ToneColor(tone)" /> <Badge Count="@c.Items.Count(i => i.State == state)" Label="@($"{label} items")" /></SummaryContent>
+                        <ChildContent>
                         <div class="sd-scroll" tabindex="0" role="region" aria-label="@($"{label} items")">
                             <Table>
                                 <caption class="visually-hidden">@label</caption>
@@ -712,6 +722,7 @@
                                 </tbody>
                             </Table>
                         </div>
+                        </ChildContent>
                     </Details>
                 }
                 @if (c.Limitations.Count > 0) { <ul class="sd-list" data-testid="az-compare-limitations">@foreach (var l in c.Limitations) { <li>@l</li> }</ul> }

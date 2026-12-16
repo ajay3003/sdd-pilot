@@ -36,7 +36,7 @@ public sealed class UiRulesGuardTests
         ["g6-success-summary"] = 0,
         ["g6-repeated-readiness"] = 7,
         ["g6b-own-prerequisites"] = 53,
-        ["g6c-readiness-outside-template"] = 16,
+        ["g6c-readiness-outside-template"] = 0,
         ["g7-small-font"] = 1550,
         ["g7-far-end-status"] = 19,
     };
@@ -160,7 +160,7 @@ public sealed class UiRulesGuardTests
 
     /// <summary>G6d: the ReadinessPage migration queue is done when nothing is left on the G6c baseline. The coordinator removes the skip in the
     /// last migration job; this is the only skipped guard.</summary>
-    [Fact(Skip = "until the migration queue completes")]
+    [Fact]
     public void Every_page_that_checks_readiness_uses_the_ReadinessPage_template()
     {
         (Read().GetValueOrDefault("g6c-readiness-outside-template") ?? []).Should().BeEmpty("every page in readiness-page-inventory.md marked «needed» has migrated");

@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
     Pages and tabs  
  --- --- 
-    On the template (`yes`)   30 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration, Azure Environment, Relationship and Developer Test Review on ReviewPage; Integration Topology)
-  Needs it, engine today (tool pages)   0; all six tool reviews are on ReviewPage  
-    Needs it, own list or none today   10 pages and tabs (in 9 files) → «ReadinessPage migration — remaining pages», part B (the remaining review rows and the AQR/IQR tabs; brief below)
+    On the template (`yes`)   31 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration, Azure Environment, Relationship, Developer Test and Parquet Quality Review on ReviewPage; Integration Topology)
+  Needs it, engine today (tool pages)   0; all seven tool reviews are on ReviewPage  
+    Needs it, own list or none today   9 pages and tabs (in 8 files) → «ReadinessPage migration — remaining pages», part B (the AQR/IQR tabs; brief below)
   Other template (ReviewPage without an action, ExplorerPage, DashboardPage)   27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`)  
   Not needed   8  
-    In all   80 rows; 1 file on the G6c baseline (Parquet Quality Review remains)
+    In all   80 rows; 0 files on the G6c baseline
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -62,12 +62,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Integration Quality Review › Skolenærvær pack   `Pages/IntegrationQualityReview.razor`   Kjør hurtigtest, rapportmottak   engine (QA target, sign-in, held cases)   yes (ReviewPage)   ReviewPage migration — part B  
   Frontend Quality Review   `Pages/FrontendQualityReview.razor`   Run review   engine   yes (ReviewPage)   Tool-pages job  
   Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   yes (ReviewPage)   Tool-pages job
-  Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   migrated (ReviewPage)   Code Risk Review kit migration
+  Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   yes (ReviewPage)   Code Risk Review kit migration
   Document Quality Review   `Pages/QualityReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   yes (ReviewPage)   migrated (ReviewPage)  
   Relationship Review   `Pages/CorrelationReview.razor`   Analyze relationships   engine (target environment, selected sources)   yes (ReviewPage)   ReviewPage migration — remaining pages  
-  Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run analysis   engine (selected Specification and Tasks, currentness)   migrated (ReviewPage)   ReviewPage migration
+  Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run analysis   engine (selected Specification and Tasks, currentness)   yes (ReviewPage)   ReviewPage migration
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   engine (selected snapshot, baseline confirmation)   yes (ReviewPage)   ReviewPage migration — part B  
-  Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
+  Parquet Quality Review   `Pages/ParquetViewer.razor`   Validate, Compare, Approve baseline   engine (ReviewPage findings and coverage)   yes (ReviewPage)   migrated (ReviewPage migration — remaining pages)  
   Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   engine (project, sources, suite blockers, test target)   yes   migrated (ReadinessPage migration — remaining pages)  
   AI Change Review   `Pages/AIChangeAuditor.razor`   Analyze change   project + description (ReadinessEngine)   yes (ReviewPage)   migrated (ReviewPage)
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   engine (target, sign-in, subscriptions, snapshot limits)   yes (ReviewPage)   migrated (ReviewPage migration)
