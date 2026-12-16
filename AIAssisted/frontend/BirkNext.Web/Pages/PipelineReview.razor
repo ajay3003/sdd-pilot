@@ -66,8 +66,8 @@
             var states = result.Findings.Select(f => FD.View(Decisions.Book, f).State).ToList();
             <Select Label="Finding category (filter)" TestId="pr-gap-category" Value="@(_category?.ToString() ?? string.Empty)" ValueChanged="SetFindingCategory"
                     Help="Show findings in one pipeline category"><option value="">All categories</option>@foreach (var category in Enum.GetValues<PipelineFindingCategory>()) { <option value="@category">@PipelineReviewText.Label(category)</option> }</Select>
-            <Select Label="Severity (filter)" TestId="pr-gap-severity" Value="_findingSeverity" ValueChanged="value => _findingSeverity = value" EmptyText="All severities" Items="@FindingSeverityItems" />
-            <Select Label="Environment (filter)" TestId="pr-gap-environment" Value="_findingEnvironment" ValueChanged="SetFindingEnvironment" EmptyText="All environments" Items="@FindingEnvironmentItems" />
+            <Select Label="Severity (filter)" TestId="pr-gap-severity" Value="@_findingSeverity" ValueChanged="value => _findingSeverity = value" EmptyText="All severities" Items="@FindingSeverityItems" />
+            <Select Label="Environment (filter)" TestId="pr-gap-environment" Value="@_findingEnvironment" ValueChanged="SetFindingEnvironment" EmptyText="All environments" Items="@FindingEnvironmentItems" />
             <SearchInput Label="Search findings (filter)" Placeholder="Title, pipeline or detail" Value="_findingSearch" ValueChanged="value => _findingSearch = value" data-testid="pr-gap-search" />
             @if (_findingEnvironment.Length > 0)
             {

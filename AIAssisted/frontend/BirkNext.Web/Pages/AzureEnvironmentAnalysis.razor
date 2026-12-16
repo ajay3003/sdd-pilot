@@ -284,7 +284,9 @@
     ];
 
     private static IReadOnlyList<DescriptionList.Entry> ResourcePropertyEntries(ObservedResource resource) =>
-        [.. resource.Properties.Where(p => p.Area != "Reference").Select(p => new DescriptionList.Entry(p.Key, p.Value, TermNote: p.Area))];
+        [.. resource.Properties.Where(p => p.Area != "Reference").Select(p => new DescriptionList.Entry(p.Key, p.Value, TermNote: p.Area)),
+            .. resource.Tags.OrderBy(tag => tag.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(tag => new DescriptionList.Entry($"Tag: {tag.Key}", tag.Value, TermNote: "Tag"))];
 
     private static IReadOnlyList<DescriptionList.Entry> ComparisonCountEntries(DeclaredObservedComparison comparison) =>
         [.. P.StateOrder.Select(state => new DescriptionList.Entry(AzureEnvironmentText.Label(state), comparison.Counts.GetValueOrDefault(state).ToString()))];
@@ -331,7 +333,7 @@
             var facts = new List<ReadinessFact>();
             if (_profile is null) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Target Environment", "select a target environment in the header"));
             else facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "Target Environment selected"));
-            if (!P.CanRead(_status)) facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, "Environment access", P.NextStep(_status, _summaries.Count > 0)));
+            if (Availability is not { IsUnavailable: true } && !P.CanRead(_status)) facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, "Environment access", P.NextStep(_status, _summaries.Count > 0)));
             else facts.Add(ReadinessFact.Ok(ReadinessAreas.SignIn, "Environment access available"));
             if (P.CanRead(_status) && _selected.Count == 0) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Subscriptions", "select at least one visible subscription"));
             else if (P.CanRead(_status)) facts.Add(ReadinessFact.Ok(ReadinessAreas.Scope, "Subscription scope selected"));

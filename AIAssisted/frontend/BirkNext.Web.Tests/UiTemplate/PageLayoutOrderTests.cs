@@ -48,7 +48,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/HeadlessE2e.razor", ["data-testid=\"he-review-setup\"", "data-testid=\"he-generation-problems\"", "data-testid=\"he-prepare\"", "data-testid=\"he-prepare-result\"", "TestId=\"he-approved-by\"", "data-testid=\"he-send\"", "data-testid=\"he-send-result\"", "TestId=\"he-trx\"", "data-testid=\"he-run\""] },
         // Second round (2026-12-13, the rows the first round left open).
         { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
-        { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },
+        { "Pages/CorrelationReview.razor", ["@SourcesSection()", "</Scope>", "<Action Context=\"action\">", "</Action>", "@OverviewSection()", "<RelationshipReviewIdentityPanel"] },
         { "Pages/TestPlanSuggestions.razor", ["SpecificationScopePicker Changed=", "data-testid=\"tps-discover-run\"", "            @DiscoverySummary()\n            @if (_candidates.Count == 0)"] },
         { "Pages/ImplementationTraceability.razor", ["<Scope>", "OnClick=\"FetchEvidence\"", "data-testid=\"it-report-actions\"", "data-testid=\"it-export-html\""] },
         { "Components/Admin/SpecificationFormatSettingsCard.razor", ["data-testid=\"sfx-formats\"", "data-testid=\"sfx-impact\"", "data-testid=\"sfx-consumers\"", "data-testid=\"sfx-save-bar\"", "data-testid=\"sfx-message\"", "data-testid=\"sfx-quality\""] },

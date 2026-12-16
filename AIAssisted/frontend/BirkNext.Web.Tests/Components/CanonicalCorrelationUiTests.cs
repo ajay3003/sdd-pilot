@@ -156,7 +156,7 @@ public sealed class CanonicalCorrelationUiTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-sum-contracts]").TextContent.Should()
             .Contain("70 logical").And.Contain("84 versions").And.Contain("81 distinct contents").And.Contain("88 occurrences"));
         cut.Find("[data-testid=cr-sum-package]").TextContent.Should().Contain("Infrastructure").And.Contain("Contracts");
-        cut.FindAll("[data-testid=cr-scope]").Should().BeEmpty("the ContextBar owns the selected application and environment");
+        cut.FindAll("[data-testid=cr-scope]").Should().ContainSingle("the shared ReviewPage owns the scope slot");
         cut.Find("[data-testid=cr-interpret-run]").TextContent.Should().Be("Analyze relationships");
         cut.Find("[data-testid=cr-interpret-what]").TextContent.Should().Be("Re-running reuses unchanged evidence. Previous results and decisions remain.");
         cut.FindAll("[data-testid=cr-source]").Should().BeEmpty("the source list is a customization, the summary comes first");

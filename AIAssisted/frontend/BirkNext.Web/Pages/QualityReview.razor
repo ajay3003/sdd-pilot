@@ -575,7 +575,7 @@
             <div class="qr-readiness-summary">
                 @if (DeliveryReadinessResult is { } delivery)
                 {
-                    <div class="qr-readiness-state" data-testid="qr-readiness-state" data-release-significant="@delivery.ReleaseSignificant.ToString().ToLowerInvariant()">
+                    <div class="qr-readiness-state" data-testid="qr-delivery-readiness-state" data-release-significant="@delivery.ReleaseSignificant.ToString().ToLowerInvariant()">
                         <span class="qr-readiness-label">@DocumentationGate.Heading(delivery.ReleaseSignificant):</span>
                         <strong class="qr-readiness-value is-@DrGateChip(delivery)">@DocumentationGate.StateLabel(delivery.ReleaseDecision.State, delivery.ReleaseSignificant)</strong>
                     </div>

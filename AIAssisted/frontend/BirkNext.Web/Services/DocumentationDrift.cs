@@ -111,14 +111,15 @@ public static class DocumentationDrift
 
     /// <summary>Workspace-wide import order ("R1"…): storage/technical order only, never a project revision.</summary>
     public static IReadOnlyDictionary<string, string> RevisionLabels(SddLifecycleState state) =>
-        state.ProjectImports.OrderBy(i => i.ImportedAt).ThenBy(i => i.ImportId, StringComparer.Ordinal)
+        (state?.ProjectImports ?? []).OrderBy(i => i.ImportedAt).ThenBy(i => i.ImportId, StringComparer.Ordinal)
             .Select((i, n) => (i.ImportId, Label: $"R{n + 1}")).ToDictionary(x => x.ImportId, x => x.Label, StringComparer.Ordinal);
 
     /// <summary>Every import with its lineage and lineage-local number, oldest first.</summary>
     public static IReadOnlyList<DriftImport> Imports(SddLifecycleState state)
     {
+        state ??= new SddLifecycleState();
         var global = RevisionLabels(state);
-        return [.. state.ProjectImports.GroupBy(LineageKeyOf).SelectMany(lineage => lineage
+        return [.. (state.ProjectImports ?? []).GroupBy(LineageKeyOf).SelectMany(lineage => lineage
                 .OrderBy(i => i.ImportedAt).ThenBy(i => i.ImportId, StringComparer.Ordinal)
                 .Select((i, n) => new DriftImport(i.ImportId, lineage.Key, ProjectNameOf(i), n + 1, global[i.ImportId], i.ArchiveFileName, i.SourceSnapshotId, i.ImportedAt)))
             .OrderBy(i => i.ImportedAt).ThenBy(i => i.ImportId, StringComparer.Ordinal)];
@@ -149,6 +150,7 @@ public static class DocumentationDrift
     /// <summary>Every comparable artifact in the workspace history: authored revisions and generated documents of every import's set.</summary>
     public static IReadOnlyList<DriftDocument> Catalog(SddLifecycleState state)
     {
+        state ??= new SddLifecycleState();
         var imports = Imports(state).ToDictionary(i => i.ImportId, StringComparer.Ordinal);
         var documents = new List<DriftDocument>();
         // A document the import's generated-documentation evidence identified is generated, even when Project Import also kept it as an

@@ -65,7 +65,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
         SeedProjectA();
         _resolver.SetSelectedProject("project-a");
         var cut = Render<QualityReview>();
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Run Document Quality Review"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=qr-run]").TextContent.Should().Contain("Run review"));
         ClickRun(cut);
         cut.WaitForAssertion(() => _qualitySession.Status.Should().Be(AnalysisSessionStatus.Completed));
 
@@ -89,7 +89,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            cut.Markup.Should().Contain("Run Document Quality Review");
+            cut.Find("[data-testid=qr-run]").TextContent.Should().Contain("Run review");
             cut.Markup.Should().Contain("Review Packs");
             cut.Markup.Should().NotContain("SpecificationImport");
             cut.FindAll("input[type=file]").Should().BeEmpty();
@@ -273,7 +273,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
         {
             cut.Markup.Should().Contain("Project B");
             cut.Markup.Should().NotContain("Restored A Pack");
-            cut.Markup.Should().Contain("Run Document Quality Review");
+            cut.Find("[data-testid=qr-run]").TextContent.Should().Contain("Run review");
             cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse();
         });
     }
@@ -1048,8 +1048,8 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
             // Initially, only 5 findings visible (QaFindingPreviewList preview limit)
             cut.Markup.Should().Contain("QA-001");
             cut.Markup.Should().Contain("QA-005");
-            cut.Markup.Should().NotContain("QA-006");
-            cut.Markup.Should().NotContain("QA-008");
+            cut.Find("#qa-auditor-findings-list").TextContent.Should().NotContain("QA-006");
+            cut.Find("#qa-auditor-findings-list").TextContent.Should().NotContain("QA-008");
 
             // Show all button from QaFindingPreviewList is present and clickable
             var showAllButton = cut.Find("button.qr-show-toggle");
@@ -1063,8 +1063,8 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
         // After toggle, all 8 findings visible
         cut.WaitForAssertion(() =>
         {
-            cut.Markup.Should().Contain("QA-006");
-            cut.Markup.Should().Contain("QA-008");
+            cut.Find("#qa-auditor-findings-list").TextContent.Should().Contain("QA-006");
+            cut.Find("#qa-auditor-findings-list").TextContent.Should().Contain("QA-008");
         });
     }
 

@@ -133,7 +133,7 @@ public sealed class ImplementationReviewPageTests : BunitContext
 
         var status = cut.Find("[data-testid=ir-status]");
         status.GetAttribute("data-state").Should().Be("Current");
-        cut.Find("[data-testid=ir-currentness]").TextContent.Should().Be("Current");
+        cut.Find("[data-testid=ir-currentness]").TextContent.Should().Contain("Current");
         status.TextContent.Should().Contain(TaskAlignmentSessionService.ShortHash(_session.Snapshot!.SpecificationHash))
             .And.Contain(TaskAlignmentSessionService.ShortHash(_session.Snapshot.TasksHash));
         cut.FindAll("[data-testid=ir-stale]").Should().BeEmpty();

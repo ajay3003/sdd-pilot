@@ -135,7 +135,7 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         cut.Find("[data-testid=aic-baseline]").Change(Other.ToString());
         cut.Find("[data-testid=aic-baseline-note-confirm]").TextContent.Should().Contain("Different repository identity").And.Contain("similar names are never treated as the same repository");
         cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeTrue("a different repository identity is compared only after the reviewer confirms it");
-        cut.Find("[data-testid=aic-run-help]").TextContent.Should().Contain("Confirm that the baseline is a version of the same repository");
+        cut.Find("[data-testid=aic-run-help]").TextContent.Should().Contain("confirm the repository relation or choose another baseline");
 
         cut.Find("[data-testid=aic-baseline-note-confirm-check]").Change(true);
         cut.Find("[data-testid=aic-run]").HasAttribute("disabled").Should().BeFalse();
@@ -192,7 +192,7 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         var cut = Render<AiGeneratedCodeReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-baseline]"));
         cut.Find("[data-testid=aic-baseline]").Change(Older.ToString());
-        cut.Find("[data-testid=aic-scope]").Change(AiReviewScope.ChangedFiles.ToString());
+        cut.Find("[data-testid=aic-review-scope]").Change(AiReviewScope.ChangedFiles.ToString());
         cut.Find("[data-testid=aic-run]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=aic-result]"));

@@ -23,7 +23,7 @@
             ExtraTabs="@(_current is null && _area != "evidence" ? null : AreaTabs)" SelectedExtra="@_area" SelectedExtraChanged="SelectAreaAsync" ExtrasLabel="Dataset review areas"
             TestIdPrefix="pq" Class="pq" data-testid="pq-page">
     <Scope>
-        <div class="pq" data-testid="pq-scope">
+        <div class="pq" data-testid="pq-review-content">
             <header class="pq-head">
                 @if (_current is { } f)
                 {
@@ -233,7 +233,7 @@
                 @if (_result is not { Coverage.Count: > 0 }) { <p class="pq-empty-line" data-testid="pq-coverage-empty">Requirement coverage needs a selected contract. Without one, only schema-derived rules exist.</p> }
                 else
                 {
-                    <p class="pq-note">@_result.Coverage.Count requirement(s) extracted from @(_association?.DocumentPath): column tables, rule sentences, manifest and determinism. Prose BirkNext does not recognise is listed as not supported — never left out. A rule definition is not execution evidence; a requirement counts only when its rules ran.</p>
+                    <p class="pq-note">Never a single percentage: @_result.Coverage.Count requirement(s) extracted from @(_association?.DocumentPath): column tables, rule sentences, manifest and determinism. Prose BirkNext does not recognise is listed as not supported — never left out. A rule definition is not execution evidence; a requirement counts only when its rules ran.</p>
                     <div class="pq-scroll" tabindex="0" role="region" aria-label="Requirement coverage">
                         <table class="pq-table" data-testid="pq-coverage">
                             <thead><tr><th scope="col">Requirement</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Why</th><th scope="col">Rules</th><th scope="col">Review</th></tr></thead>

@@ -20,10 +20,16 @@ public static class DeveloperTestReviewFindings
         if (view is null) return null;
         var total = view.Groups.Count + view.NewGroups.Count;
         var evidenceAvailable = view.Current?.EvidenceMissing != true;
-        var checkedCount = evidenceAvailable ? view.Groups.Count(g => g.Current is not null) : 0;
+        var checkedCount = evidenceAvailable ? view.Groups.Count(g => g.Current is not null
+            && !g.NeedsReassessment
+            && !g.Clarifications.Any(c => !c.Resolved)
+            && DeveloperReviewPresentation.StatusOf(g) is not (DevReviewStatus.NotReviewed or DevReviewStatus.PossibleGap or DevReviewStatus.NeedsClarification or DevReviewStatus.ManualTestProposed or DevReviewStatus.TechnicalTestProposed)) : 0;
         var gaps = new List<ReviewNotChecked>();
         if (!evidenceAvailable) gaps.Add(new("Recognized test evidence", "Re-import the source so the review can read its test evidence."));
         gaps.AddRange(view.Groups.Where(g => g.Current is null).Select(g => new ReviewNotChecked("Test group", "The group is not present in the current source version.")));
+        gaps.AddRange(view.Groups.Where(g => g.Current is not null && (g.NeedsReassessment || g.Clarifications.Any(c => !c.Resolved)
+            || DeveloperReviewPresentation.StatusOf(g) is DevReviewStatus.NotReviewed or DevReviewStatus.PossibleGap or DevReviewStatus.NeedsClarification or DevReviewStatus.ManualTestProposed or DevReviewStatus.TechnicalTestProposed))
+            .Select(g => new ReviewNotChecked("Test group", "The current evidence still has an open review decision.")));
         if (view.NewGroups.Count > 0) gaps.Add(new("New test groups", "Add the new groups to this review before considering them covered."));
         if (total == 0) gaps.Add(new("Developer test groups", "No groups are included in this review."));
         return new ReviewCoverage(Math.Min(checkedCount, total), total) { Unit = "test groups", NotChecked = gaps };

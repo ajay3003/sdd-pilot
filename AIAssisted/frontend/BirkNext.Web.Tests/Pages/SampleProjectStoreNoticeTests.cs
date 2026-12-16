@@ -47,7 +47,7 @@ public sealed class SampleProjectStoreNoticeTests : BunitContext
 
         // Documentation Drift no longer reads the Sample Project coverage store: it compares documentation artifacts only.
         var impactMarkup = Render<ImpactAnalysis>().Markup;
-        impactMarkup.Should().Contain("Imported fixture").And.Contain("No persisted requirement records were returned");
+        impactMarkup.Should().Contain("Imported fixture").And.Contain("No requirement records were returned, so requirement impact is not evaluated");
         impactMarkup.Should().NotContain("Select a Sample Project").And.NotContain("notification-error");
     }
 

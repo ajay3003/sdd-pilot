@@ -75,7 +75,8 @@ public sealed class TestCoverageReviewPageTests : BunitContext
     {
         Sources();
         var cut = Render<TestCoverageReview>();
-        cut.FindAll("[data-testid=tco-run]").Should().BeEmpty("there is nothing to review without a snapshot");
+        cut.FindAll("[data-testid=tco-run]").Should().ContainSingle().Which.HasAttribute("disabled").Should().BeTrue("the shared review action stays visible and explains the missing source");
+        cut.Find("[data-testid=tco-run]").GetAttribute("title").Should().Contain("source");
         cut.Find("[data-testid=tco-source-empty]").TextContent.Should().Contain(TestCoverageText.SourceRequired);
         cut.Find("[data-testid=tco-open-source-analysis]").Should().NotBeNull();
         cut.Markup.Should().Contain(TestCoverageText.Hero);

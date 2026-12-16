@@ -135,7 +135,7 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
         var page = Page();
         page.Find("[data-testid=az-sign-in-edge]").TextContent.Should().Contain("dedicated Edge profile");
         page.Find("[data-testid=az-sign-in-device]");
-        page.Find("[data-testid=az-pim-guidance]").TextContent.Should().Contain("never activates PIM roles").And.Contain("never infers permissions from group names");
+        page.Find("[data-testid=az-pim-guidance]").TextContent.Should().Contain("never activates elevated roles").And.Contain("never infers permissions from group names");
         page.FindAll("[data-testid=az-scope]").Should().BeEmpty("subscriptions are read only after sign-in");
 
         _status = _status with { State = AzureConnectionState.AwaitingDeviceCode, Method = AzureSignInMethod.DeviceCode, DeviceCode = new("ABCD-1234", "https://microsoft.com/devicelogin", DateTimeOffset.UtcNow.AddMinutes(10)) };

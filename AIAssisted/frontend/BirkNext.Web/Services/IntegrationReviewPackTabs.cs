@@ -18,4 +18,7 @@ public static class IntegrationReviewPackTabs
     /// <summary>The pack tab a requested ?view= names (its key or an older name), or null.</summary>
     public static IntegrationReviewPackTab? Find(string? view) => view is null ? null
         : All.FirstOrDefault(tab => string.Equals(tab.Key, view, StringComparison.OrdinalIgnoreCase) || tab.Aliases.Contains(view, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Whether a requested view resolves to a registered pack-specific tab.</summary>
+    public static bool IsPackView(string? view) => Find(view) is not null;
 }

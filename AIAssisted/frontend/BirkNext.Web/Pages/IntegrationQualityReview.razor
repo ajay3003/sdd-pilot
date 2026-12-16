@@ -17,8 +17,8 @@
 <PageTitle>Integration Quality Review</PageTitle>
 
 @{
-    var toolReadiness = CurrentView == IntegrationReviewPackTabs.Skolenaervaer.Key
-        ? _packReadiness ?? ReadinessReport.Checking("Leser forutsetningene for Skolenærvær.")
+    var toolReadiness = IntegrationReviewPackTabs.IsPackView(CurrentView)
+        ? _packReadiness ?? ReadinessReport.Checking("Leser forutsetningene for valgt pakke.")
         : ToolReadinessNow();
     var reviewFindings = _result is { } found ? IntegrationQualityReviewFindings.Findings(found, OpenDependencyFindings) : null;
     var reviewCoverage = _result is { } assessed ? IntegrationQualityReviewFindings.Coverage(assessed, OpenDependencyFindings) : null;
@@ -27,7 +27,7 @@
 <ReviewPage Title="Integration Quality Review" Purpose="Review configured integrations using source, contract and runtime evidence."
             Evidence="@IntegrationQualityReviewFindings.Evidence(_result, _readiness)" EvidenceLimits="@IntegrationQualityReviewFindings.EvidenceLimits(_result, _readiness)" Report="@toolReadiness" ActionReport="@toolReadiness"
             OnCheckAgain="LoadReadinessAsync" GuideHref="/user-guide#integration-quality-review" TestIdPrefix="iqr"
-            Language="@(CurrentView == IntegrationReviewPackTabs.Skolenaervaer.Key ? "nb" : "en")"
+            Language="@(IntegrationReviewPackTabs.IsPackView(CurrentView) ? "nb" : "en")"
             Findings="@reviewFindings" Coverage="@reviewCoverage" DiagramNodes="@reviewDiagram.Nodes" DiagramEdges="@reviewDiagram.Edges" DiagramTitle="Integration relationships"
             ExtraTabs="@(_result is null ? ReviewViews : null)" SelectedExtra="@CurrentView" SelectedExtraChanged="SelectReviewView" ExtrasLabel="Integration review views"
             HistoryCount="@_history.Count"
@@ -495,7 +495,7 @@
             <section class="iqr-group" aria-label="@packTab.Label" data-testid="@($"iqr-group-{packTab.Key}")">
                 <DynamicComponent Type="packTab.Component" Parameters="@(new Dictionary<string, object>
                     {
-                        [nameof(SkoleNaervaerPack.ReadinessChanged)] = EventCallback.Factory.Create<ReadinessReport>(this, OnPackReadinessChanged)
+                        ["ReadinessChanged"] = EventCallback.Factory.Create<ReadinessReport>(this, OnPackReadinessChanged)
                     })" />
             </section>
         }
@@ -1169,7 +1169,7 @@
     private bool _running;
     private string _tab = "Overview";
 
-    /// <summary>The pre-run view (?view=): Review (default), Setup &amp; evidence or Skolenærvær; older view names are mapped to them.</summary>
+    /// <summary>The pre-run view (?view=): Review (default) or Setup &amp; evidence; older view names are mapped to them.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private string CurrentView => IntegrationReviewPrerunPresentation.ResolveView(View);
     private IReadOnlyList<Tabs.TabItem> ReviewViews => IntegrationReviewPrerunPresentation.ViewsFor(PackApplies, CurrentView)
@@ -1340,7 +1340,7 @@
         }
     }
 
-    /// <summary>2026-12-11: whether the project has the Skolenærvær pack (ProjectExtensionState) — the Skolenærvær tab shows only then.</summary>
+    /// <summary>Whether the project has the optional pack extension that owns this view.</summary>
     private bool PackApplies(IntegrationReviewPackTab tab) => Services.GetService<ProjectExtensionState>()?.Applies(tab.ExtensionRoute) == true;
 
     protected override async Task OnInitializedAsync()

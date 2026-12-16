@@ -110,6 +110,12 @@
             <DescriptionList Entries="@ProvenanceEntries" />
         </Details>
 
+        @if (RunApi is not null)
+        {
+            <Alert Severity="@(AlignmentSession.SaveState == TaskAlignmentSaveState.Failed ? AlertSeverity.Warning : AlertSeverity.Success)"
+                   data-testid="ir-saved" data-state="@SaveDataState">@SaveText</Alert>
+        }
+
         @if (_currentness == TaskAlignmentCurrentness.Stale)
         {
             <div class="ir-stale" role="status" data-testid="ir-stale">
@@ -616,7 +622,7 @@
                     Tooltip: "Identifies the Task artifact used for this result."));
                 entries.Add(new("Last analyzed", snapshot.AnalyzedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), TestId: "ir-analyzed-at"));
             }
-            if (RunApi is not null) entries.Add(new("Saved result", SaveText, TestId: "ir-saved"));
+            if (RunApi is not null) entries.Add(new("Saved result", SaveText));
             entries.Add(new("Method", "Deterministic rules"));
             entries.Add(new("Design inputs", DesignInputs(), TestId: "ir-design-inputs"));
             return entries;

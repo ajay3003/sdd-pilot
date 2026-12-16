@@ -88,13 +88,13 @@
             <BaselineEligibilityNote Snapshots="Snapshots" Current="CurrentSnapshot" Selected="_baselineId" @bind-Confirmed="_baselineConfirmed" @bind-Remember="_rememberAssociation"
                                      Associations="Associations" AssociationRevoked="AssociationRevoked" TestId="aic-baseline-note" />
             <Select Label="Review scope" Help="Changed files only requires a selected baseline snapshot."
-                    Value="@_scope_.ToString()" ValueChanged="ScopeChanged" Disabled="@_busy" TestId="aic-scope">
+                    Value="@_scope_.ToString()" ValueChanged="ScopeChanged" Disabled="@_busy" TestId="aic-review-scope">
                 <option value="@AiReviewScope.EntireSource">Entire source</option>
                 <option value="@AiReviewScope.ChangedFiles" disabled="@(_baselineId is null)" data-testid="aic-scope-changed">Changed files only</option>
             </Select>
             @if (_baselineId is null && CurrentSnapshot is { } current && T.SuggestedBaseline(Snapshots, current) is { } suggested)
             {
-                <p data-testid="aic-baseline-suggestion">A previous snapshot is available as a baseline; it is not selected.
+                <p data-testid="aic-baseline-suggestion">Suggested baseline: previous snapshot of the same repository. Not selected.
                     <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Title="Select the suggested snapshot as the baseline"
                             data-testid="aic-baseline-use" Disabled="@_busy" OnClick="() => UseBaseline(suggested.SnapshotId)">Use suggested baseline</Button>
                 </p>
