@@ -55,8 +55,8 @@ public class AnalysisNavigationTests : BunitContext
     {
         var cut = Render<SpecDrift>();
 
-        cut.Find("[data-testid='sd-changes-tab-btn']").Should().NotBeNull();
-        cut.Find("[data-testid='sd-changes-tab-btn']").TextContent.Trim().Should().Be("Changes");
+        cut.Find("[data-testid='dd-extra-changes']").Should().NotBeNull();
+        cut.Find("[data-testid='dd-extra-changes']").TextContent.Trim().Should().Be("Changes");
     }
 
     [Fact]

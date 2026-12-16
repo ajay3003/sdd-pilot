@@ -50,6 +50,8 @@ public static class UserGuideContent
             "tp-code-risk-review"),
         new("how-to-ai-change-review", "Vurdere konsekvensene av en endring", HowTo, "change impact review ai change auditor affected requirements tests regression scope risk analysis suggestions coverage gaps",
             "tp-ai-change-review"),
+        new("howto-documentation-drift", "Sammenligne dokumentasjon", HowTo, "documentation drift documentation comparison authored generated evidence findings checked coverage changes versions",
+            "documentation-drift"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
         new("start-here", "Start here", GettingStarted, "first time onboarding steps order setup path windows tester package zip extract start-birknext exe launcher connection code browser start stop data folder",
             "tester-package"),

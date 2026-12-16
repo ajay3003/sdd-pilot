@@ -1,37 +1,26 @@
 @page "/documentation-drift"
 @page "/spec-drift"
+@using BirkNext.Readiness
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using BirkNext.Web.Components
+@using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
 @inject NavigationManager NavigationManager
 @inject IWorkspaceSessionService Workspace
+@inject IServiceProvider Services
 
 <PageTitle>Documentation Drift</PageTitle>
 
-@* Documentation Drift compares documentation artifacts — authored ↔ authored, generated ↔ generated, authored ↔ generated. Compare is the
-   workspace; Overview, Changes and Drift are views over the same comparison model. Requirement coverage belongs to Requirements
-   Traceability, generated-document freshness to Generated Documentation Health, raw source to Source Analysis. *@
+<ReviewPage Title="Documentation Drift" Purpose="Compare documentation evidence and review differences across project versions."
+            GuideHref="/user-guide#documentation-drift" TestIdPrefix="dd" Report="@CurrentReadiness"
+            Findings="@Findings" Coverage="@Coverage" DiagramNodes="@DiagramNodes" DiagramTitle="Documentation areas"
+            ExtraTabs="@PageViews" SelectedExtra="@_activeTab" SelectedExtraChanged="SelectTab" ExtrasLabel="Documentation Drift views">
+<ChildContent>
 <div class="drift-page">
-    <div class="drift-intro">
-        <PageHeader Title="Documentation Drift"
-                    Description="Find where authored intent and implementation-derived documentation differ, and review changes across project versions." />
-        <ProjectContextStrip RequiresEnvironment="false" />
-        <ReviewDisclosure Text="How Documentation Drift works" CollapseText="Hide how Documentation Drift works" TestId="dd-how-it-works" Class="disclosure-inline disclosure-small">
-            <p class="drift-legacy-note">@DocumentationDrift.Description Overview summarizes what can be reviewed; Compare runs one comparison; Changes compares revisions of one document across imports of the same project; Drift lists every module and documentation area with one status. Authored intent and generated documentation stay independent evidence; raw source stays with Source Analysis. <a class="ug-learn-more" href="/user-guide#documentation-drift" data-testid="dd-learn-more">Learn more in the User Guide</a></p>
-        </ReviewDisclosure>
-    </div>
-
-    <div class="sd-tab-strip" role="tablist" aria-label="Documentation Drift views">
-        @foreach (var (key, label) in Tabs)
-        {
-            var tab = key;
-            <button type="button" class='sd-tab @(_activeTab == tab ? "is-active" : "")' role="tab" aria-selected="@(_activeTab == tab ? "true" : "false")"
-                    data-testid="@(tab == "changes" ? "sd-changes-tab-btn" : $"dd-{tab}-tab-btn")" @onclick="() => SetTab(tab)">@label</button>
-        }
-    </div>
-
     <DocumentationDriftPanel View="@_activeTab" OnViewChange="SetTab" OnImportChange="ImportChanged" PreselectImport="@_preImport" PreselectModule="@_preModule" PreselectConcern="@_preConcern" />
 
     @if (_activeTab == "changes")
@@ -39,11 +28,10 @@
         @* Requirement-level reviews are stored per Sample Project; another workspace never reads them (no cross-project history). *@
         @if (!string.IsNullOrWhiteSpace(Workspace.CurrentProject))
         {
-            <details class="drift-legacy" data-testid="dd-spec-reviews">
-                <summary>Saved specification reviews (requirement-level comparisons)</summary>
+            <Details Summary="Saved specification reviews (requirement-level comparisons)" data-testid="dd-spec-reviews" Class="drift-legacy">
                 <p class="drift-legacy-note">Requirement-level comparisons saved for this workspace from Compare Specs. Secondary history — not the same as imported document revisions.</p>
                 <SpecChangesPanel />
-            </details>
+            </Details>
         }
         else
         {
@@ -51,12 +39,38 @@
         }
     }
 </div>
+</ChildContent>
+</ReviewPage>
 
 @code {
-    private static readonly (string Key, string Label)[] Tabs = [("overview", "Overview"), ("findings", "Findings"), ("compare", "Compare"), ("changes", "Changes"), ("drift", "Drift")];
+    private static readonly IReadOnlyList<Tabs.TabItem> PageViews = [new("overview", "Overview"), new("findings", "Findings"), new("compare", "Compare"), new("changes", "Changes"), new("drift", "Drift")];
 
     /// <summary>Compare is the default. Older links keep working: ?tab=documents and ?tab=actions open Compare.</summary>
     private string _activeTab = "compare";
+
+    private EnvironmentProject? AnalysisProject => (Services.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService)?.ActiveProfile?.Project;
+    private string? SelectedImport => _preImport ?? DocumentationDrift.FocusImportId(Workspace.SddLifecycle, AnalysisProject);
+    private IReadOnlyList<QualityArea> Areas => DocumentationQuality.Areas(DocumentationDrift.Catalog(Workspace.SddLifecycle),
+        Workspace.SddLifecycle.DocumentationDriftComparisons, SelectedImport,
+        DocumentationDrift.ProjectImports(Workspace.SddLifecycle, AnalysisProject, SelectedImport));
+    private IReadOnlyList<ReviewFinding>? Findings => DocumentationDriftReviewFindings.Findings(Workspace.SddLifecycle, Areas);
+    private ReviewCoverage? Coverage => DocumentationDriftReviewFindings.Coverage(Areas);
+    private IReadOnlyList<Diagram.DiagramNode> DiagramNodes => DocumentationDriftReviewFindings.Nodes(Areas);
+    private ReadinessReport CurrentReadiness
+    {
+        get
+        {
+            var facts = new List<ReadinessFact>();
+            if (string.IsNullOrWhiteSpace(Workspace.CurrentProject)) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Project", "select a project in the ContextBar"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Project selected"));
+            if (DocumentationDrift.Catalog(Workspace.SddLifecycle).Count == 0)
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Documentation", "import authored or generated documentation to compare"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Evidence, "Documentation imported"));
+            if (!Areas.Any(a => a.Comparison is not null)) facts.Add(ReadinessFact.Limit(ReadinessAreas.Scope, "Comparison", "run a comparison to assess documentation differences"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Scope, "Saved comparison available"));
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
 
     protected override void OnInitialized()
     {
@@ -100,6 +114,8 @@
         _activeTab = NormalizeTab(tab);
         NavigationManager.NavigateTo(StateUrl(), replace: true);
     }
+
+    private Task SelectTab(string tab) { SetTab(tab); return Task.CompletedTask; }
 
     private void ImportChanged(string importId)
     {

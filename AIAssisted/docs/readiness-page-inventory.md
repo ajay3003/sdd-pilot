@@ -76,7 +76,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   none   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
   Change Review   `Pages/ChangeReview.razor`   Decide per change   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
   Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   Accept, reject   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
-  Documentation Drift   `Pages/SpecDrift.razor`   none   none   other: ReviewPage job; shows drift, no action   ReviewPage job  
+  Documentation Drift   `Pages/SpecDrift.razor`   none   none   needed (ReviewPage)   ReviewPage migration
   Delta Review detail   `Pages/CompareReviewDetail.razor`   none   none   not needed: read-only detail of one comparison   —  
 
 ## Import, sources, delivery
