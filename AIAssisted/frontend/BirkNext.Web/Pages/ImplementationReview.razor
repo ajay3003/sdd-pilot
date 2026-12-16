@@ -10,10 +10,13 @@
 @inject SddEvidenceGraphService EvidenceGraph
 
 <PageTitle>Implementation Evidence Review</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Implementation Review" Support="BirkNext.Specifications.FormatConsumerSupport.NotSupported" />
+<ReviewPage Title="Implementation Evidence Review" Purpose="Trace requirements to plans, tasks, implementation evidence, and tests."
+            GuideHref="/user-guide#traceability" TestIdPrefix="ier">
+    <Scope>
+        <BirkNext.Web.Components.OpenSpecFormatNotice Area="Implementation Review" Support="BirkNext.Specifications.FormatConsumerSupport.NotSupported" />
+    </Scope>
+    <ChildContent>
 <main class="sdd-review">
-    <PageHeader Title="Implementation Evidence Review"
-                Description="Trace current documented requirements to plan, tasks, source evidence and tests. This review uses shared workspace evidence; it does not inspect pasted code or claim runtime verification." />
 
     <section class="summary" aria-label="Review summary">
         <div><strong>@Requirements.Count</strong><span>documented requirements</span></div>
@@ -263,6 +266,8 @@
     <BirkNext.Web.Components.SddRequirementTestEvidence />
     <BirkNext.Web.Components.SddTestEvidencePanel OnChanged="() => { }" />
 </main>
+    </ChildContent>
+</ReviewPage>
 
 @code {
     private static readonly string[] AuthorityValues = ["Unknown", "Draft", "Candidate", "Baseline", "Approved", "Superseded", "RejectedAlternative", "Historical"];
