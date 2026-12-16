@@ -17,9 +17,9 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
     Pages and tabs  
  --- --- 
-    On the template (`yes`)   29 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration, Azure Environment and Relationship Review on ReviewPage; Integration Topology)
+    On the template (`yes`)   30 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration, Azure Environment, Relationship and Developer Test Review on ReviewPage; Integration Topology)
   Needs it, engine today (tool pages)   0; all six tool reviews are on ReviewPage  
-    Needs it, own list or none today   11 pages and tabs (in 10 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
+    Needs it, own list or none today   10 pages and tabs (in 9 files) → «ReadinessPage migration — remaining pages», part B (the remaining review rows and the AQR/IQR tabs; brief below)
   Other template (ReviewPage without an action, ExplorerPage, DashboardPage)   27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`)  
   Not needed   8  
     In all   80 rows; 1 file on the G6c baseline (Parquet Quality Review remains)
@@ -40,7 +40,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Manual/Technical Testing › Testgjennomføring   `Pages/ManualTestingPlanExecution.razor`   Registrer resultat   own list (run state)   yes   migrated (ReadinessPage migration — remaining pages, part A)  
   Technical Testing › Teknisk testoversikt   `Pages/TechnicalTesting.razor`   none (the next step is a link)   none   other: DashboardPage; the overview, its next step is a link in «Trenger oppmerksomhet»   done (DashboardPage job; dashboard-inventory.md)  
   Technical Testing › Testplaner   `Pages/TechnicalTestingPlans.razor`   Overfør til Azure DevOps   own list (transfer panel)   yes   migrated (ReadinessPage migration — remaining pages, part A)  
-  Technical Testing › Utviklertestgjennomgang   `Pages/ManualTestingDeveloperReview.razor`   Opprett gjennomgang   none   yes   migrated (ReadinessPage migration — remaining pages, part A)  
+  Technical Testing › Utviklertestgjennomgang   `Pages/ManualTestingDeveloperReview.razor`   Opprett gjennomgang / next group   engine (saved review findings and coverage)   yes (ReviewPage)   migrated (ReviewPage migration — remaining pages)  
   Plan & prepare / Avanserte verktøy (ADO export)   `Pages/TestPlanSuggestions.razor`   Finn forslag, Sjekk, Eksporter (AdoExportWizard)   own list (prerequisites, export readiness)   yes   migrated (ReadinessPage migration — remaining pages, part A)  
   Test Data   `Pages/TestDataPage.razor`   Godkjenn data   own list (Next step, readiness per row)   yes   migrated (ReadinessPage migration — remaining pages, part A)  
   UI Test Automation   `Pages/CriticalE2ERegression.razor`   Kjør flyter   own list (run readiness)   yes   migrated (ReadinessPage migration — remaining pages, part A)  

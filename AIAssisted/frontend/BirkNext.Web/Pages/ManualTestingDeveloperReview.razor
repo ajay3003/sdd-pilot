@@ -25,21 +25,28 @@
 {
     <PageTitle>Utviklertestgjennomgang</PageTitle>
 }
-@* 2026-12-15 (ReadinessPage migration — remaining pages): one review renders through the kit ReadinessPage (crumbs, title, purpose, the ONE pill
-   and card from the shared engine). Embedded in Technical Testing › Testplaner, the start (Opprett gjennomgang) reports its readiness to the
-   host page (ReadinessChanged), whose ReadinessPage shows the pill and card on this tab — one card, never a second template inside the first. *@
+@* 2026-12-16: one saved review uses the shared ReviewPage. The embedded start flow still reports readiness to its host and has no nested template. *@
 @if (Embedded)
 {
     <div class="dtr-embedded" data-testid="dtr-embedded">@Body()</div>
 }
 else
 {
-    <ReadinessPage Title="Utviklertestgjennomgang" Language="nb" TestIdPrefix="dtr" Class="mt msb-page dtr-page" data-testid="dtr-page"
-                   Purpose="Se hva utviklertestene kontrollerer, og avgjør om det trengs flere tester."
-                   GuideHref="@UserGuideContent.Href("tt-developer")" Navigation="Crumbs"
-                   Report="@(_loading ? null : Readiness)" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
+    <ReviewPage Title="Utviklertestgjennomgang" Language="nb" TestIdPrefix="dtr" Class="mt msb-page dtr-page" data-testid="dtr-page"
+                Purpose="Vurder hva utviklertestene viser, og avgjør om mer testing trengs."
+                GuideHref="@UserGuideContent.Href("howto-developer-test-review")" Report="@(_loading ? null : Readiness)"
+                Findings="@DeveloperTestReviewFindings.Findings(_view)" Coverage="@DeveloperTestReviewFindings.Coverage(_view)"
+                DiagramNodes="@DeveloperTestReviewFindings.Nodes(_view)" DiagramEdges="@DeveloperTestReviewFindings.Edges(_view)"
+                DiagramTitle="Testgrupper og moduler" CardGuideHref="@TestingWorkspaceReadiness.CardGuideHref">
+        <TitleContent>@Crumbs</TitleContent>
+        <Action Context="action">
+            @if (_view is { } view && DRP.NextOpen(Shown(view), _openGroup) is { } next)
+            {
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => OpenGroup(view, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</Button>
+            }
+        </Action>
         @Body()
-    </ReadinessPage>
+    </ReviewPage>
 }
 
 @code {
@@ -326,15 +333,13 @@ else
         var track = TrackFilter(v);
         var shown = Shown(v);
         var (done, total, _) = DRP.Progress(states);
-        var next = DRP.NextOpen(shown, _openGroup);
         <header class="dtr-head">
             <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
             <div class="dtr-head-progress" data-testid="dtr-progress">
                 <ProgressBar Value="done" Max="total" Label="Vurdert" ValueText="@($"{done} av {total} vurdert")" Class="dtr-progress" />
                 <span class="dtr-progress-text"><strong>@done</strong> av @total vurdert</span>
             </div>
-            @if (next is not null) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => OpenGroup(v, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</Button> }
-            else if (shown.Count > 0) { <span class="msb-status msb-tone-ok" data-testid="dtr-all-done">Alt her er vurdert</span> }
+            @if (DRP.NextOpen(shown, _openGroup) is null && shown.Count > 0) { <span class="msb-status msb-tone-ok" data-testid="dtr-all-done">Alt her er vurdert</span> }
         </header>
         @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
         @if (v.NewGroups.Count > 0)

@@ -791,8 +791,10 @@
     </Card>
 
     <Card id="tt-developer" Title="13 · Gå gjennom utviklertestene" HeadingLevel="3" Icon="IconName.TestFlask" Color="UiColor.Neutral" Class="ug-howto-card">
+        <span id="howto-developer-test-review"></span>
         <StepList Color="UiColor.Neutral" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Start en gjennomgang" Where="Testplaner → «Utviklertestgjennomgang»">Velg modulene; gå gjennom gruppene én om gangen.</Step>
+            <Step Title="Start en gjennomgang" Where="Testplaner → «Utviklertestgjennomgang»">Velg modulene. Åpne en lagret gjennomgang for å se hva som ble funnet, hva som ikke kunne leses, og hvor mye som er kontrollert.</Step>
+            <Step Title="Gå gjennom funnene" Where="Utviklertestgjennomgang → testgruppe">Velg «Start med første» eller «Neste ikke vurderte». Les kildebeviset, og ta stilling til gruppen. En advarsel betyr at noe fortsatt må vurderes; den erstatter ikke beslutningen din.</Step>
             <Step Title="Bestem">«Godta forslaget», eller velg «Dekket», «Foreslå teknisk test», «Foreslå manuell test» eller «Trenger avklaring». En foreslått test blir et utkast til testtilfelle i en testplan. Se <a href="@UserGuideContent.Href("developer-review")">Utviklertestgjennomgang</a>.</Step>
         </StepList>
     </Card>

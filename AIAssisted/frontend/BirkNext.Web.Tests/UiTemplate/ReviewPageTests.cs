@@ -20,7 +20,7 @@ namespace BirkNext.Web.Tests.UiTemplate;
 public sealed class ReviewPageTests : BunitContext
 {
     /// <summary>G-RV1: the review pages not on ReviewPage yet (the `next` rows of review-inventory.md). Only ever lowered.</summary>
-    internal const int NotMigratedCeiling = 2;
+    internal const int NotMigratedCeiling = 1;
 
     public ReviewPageTests()
     {
