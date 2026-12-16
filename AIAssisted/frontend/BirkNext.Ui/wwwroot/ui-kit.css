@@ -366,6 +366,10 @@
 .ui-metric { display: flex; flex-direction: column; gap: var(--ui-space-1); padding: var(--ui-space-2) var(--ui-space-3); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); }
 .ui-metric-label { font-size: 0.8125rem; color: var(--ui-color-neutral-text-subtle); }
 .ui-metric-value { margin: 0; font-size: 1.375rem; font-weight: 600; color: var(--ui-color-neutral-text-default); }
+.ui-dashboard-kpis { width: 100%; min-width: 0; align-items: stretch; }
+.ui-dashboard-kpis > .ui-metrics { width: 100%; min-width: 0; }
+.ui-metric .ui-metric-value > .ui-dashboard-metric-content { display: grid; align-content: start; gap: var(--ui-space-1); min-width: 0; }
+.ui-metric .ui-metric-value > .ui-dashboard-metric-content > * { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
 
 /* StepList / Step: a numbered how-to in the list's colour (ui-color-*): a solid round number, a line down to the next step, and the result in a
    tinted box. Tokens only, so light and dark themes follow. */

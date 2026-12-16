@@ -139,6 +139,7 @@
     /// <summary>The KPI tiles, from the page's one data model.</summary>
     [Parameter] public IReadOnlyList<DashboardTile>? Tiles { get; set; }
     /// <summary>The page's own KPI row instead of <see cref="Tiles"/> (configurable tiles); still kit Metric tiles.</summary>
+    /// <summary>The page's own KPI row instead of <see cref="Tiles"/> (configurable or rich tiles); use <see cref="DashboardMetricContent"/> for rich values so the kit tile remains the only card surface.</summary>
     [Parameter] public RenderFragment? Kpis { get; set; }
     /// <summary>After the tiles: the tile editor or «Tilpass».</summary>
     [Parameter] public RenderFragment? KpiTools { get; set; }

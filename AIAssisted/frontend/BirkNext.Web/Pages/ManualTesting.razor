@@ -411,7 +411,9 @@
             {
                 var id = kpiId;
                 <Metric @key="id" Label="@KpiName(id)" Class="@($"mto-kpi-slot ui-dashboard-tile ui-color-{KpiTone(id)}")" data-slot="@id" data-key="@id" data-count="@KpiCount(id, h)">
-                    @CoreKpi(id, fig, h.Slice, explain, h.E2E, h.FoldCases)
+                    <DashboardMetricContent>
+                        @CoreKpi(id, fig, h.Slice, explain, h.E2E, h.FoldCases)
+                    </DashboardMetricContent>
                     @if (_draft is not null)
                     {
                         var pos = h.Kpis.IndexOf(id);

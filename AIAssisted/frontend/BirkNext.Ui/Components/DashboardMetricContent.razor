@@ -1,0 +1,9 @@
+@* Rich content for a dashboard Metric. The Metric owns the only tile surface; this slot removes a second card surface from its direct child. *@
+<div class="ui-dashboard-metric-content" data-ui-dashboard-metric-content @attributes="AdditionalAttributes">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

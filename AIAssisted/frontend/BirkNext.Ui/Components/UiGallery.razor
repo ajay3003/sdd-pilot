@@ -292,6 +292,14 @@
         <DashboardSection Title="User stories" Count="4" AllHref="#"><p>US 101 · 3 of 4 passed</p></DashboardSection>
     </Card>
 
+    <Card Id="gallery-dashboard-metric-content" Title="DashboardMetricContent" Icon="IconName.BarChart" Description="Rich content inside a Metric tile. The kit Metric owns the tile surface, so a page's inner content does not add a second frame." data-ui-component="DashboardMetricContent">
+        <MetricGroup Label="Dashboard metrics">
+            <Metric Label="Test cases" Class="ui-dashboard-tile">
+                <DashboardMetricContent><span>8 ready · 3 need review</span><ProgressBar Value="8" Max="11" Label="Ready test cases" /></DashboardMetricContent>
+            </Metric>
+        </MetricGroup>
+    </Card>
+
     <Card Title="BarChart" Icon="IconName.BarChart" Description="A horizontal bar chart: labels and values outside the plot, kit tones, rows as drill-down buttons, a hidden table as the text alternative." data-ui-component="BarChart">
         <BarChart Bars="@_galleryBars" Label="Test cases per module" TestId="gallery-bar" OnSelect="_ => { }" />
     </Card>
