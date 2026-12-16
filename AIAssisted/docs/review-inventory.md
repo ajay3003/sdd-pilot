@@ -39,7 +39,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   migrated   ReadinessPage migration — remaining pages
   Document Quality Review   `Pages/QualityReview.razor`   migrated   ReviewPage migration (adapter `Services/QualityReviewFindings.cs`)
   Test Coverage Review   `Pages/TestCoverageReview.razor`   migrated   ReviewPage migration — part B (adapter `Services/TestCoverageReviewFindings.cs`)
-  Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   next   ReviewPage migration — remaining pages
+  Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   migrated   ReviewPage migration (adapter `Services/AzureEnvironmentReviewFindings.cs`)
   Developer test review (Utviklertestgjennomgang)   `Pages/ManualTestingDeveloperReview.razor`   next   ReviewPage migration — remaining pages (Norwegian: Language="nb")  
   Change Review   `Pages/ChangeReview.razor`   migrated   ReadinessPage migration — remaining pages (decisions per change; no run action)
   Contract Testing (AQR tab)   `Pages/ApiQualityReview.razor`   migrated   AQR ReviewPage tab; contract prerequisites reported as engine facts

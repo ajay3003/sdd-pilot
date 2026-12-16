@@ -4,54 +4,57 @@
 @using BirkNext.Integrations
 @using BirkNext.SourceDomains
 @using BirkNext.Web.Models
+@using BirkNext.Readiness
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using P = BirkNext.Web.Services.AzureEnvironmentPresentation
+@using F = BirkNext.Web.Services.AzureEnvironmentReviewFindings
 @inject IAzureEnvironmentApiService Api
 @inject IIntegrationCatalogApiService Sources
 @inject IFrontendAnalysisContextFactory ContextFactory
 
-<PageTitle>Azure Environment Analysis</PageTitle>
-
-<div class="sd-workspace az-page" data-testid="az-page">
-    @* Priority: 1 feature availability, 2 connection/configuration, 3 evidence semantics. Availability is product maturity — never "Not configured". *@
-    <div class="az-title-row">
-        <h1 class="az-title" id="az-title">Azure Environment Analysis</h1>
-        @if (Availability is { } availability)
+<PageTitle>Environment Analysis</PageTitle>
+<ReviewPage Title="Environment Analysis" Purpose="Review read-only observations and deployment evidence for the selected target environment."
+            GuideHref="/user-guide#howto-azure-environment-analysis" Evidence="@F.Evidence"
+            EvidenceLimits="@F.EvidenceLimits(_snapshot, Availability?.IsUnavailable == true)"
+            Findings="@F.Findings(_snapshot)" Coverage="@F.Coverage(_snapshot, Availability?.IsUnavailable == true)"
+            DiagramNodes="@F.Nodes(_snapshot)" DiagramEdges="@F.Edges(_snapshot)" DiagramTitle="Observed resources"
+            Report="@CurrentReadiness" Loading="@(!_loaded)" LoadingText="Loading environment evidence"
+            TestIdPrefix="az" ExtraTabs="@ExtraTabs" SelectedExtra="@_extra" SelectedExtraChanged="SelectExtra" ExtrasLabel="Environment evidence"
+            HistoryCount="@_summaries.Count" Class="az-page" data-testid="az-page">
+    <TitleContent>
+        @if (Availability is { } currentAvailability)
         {
-            <span class="sd-pill sd-pill-@(availability.IsUnavailable ? "attention" : "partial") az-availability-badge" data-testid="az-availability-badge" data-state="@availability.State">
-                <span aria-hidden="true">⊘ </span>@FeatureAvailabilityCatalog.Label(availability.State)<span class="visually-hidden"> — feature availability</span></span>
+            <Tag Text="@FeatureAvailabilityCatalog.Label(currentAvailability.State)" Color="@(currentAvailability.IsUnavailable ? UiColor.Warning : UiColor.Info)" Title="Feature availability" data-testid="az-availability-badge" data-state="@currentAvailability.State" />
         }
-    </div>
+    </TitleContent>
+    <Scope>
+    @* Priority: 1 feature availability, 2 connection/configuration, 3 evidence semantics. Availability is product maturity — never "Not configured". *@
     @if (Availability is { IsUnavailable: true } unavailable)
     {
-        <section class="az-unavailable" role="note" aria-labelledby="az-unavailable-h" data-testid="az-unavailable-banner">
-            <h2 id="az-unavailable-h">Feature unavailable</h2>
-            <p>@unavailable.Summary</p>
+        <Card Title="Feature unavailable" HeadingLevel="2" Icon="IconName.ExclamationmarkTriangle" Class="az-unavailable" role="note" data-testid="az-unavailable-banner">
+            <p>@UnavailableSummary</p>
             <p><a class="ug-learn-more" href="/user-guide#feature-availability" data-testid="az-learn-more">What Unavailable means</a></p>
-            <dl class="az-states" data-testid="az-states">
-                <div><dt>Feature availability</dt><dd data-testid="az-state-feature">Unavailable</dd></div>
-                <div><dt>Azure connection</dt><dd data-testid="az-state-connection">@P.Connection(_status).Label</dd></div>
-                <div><dt>Runtime evidence</dt><dd data-testid="az-state-evidence">Not verified</dd></div>
-            </dl>
-            <details class="az-details" data-testid="az-implementation-status">
-                <summary>Implementation status</summary>
+            <DescriptionList Entries="@UnavailableStateEntries" Class="az-states" data-testid="az-states" />
+            <Details Summary="Implementation status" Class="az-details" data-testid="az-implementation-status">
                 <ul class="az-capabilities">
                     @foreach (var c in unavailable.Capabilities)
                     {
-                        <li data-testid="az-capability" data-key="@c.Key" data-status="@c.Status"><strong>@c.Label</strong> <span class="sd-pill sd-pill-@FeatureAvailabilityCatalog.Tone(c.Status)">@c.Status</span> <span class="sd-muted">@c.Detail</span></li>
+                        <li data-testid="az-capability" data-key="@c.Key" data-status="@c.Status"><strong>@c.Label</strong> <Tag Text="@c.Status" Color="@AvailabilityColor(c.Status)" /> <span class="sd-muted">@c.Detail</span></li>
                     }
                 </ul>
-            </details>
-        </section>
+            </Details>
+        </Card>
     }
 
     @* ── Connection ─────────────────────────────────────────────────────────────────────────────────────── *@
-    <section class="sd-panel" aria-labelledby="az-connection-h" data-testid="az-connection">
+    <Card Icon="IconName.Cloud" Class="sd-panel" data-testid="az-connection">
         @{ var (connectionLabel, connectionTone) = P.Connection(_status); }
-        <h2 id="az-connection-h">Azure connection <span class="@P.Css(connectionTone)" data-testid="az-connection-state">@connectionLabel</span></h2>
+        <Header><h2 id="az-connection-h">Environment connection <Tag Text="@connectionLabel" Color="@ToneColor(connectionTone)" data-testid="az-connection-state" /></h2></Header>
         @if (Availability is { IsUnavailable: true })
         {
             @* Not a configuration problem for anyone to fix: the product capability itself is unavailable. *@
-            <p class="sd-muted" data-testid="az-connection-scope">Connection setup exists, but the overall Azure Environment Analysis capability remains unavailable and has not been verified against a live tenant. Configuring it is for evaluation only.</p>
+            <p class="sd-muted" data-testid="az-connection-scope">Connection setup exists, but the overall analysis capability remains unavailable and has not been verified against a live tenant. Configuring it is for evaluation only.</p>
         }
         else
         {
@@ -63,23 +66,16 @@
         }
         @if (_status.State == AzureConnectionState.NotConfigured)
         {
-            <details class="az-details" data-testid="az-setup-reference">
-                <summary>Connection setup reference</summary>
+            <Details Summary="Connection setup reference" Class="az-details" data-testid="az-setup-reference">
                 <p class="sd-muted">For evaluation of the unverified implementation. Completing these steps does not make the feature available.</p>
                 <ul class="sd-list" data-testid="az-requirements">
                     @foreach (var r in _status.Requirements) { <li>@r</li> }
                 </ul>
-            </details>
+            </Details>
         }
         else
         {
-            <dl class="sd-facts">
-                <div><dt>Account</dt><dd data-testid="az-account">@(_status.Account ?? "—")</dd></div>
-                <div><dt>Sign-in method</dt><dd>@P.Method(_status.Method)</dd></div>
-                <div><dt>Tenant</dt><dd><code>@(_status.TenantId ?? "—")</code></dd></div>
-                <div><dt>Browser profile</dt><dd>@_status.ProfileLabel</dd></div>
-                @if (_status.ExpiresOn is { } expires) { <div><dt>Token valid until</dt><dd>@P.Utc(expires) (kept in memory only)</dd></div> }
-            </dl>
+            <DescriptionList Entries="@ConnectionEntries" Class="sd-facts" />
             @if (_status.DeviceCode is { } prompt)
             {
                 <div class="az-device-code" data-testid="az-device-code">
@@ -92,42 +88,41 @@
                 {
                     @if (_status.DedicatedEdgeAvailable)
                     {
-                        <button class="@(Availability is { IsUnavailable: true } ? "btn-secondary" : "btn-primary")" @onclick="SignInEdge" disabled="@_busy" aria-describedby="az-connection-scope" data-testid="az-sign-in-edge">Sign in with dedicated Edge profile</button>
+                        <Button Variant="@(Availability is { IsUnavailable: true } ? ButtonVariant.Secondary : ButtonVariant.Primary)" OnClick="SignInEdge" Disabled="@_busy" DisabledReason="@(_busy ? "A sign-in action is already in progress." : null)" Title="Use the dedicated browser profile for this sign-in." data-testid="az-sign-in-edge">Sign in with dedicated Edge profile</Button>
                     }
                     @if (_status.DeviceCodeAllowed)
                     {
-                        <button class="btn-secondary" @onclick="SignInDeviceCode" disabled="@_busy" data-testid="az-sign-in-device">Sign in with a device code</button>
+                        <Button Variant="ButtonVariant.Secondary" OnClick="SignInDeviceCode" Disabled="@_busy" DisabledReason="@(_busy ? "A sign-in action is already in progress." : null)" Title="Use a temporary code to sign in." data-testid="az-sign-in-device">Sign in with a device code</Button>
                     }
                 }
                 @if (_status.State is AzureConnectionState.SignedIn or AzureConnectionState.Expired)
                 {
-                    <button class="btn-secondary" @onclick="Refresh" disabled="@_busy" data-testid="az-refresh">Refresh access</button>
+                    <Button Variant="ButtonVariant.Secondary" OnClick="Refresh" Disabled="@_busy" DisabledReason="@(_busy ? "A sign-in action is already in progress." : null)" Title="Refresh the current access session." data-testid="az-refresh">Refresh access</Button>
                 }
                 @if (_status.State is not (AzureConnectionState.SignedOut or AzureConnectionState.NotConfigured))
                 {
-                    <button class="btn-secondary" @onclick="SignOut" disabled="@_busy" data-testid="az-sign-out">Sign out</button>
+                    <Button Variant="ButtonVariant.Secondary" OnClick="SignOut" Disabled="@_busy" DisabledReason="@(_busy ? "A sign-in action is already in progress." : null)" Title="End the current access session." data-testid="az-sign-out">Sign out</Button>
                 }
             </div>
-            <details class="az-details" data-testid="az-pim-guidance">
-                <summary>Privileged Identity Management (PIM) and permissions</summary>
-                <p>@AzureEnvironmentText.PimGuidance</p>
-                <p>What you can see is decided by Azure from your active roles. BirkNext never infers permissions from group names and never changes anything, even if you are Owner.</p>
-            </details>
+            <Details Summary="Privileged access and permissions" Class="az-details" data-testid="az-pim-guidance">
+                <p>@AccessGuidance</p>
+                <p>Your active roles decide what you can see. BirkNext never infers permissions from group names and never changes anything, even if you are Owner.</p>
+            </Details>
         }
-    </section>
+    </Card>
 
-    <p class="sd-boundary" data-testid="az-boundary">@AzureEnvironmentText.Boundary</p>
+    <p class="sd-boundary" data-testid="az-boundary">@EnvironmentBoundary</p>
     @* ── Scope ─────────────────────────────────────────────────────────────────────────────────────────── *@
     @if (_profile is null)
     {
-        <p class="sd-empty" data-testid="az-no-target">Observed Azure evidence needs a Target Environment: Azure snapshots are runtime evidence of one deployed environment. Declared infrastructure from source needs none — it is in <a href="source-analysis">Source Analysis</a> (Source evidence) without a target.</p>
+        <p class="sd-empty" data-testid="az-no-target">Observed environment evidence needs a Target Environment: Environment snapshots are runtime evidence of one deployed environment. Declared infrastructure from source needs none — it is in <a href="source-analysis">Source Analysis</a> (Source evidence) without a target.</p>
     }
     else
     {
         @if (P.CanRead(_status))
         {
-            <section class="sd-panel" aria-labelledby="az-scope-h" data-testid="az-scope">
-                <h2 id="az-scope-h">Scope</h2>
+            <Card Icon="IconName.Filter" Class="sd-panel" data-testid="az-scope">
+                <Header><h2 id="az-scope-h">Environment scope</h2></Header>
                 @if (_subscriptionsError is not null) { <p class="sd-reason" role="alert" data-testid="az-subscriptions-error">@_subscriptionsError</p> }
                 @if (_subscriptions.Count == 0 && _subscriptionsError is null)
                 {
@@ -139,79 +134,92 @@
                         <legend>Subscriptions</legend>
                         @foreach (var s in _subscriptions)
                         {
-                            <label class="sd-check"><input type="checkbox" checked="@_selected.Contains(s.Id)" @onchange="e => Toggle(s.Id, e)" data-testid="@($"az-sub-{s.Id}")" />
-                                @s.DisplayName <span class="sd-context">@s.Id · @s.State</span></label>
+                            <Checkbox Label="@s.DisplayName" Description="@($"{s.Id} · {s.State}")" Help="Include this subscription in the read-only environment review." Checked="@_selected.Contains(s.Id)" CheckedChanged="@(value => SetSelectedSubscription(s.Id, value))" TestId="@($"az-sub-{s.Id}")" />
                         }
                     </fieldset>
                 }
                 <div class="sd-filterbar">
-                    <label>Resource groups (optional, comma-separated)
-                        <input type="text" @bind="_groups" placeholder="rg-app-dev, rg-shared-dev" data-testid="az-groups" />
-                    </label>
-                    <label>This scope represents
-                        <select @bind="_environmentLabel" data-testid="az-environment">
-                            <option value="">Not stated</option>
-                            @foreach (var e in Environments) { <option value="@e">@e</option> }
-                        </select>
-                    </label>
-                    <button class="btn-primary" @onclick="Analyze" disabled="@(_busy || _selected.Count == 0)" data-testid="az-analyze">@(_analyzing ? "Analyzing…" : "Analyze (read-only)")</button>
+                    <TextInput Label="Resource groups (filter)" Help="Optional exact resource group names separated by commas." @bind-Value="_groups" Placeholder="rg-app-dev, rg-shared-dev" TestId="az-groups" />
+                    <Select Label="Environment represented (filter)" Help="Choose the environment represented by this scope." @bind-Value="_environmentLabel" TestId="az-environment">
+                        <option value="">Not stated</option>
+                        @foreach (var e in Environments) { <option value="@e">@e</option> }
+                    </Select>
                 </div>
                 @if (_analyzeError is not null) { <p class="sd-reason" role="alert" data-testid="az-analyze-error">@_analyzeError</p> }
-            </section>
+            </Card>
         }
 
+        }
+    </Scope>
+    <Action Context="action">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass" Disabled="@(_busy || !action.CanRun)"
+                DisabledReason="@(action.DisabledReason ?? (_busy ? "Analysis is running." : null))" Busy="@_analyzing" OnClick="Analyze" data-testid="az-analyze">
+            @(_analyzing ? "Analyzing" : "Analyze environment")
+        </Button>
+    </Action>
+    <History>
         @if (_summaries.Count > 0)
         {
-            <div class="sd-filterbar" data-testid="az-history">
-                <label>Snapshot
-                    <select value="@_snapshot?.Id" @onchange="SelectSnapshot" data-testid="az-snapshot-select">
-                        @foreach (var s in _summaries)
-                        {
-                            <option value="@s.Id">@P.Utc(s.CapturedAt) · @string.Join(", ", s.SubscriptionNames) · @s.Resources resources · @s.Status</option>
-                        }
-                    </select>
-                </label>
-            </div>
+            <Select Label="Stored environment snapshot" Help="Choose a saved read-only environment snapshot." Value="@(_snapshot?.Id.ToString() ?? string.Empty)" OnChange="SelectSnapshot" TestId="az-snapshot-select">
+                @foreach (var item in _summaries)
+                {
+                    <option value="@item.Id">@P.Utc(item.CapturedAt) · @item.Resources resources · @item.Status</option>
+                }
+            </Select>
         }
-        else if (_loaded)
+    </History>
+    <Extras>
+        @if (_extra == "snapshot")
         {
-            <p class="sd-empty" data-testid="az-no-snapshots">No Azure snapshot exists for this Target Environment yet.@(P.CanRead(_status) ? " Choose subscriptions and analyze." : " Sign in to analyze one.")</p>
-        }
-
+            @if (_loaded && _profile is not null && _snapshot is null)
+            {
+                <p class="sd-empty" data-testid="az-no-snapshots">No environment snapshot exists for this Target Environment yet.@(P.CanRead(_status) ? " Choose subscriptions and analyze." : " Sign in to analyze one.")</p>
+            }
         @if (_snapshot is { } snap)
         {
             @RenderSnapshot(snap)
         }
-    }
-    <section class="sd-panel" aria-labelledby="az-quality-h" data-testid="az-quality">
-        <h2 id="az-quality-h">Runtime quality evidence @CapabilityBadge("runtime-quality")</h2>
+        }
+        else if (_extra == "quality")
+        {
+    <Card Icon="IconName.CheckmarkCircle" Class="sd-panel" data-testid="az-quality">
+        <Header><h2 id="az-quality-h">Runtime quality evidence @CapabilityBadge("runtime-quality")</h2></Header>
         @CapabilityNote("runtime-quality")
         <ReviewDisclosure Text="Show recorded quality evidence" CollapseText="Hide recorded quality evidence" TestId="az-quality-disclosure" Class="disclosure-inline" @bind-Expanded="_qualityExpanded">
             @if (_qualityExpanded) { <BirkNext.Web.Components.QualityEvidenceSummary ProfileId="@_qualityProfileId" /> }
         </ReviewDisclosure>
-    </section>
-    <section class="sd-panel" aria-labelledby="az-delivery-h" data-testid="az-delivery">
-        <h2 id="az-delivery-h">Delivery path (pipeline source) @CapabilityBadge("delivery")</h2>
+    </Card>
+        }
+        else if (_extra == "delivery")
+        {
+    <Card Icon="IconName.ArrowRight" Class="sd-panel" data-testid="az-delivery">
+        <Header><h2 id="az-delivery-h">Delivery path @CapabilityBadge("delivery")</h2></Header>
         @CapabilityNote("delivery")
         <ReviewDisclosure Text="Show delivery evidence ladder" CollapseText="Hide delivery evidence ladder" TestId="az-delivery-disclosure" Class="disclosure-inline" @bind-Expanded="_deliveryExpanded">
             @if (_deliveryExpanded)
             {
                 <BirkNext.Web.Components.DeliveryEvidencePanel Environments="true"
-                    Note="Declared → delivery path defined → deployment observed → runtime observed → validated, each from its own evidence. Azure observations here never mark a pipeline deployment as executed." />
+                    Note="Declared → delivery path defined → deployment observed → runtime observed → validated, each from its own evidence. Environment observations never mark a pipeline deployment as executed." />
             }
         </ReviewDisclosure>
-    </section>
-</div>
+    </Card>
+        }
+</Extras>
+</ReviewPage>
 
 @code {
     /// <summary>Product availability from the shared catalog (the same source as the sidebar badge and Recommended Workflow).</summary>
     private static FeatureAvailabilityInfo? Availability => FeatureAvailabilityCatalog.Find(FeatureAvailabilityCatalog.AzureEnvironmentAnalysis);
+    private const string EnvironmentBoundary = "Nothing was created, changed or deleted. This read-only inventory uses the signed-in account and shows resource metadata only.";
+    private const string AccessGuidance = "BirkNext never activates elevated roles. If access is needed, activate it in your identity provider and refresh access. Permissions are never inferred from group names.";
+    private const string EnvironmentComparisonBoundary = "Infrastructure declared in the selected source snapshot is compared with resources observed in the selected environment. Similar names are evidence only, not proof of a match.";
+    private const string UnavailableSummary = "This analysis capability is not currently available for normal use. The read-only sign-in, inventory and comparison code exists, but the complete workflow has never been verified against a live tenant. Configuration alone will not make it fully usable.";
 
     private static RenderFragment CapabilityBadge(string key) => __builder =>
     {
         if (Availability?.Capability(key) is { } c)
         {
-            <span class="sd-pill sd-pill-@FeatureAvailabilityCatalog.Tone(c.Status)" data-testid="@($"az-capability-badge-{key}")">@c.Status</span>
+            <Tag Text="@c.Status" Color="@AvailabilityColor(c.Status)" data-testid="@($"az-capability-badge-{key}")" />
         }
     };
 
@@ -220,13 +228,68 @@
         if (Availability?.Capability(key) is { } c) { <p class="sd-muted" data-testid="@($"az-capability-note-{key}")">@c.Detail</p> }
     };
 
+    private static UiColor ToneColor(P.Tone tone) => tone switch
+    {
+        P.Tone.Complete => UiColor.Success,
+        P.Tone.Partial => UiColor.Warning,
+        P.Tone.Attention => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private static UiColor AvailabilityColor(string status) => FeatureAvailabilityCatalog.Tone(status) switch
+    {
+        "complete" => UiColor.Success,
+        "partial" => UiColor.Warning,
+        "attention" => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private IReadOnlyList<DescriptionList.Entry> UnavailableStateEntries =>
+    [
+        new("Feature availability", "Unavailable", TestId: "az-state-feature"),
+        new("Environment connection", P.Connection(_status).Label, TestId: "az-state-connection"),
+        new("Runtime evidence", "Not verified", TestId: "az-state-evidence"),
+    ];
+
+    private IReadOnlyList<DescriptionList.Entry> ConnectionEntries
+    {
+        get
+        {
+            var entries = new List<DescriptionList.Entry>
+            {
+                new("Account", _status.Account ?? "Not available", TestId: "az-account"),
+                new("Sign-in method", P.Method(_status.Method)),
+                new("Tenant", _status.TenantId ?? "Not available", Mono: true),
+                new("Browser profile", _status.ProfileLabel),
+            };
+            if (_status.ExpiresOn is { } expires) entries.Add(new("Token valid until", P.Utc(expires) + " (kept in memory only)"));
+            return entries;
+        }
+    }
+
+    private static IReadOnlyList<DescriptionList.Entry> SnapshotSummary(AzureEnvironmentSnapshot snapshot) =>
+    [
+        new("Resources", snapshot.Resources.Count(r => r.Category != InfrastructureCategory.ResourceContainer).ToString()),
+        new("Resource groups", snapshot.Resources.Count(r => r.Category == InfrastructureCategory.ResourceContainer).ToString()),
+        new("Relationships", snapshot.Relationships.Count.ToString()),
+        new("For review", snapshot.Observations.Count(o => o.ForReview).ToString()),
+        new("Areas not fully readable", snapshot.Capabilities.Count(c => c.State is AzureCapabilityState.NotAuthorized or AzureCapabilityState.Partial or AzureCapabilityState.Throttled or AzureCapabilityState.Failed).ToString()),
+    ];
+
+    private static IReadOnlyList<DescriptionList.Entry> ResourcePropertyEntries(ObservedResource resource) =>
+        [.. resource.Properties.Where(p => p.Area != "Reference").Select(p => new DescriptionList.Entry(p.Key, p.Value, TermNote: p.Area))];
+
+    private static IReadOnlyList<DescriptionList.Entry> ComparisonCountEntries(DeclaredObservedComparison comparison) =>
+        [.. P.StateOrder.Select(state => new DescriptionList.Entry(AzureEnvironmentText.Label(state), comparison.Counts.GetValueOrDefault(state).ToString()))];
+
     private bool _deliveryExpanded, _qualityExpanded;
     /// <summary>The active Target Environment whose recorded FQR/AQR evidence is shown (read from the reviews' own history, never re-run).</summary>
     private string _qualityProfileId => (ServiceProvider.GetService(typeof(BirkNext.Web.Services.IFrontendAnalysisSettingsService)) as BirkNext.Web.Services.IFrontendAnalysisSettingsService)?.Settings.ActiveProfileId ?? "";
     [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
-    private static readonly string[] Environments = ["dev", "test", "qa", "staging", "prod"];
-    private static readonly (string Key, string Label)[] Tabs =
-        [("overview", "Overview"), ("resources", "Resources"), ("topology", "Topology"), ("access", "Access"), ("observations", "Observations"), ("declared", "Declared vs observed"), ("suggestions", "Target Environment suggestions")];
+    private static readonly string[] Environments = ["dev", "test", "QA", "staging"];
+    private static readonly IReadOnlyList<Tabs.TabItem> SnapshotTabs = [new("overview", "Overview"), new("resources", "Resources"), new("topology", "Topology"), new("access", "Access"), new("observations", "Observations"), new("declared", "Declared vs observed"), new("suggestions", "Environment suggestions")];
+    private static readonly IReadOnlyList<Tabs.TabItem> ExtraTabs =
+        [new("snapshot", "Environment snapshot"), new("quality", "Runtime quality"), new("delivery", "Delivery evidence")];
 
     private FrontendAnalysisProfile? _profile;
     private AzureConnectionStatus _status = new() { State = AzureConnectionState.SignedOut };
@@ -241,6 +304,7 @@
     private IReadOnlyList<AzureEnvironmentSnapshotSummary> _summaries = [];
     private AzureEnvironmentSnapshot? _snapshot;
     private string _tab = "overview";
+    private string _extra = "snapshot";
     private string _filter = "";
     private string? _expanded;
     private IReadOnlyList<IqrSourceSnapshotSummary> _sourceSnapshots = [];
@@ -251,6 +315,26 @@
     private bool _comparing;
     private IReadOnlyList<AzureTargetSuggestion>? _suggestions;
     private readonly CancellationTokenSource _cts = new();
+
+    private ReadinessReport CurrentReadiness
+    {
+        get
+        {
+            if (!_loaded) return ReadinessReport.Checking("Loading environment evidence");
+            var facts = new List<ReadinessFact>();
+            if (_profile is null) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Target Environment", "select a target environment in the header"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "Target Environment selected"));
+            if (!P.CanRead(_status)) facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, "Environment access", P.NextStep(_status, _summaries.Count > 0)));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.SignIn, "Environment access available"));
+            if (P.CanRead(_status) && _selected.Count == 0) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Scope, "Subscriptions", "select at least one visible subscription"));
+            else if (P.CanRead(_status)) facts.Add(ReadinessFact.Ok(ReadinessAreas.Scope, "Subscription scope selected"));
+            if (_snapshot is null) facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Environment snapshot", "run the read-only analysis to review current evidence"));
+            else if (_analyzeError is not null) facts.Add(ReadinessFact.Limit(ReadinessAreas.Engines, "Latest analysis", "the last analysis did not complete; run it again"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Evidence, "Environment snapshot loaded"));
+            if (Availability is { IsUnavailable: true }) facts.Add(ReadinessFact.Limit(ReadinessAreas.Engines, "Live analysis capability", "this capability is unavailable for live evaluation"));
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -313,6 +397,11 @@
         if (e.Value is true) _selected.Add(id); else _selected.Remove(id);
     }
 
+    private void SetSelectedSubscription(string id, bool selected)
+    {
+        if (selected) _selected.Add(id); else _selected.Remove(id);
+    }
+
     private async Task Analyze()
     {
         if (_profile is null) return;
@@ -372,6 +461,12 @@
 
     private void OnSourceSnapshot(ChangeEventArgs e) => _sourceSnapshotId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
 
+    private Task SelectExtra(string key)
+    {
+        _extra = key;
+        return Task.CompletedTask;
+    }
+
     private void Toggle(string key) => _expanded = _expanded == key ? null : key;
 
     private static string Portal(AzureEnvironmentSnapshot s, string id) => AzureEnvironmentText.PortalUrl(id, s.TenantId);
@@ -386,22 +481,11 @@
     private RenderFragment RenderSnapshot(AzureEnvironmentSnapshot s) => __builder =>
     {
         var (statusLabel, statusTone) = P.Status(s.Status);
-        <section class="sd-panel" aria-labelledby="az-result-h" data-testid="az-result">
-            <h2 id="az-result-h">Observed environment <span class="@P.Css(statusTone)" data-testid="az-status">@statusLabel</span></h2>
+        <Card Icon="IconName.Cloud" Class="sd-panel" data-testid="az-result">
+            <Header><h2 id="az-result-h">Observed environment <Tag Text="@statusLabel" Color="@ToneColor(statusTone)" data-testid="az-status" /></h2></Header>
             <p class="sd-muted sd-provenance" data-testid="az-provenance">Captured @P.Utc(s.CapturedAt) · @string.Join(", ", s.Subscriptions.Select(x => x.DisplayName))@(s.Scope.ResourceGroups.Count > 0 ? $" · resource groups {string.Join(", ", s.Scope.ResourceGroups)}" : "")@(s.Scope.Environment is { } env ? $" · represents {env.Raw}" : "") · collector v@(s.CollectorVersion)</p>
-            <dl class="sd-summary" data-testid="az-summary">
-                <div><dt>Resources</dt><dd>@s.Resources.Count(r => r.Category != InfrastructureCategory.ResourceContainer)</dd></div>
-                <div><dt>Resource groups</dt><dd>@s.Resources.Count(r => r.Category == InfrastructureCategory.ResourceContainer)</dd></div>
-                <div><dt>Relationships</dt><dd>@s.Relationships.Count</dd></div>
-                <div><dt>For review</dt><dd>@s.Observations.Count(o => o.ForReview)</dd></div>
-                <div><dt>Areas not fully readable</dt><dd>@s.Capabilities.Count(c => c.State is AzureCapabilityState.NotAuthorized or AzureCapabilityState.Partial or AzureCapabilityState.Throttled or AzureCapabilityState.Failed)</dd></div>
-            </dl>
-            <div class="sd-tabs" role="group" aria-label="Snapshot views">
-                @foreach (var (key, label) in Tabs)
-                {
-                    <button class="btn-secondary" aria-pressed="@(_tab == key ? "true" : "false")" @onclick="() => ShowTab(key)" data-testid="@($"az-tab-{key}")">@label</button>
-                }
-            </div>
+            <DescriptionList Entries="@SnapshotSummary(s)" Class="sd-summary" data-testid="az-summary" />
+            <Tabs Items="@SnapshotTabs" Selected="@_tab" SelectedChanged="ShowTab" Label="Snapshot views" TestIdPrefix="az-tab-" />
             @switch (_tab)
             {
                 case "resources": @RenderResources(s) break;
@@ -412,7 +496,7 @@
                 case "suggestions": @RenderSuggestions() break;
                 default: @RenderOverview(s) break;
             }
-        </section>
+        </Card>
     };
 
     private RenderFragment RenderOverview(AzureEnvironmentSnapshot s) => __builder =>
@@ -420,7 +504,7 @@
         <div data-testid="az-overview">
             <h3>What could be read</h3>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Capability matrix">
-                <table data-testid="az-capabilities">
+                <Table data-testid="az-capabilities">
                     <caption class="visually-hidden">Capability matrix</caption>
                     <thead><tr><th scope="col">Area</th><th scope="col">State</th><th scope="col">Detail</th><th scope="col">Operation</th></tr></thead>
                     <tbody>
@@ -428,35 +512,34 @@
                         {
                             <tr data-testid="az-capability-row">
                                 <th scope="row">@AzureEnvironmentText.Label(c.Area)@if (c.SubscriptionId is { } sub) { <span class="sd-context">@(s.Subscriptions.FirstOrDefault(x => x.Id == sub)?.DisplayName ?? sub)</span> }</th>
-                                <td><span class="@P.Css(P.ToneOf(c.State))">@AzureEnvironmentText.Label(c.State)</span></td>
+                                <td><Tag Text="@AzureEnvironmentText.Label(c.State)" Color="@ToneColor(P.ToneOf(c.State))" /></td>
                                 <td>@c.Detail</td>
                                 <td><code class="sd-path">@c.Operation</code></td>
                             </tr>
                         }
                     </tbody>
-                </table>
+                </Table>
             </div>
             @if (s.Limitations.Count > 0)
             {
                 <h3>Limitations</h3>
                 <ul class="sd-list" data-testid="az-limitations">@foreach (var l in s.Limitations) { <li>@l</li> }</ul>
             }
-            <details class="az-details">
-                <summary>Reads performed (@s.Queries.Count)</summary>
+            <Details Summary="@($"Reads performed ({s.Queries.Count})")" Class="az-details">
                 <ul class="sd-list" data-testid="az-queries">@foreach (var q in s.Queries) { <li><code class="sd-path">@q.Operation</code> — @q.Outcome (HTTP @q.Status, @q.Items item(s), @q.Pages page(s))</li> }</ul>
-            </details>
+            </Details>
         </div>
     };
 
     private RenderFragment RenderResources(AzureEnvironmentSnapshot s) => __builder =>
     {
         <div data-testid="az-resources">
-            <div class="sd-filterbar"><label>Filter <input type="search" @bind="_filter" @bind:event="oninput" placeholder="Name, type or resource group" data-testid="az-filter" /></label></div>
+            <div class="sd-filterbar"><TextInput Label="Filter resources (filter)" Help="Search resource names, types and groups." Type="search" @bind-Value="_filter" Placeholder="Name, type or resource group" TestId="az-filter" /></div>
             @foreach (var (category, items) in P.ByCategory(s.Resources, _filter))
             {
                 <h3>@P.Category(category) <span class="sd-count">@items.Count</span></h3>
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="@($"{P.Category(category)} resources")">
-                    <table data-testid="@($"az-resources-{category}")">
+                    <Table data-testid="@($"az-resources-{category}")">
                         <caption class="visually-hidden">@P.Category(category)</caption>
                         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Resource group</th><th scope="col">Location / SKU</th><th scope="col"><span class="visually-hidden">Details</span></th></tr></thead>
                         <tbody>
@@ -468,23 +551,18 @@
                                     <td>@r.CategoryDetail</td>
                                     <td>@(r.ResourceGroup ?? "—")</td>
                                     <td>@(r.Location ?? "—")@if (r.Sku is { } sku) { <span class="sd-context">@sku</span> }</td>
-                                    <td><button class="sd-link" aria-expanded="@(_expanded == key ? "true" : "false")" @onclick="() => Toggle(key)">Details<span class="visually-hidden"> for @r.Name</span></button></td>
+                                    <td><Button Variant="ButtonVariant.Link" Pressed="@(_expanded == key)" OnClick="() => Toggle(key)" Title="Show or hide observed details for this resource">Details for @r.Name</Button></td>
                                 </tr>
                                 @if (_expanded == key)
                                 {
                                     <tr class="sd-detail-row" data-testid="az-resource-detail"><td colspan="5">
-                                        <dl class="sd-facts">
-                                            @foreach (var p in r.Properties.Where(p => p.Area != "Reference")) { <div><dt>@p.Key <span class="sd-context">@p.Area</span></dt><dd>@p.Value</dd></div> }
-                                            @if (r.IdentityType is { } identity) { <div><dt>Managed identity</dt><dd>@identity</dd></div> }
-                                            @if (r.Tags.Count > 0) { <div><dt>Tags</dt><dd>@string.Join(", ", r.Tags.Select(t => $"{t.Key}={t.Value}"))</dd></div> }
-                                            <div><dt>Source</dt><dd>@r.Source · @r.ObservedState</dd></div>
-                                        </dl>
-                                        <p><a href="@Portal(s, r.Id)" target="_blank" rel="noopener noreferrer" data-testid="az-portal-link">Open in the Azure portal</a> <span class="sd-context"><code>@r.Id</code></span></p>
+                                        <DescriptionList Entries="@ResourcePropertyEntries(r)" Class="sd-facts" />
+                                        <p><a href="@Portal(s, r.Id)" target="_blank" rel="noopener noreferrer" data-testid="az-portal-link">Open in the provider portal</a> <span class="sd-context"><code>@r.Id</code></span></p>
                                     </td></tr>
                                 }
                             }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
             }
         </div>
@@ -493,14 +571,14 @@
     private RenderFragment RenderTopology(AzureEnvironmentSnapshot s) => __builder =>
     {
         <div data-testid="az-topology">
-            <p class="sd-muted">Confirmed: an Azure resource id on one resource names the other. Inferred: a naming convention only — not a confirmed connection.</p>
+            <p class="sd-muted">Confirmed: a resource id on one resource names the other. Inferred: a naming convention only — not a confirmed connection.</p>
             @foreach (var group in s.Relationships.Where(r => r.Kind != ObservedRelationshipKind.Contains).GroupBy(r => r.Kind).OrderBy(g => g.Key))
             {
                 <h3>@AzureEnvironmentText.Label(group.Key) <span class="sd-count">@group.Count()</span></h3>
                 <ul class="sd-list" data-testid="@($"az-rel-{group.Key}")">
                     @foreach (var r in group)
                     {
-                        <li>@P.Sentence(s, r) <span class="@P.Css(r.Confidence == ObservedRelationshipConfidence.Confirmed ? P.Tone.Complete : P.Tone.Partial)">@r.Confidence</span> <span class="sd-context">@r.Evidence</span></li>
+                        <li>@P.Sentence(s, r) <Tag Text="@r.Confidence.ToString()" Color="@ToneColor(r.Confidence == ObservedRelationshipConfidence.Confirmed ? P.Tone.Complete : P.Tone.Partial)" /> <span class="sd-context">@r.Evidence</span></li>
                     }
                 </ul>
             }
@@ -524,27 +602,27 @@
             else
             {
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="Your active and eligible roles">
-                    <table data-testid="az-roles">
+                    <Table data-testid="az-roles">
                         <caption class="visually-hidden">Your active and eligible roles</caption>
                         <thead><tr><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Scope</th><th scope="col">Membership</th></tr></thead>
                         <tbody>
                             @foreach (var r in s.Access.SignedInRoles.OrderBy(r => r.Status))
                             {
                                 <tr><th scope="row">@r.RoleName</th>
-                                    <td><span class="@P.Css(r.Status == PimRoleStatus.Active ? P.Tone.Complete : P.Tone.Muted)">@(r.Status == PimRoleStatus.Active ? "Active" : "Eligible — not active")</span></td>
+                                    <td><Tag Text="@(r.Status == PimRoleStatus.Active ? "Active" : "Eligible — not active")" Color="@ToneColor(r.Status == PimRoleStatus.Active ? P.Tone.Complete : P.Tone.Muted)" /></td>
                                     <td><code class="sd-path">@r.Scope</code></td>
                                     <td>@r.MemberType@(r.EndsOn is { } end ? $" · until {P.Utc(end)}" : "")</td></tr>
                             }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
-                <p class="sd-muted">@AzureEnvironmentText.PimGuidance</p>
+                <p class="sd-muted">@AccessGuidance</p>
             }
             <h3>Role assignments <span class="sd-count">@s.Access.Assignments.Count</span></h3>
             @if (s.Access.Assignments.Count > 0)
             {
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="Role assignments">
-                    <table data-testid="az-assignments">
+                    <Table data-testid="az-assignments">
                         <caption class="visually-hidden">Role assignments</caption>
                         <thead><tr><th scope="col">Role</th><th scope="col">Principal</th><th scope="col">Scope</th></tr></thead>
                         <tbody>
@@ -555,7 +633,7 @@
                                     <td>@a.ScopeLevel <span class="sd-context"><code>@a.Scope</code></span></td></tr>
                             }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
                 <p class="sd-muted">Assigned is not the same as used: role assignments show what a principal may do, not what it does.</p>
             }
@@ -572,7 +650,7 @@
                 <ul class="sd-list" data-testid="@($"az-obs-{group.Key}")">
                     @foreach (var o in group.OrderByDescending(o => o.ForReview).ThenBy(o => o.ResourceName))
                     {
-                        <li>@if (o.ForReview) { <span class="sd-pill sd-pill-partial">For review</span> } <strong>@o.ResourceName</strong>: @o.Statement</li>
+                        <li>@if (o.ForReview) { <Tag Text="For review" Color="UiColor.Warning" /> } <strong>@o.ResourceName</strong>: @o.Statement</li>
                     }
                 </ul>
             }
@@ -582,7 +660,7 @@
     private RenderFragment RenderDeclared(AzureEnvironmentSnapshot s) => __builder =>
     {
         <div data-testid="az-declared">
-            <p class="sd-muted">@AzureEnvironmentText.ComparisonBoundary</p>
+            <p class="sd-muted">@EnvironmentComparisonBoundary</p>
             @if (_sourceSnapshots.Count == 0)
             {
                 <p class="sd-empty" data-testid="az-declared-no-source">No Source Analysis snapshot is available for this Target Environment. <a href="source-analysis">Open Source Analysis</a> to analyze the repository that declares the infrastructure.</p>
@@ -590,37 +668,31 @@
             else
             {
                 <div class="sd-filterbar">
-                    <label>Source snapshot
-                        <select value="@_sourceSnapshotId" @onchange="OnSourceSnapshot" data-testid="az-declared-source">
+                    <Select Label="Source snapshot (filter)" Help="Choose the source evidence to compare with the observed environment." Value="@(_sourceSnapshotId?.ToString() ?? string.Empty)" OnChange="OnSourceSnapshot" TestId="az-declared-source">
                             @foreach (var src in _sourceSnapshots.OrderByDescending(x => x.AnalyzedAt))
                             {
                                 <option value="@src.Id">@src.Archive.FileName · @P.Utc(src.AnalyzedAt) · @src.InfrastructureResources declared</option>
                             }
-                        </select>
-                    </label>
-                    <label>Environment
-                        <select @bind="_compareEnvironment" data-testid="az-declared-environment">
-                            <option value="">As stated for the Azure scope</option>
+                    </Select>
+                    <Select Label="Environment represented" Help="Choose an environment label for matching declared evidence." @bind-Value="_compareEnvironment" TestId="az-declared-environment">
+                            <option value="">As stated for the selected scope</option>
                             @foreach (var e in Environments) { <option value="@e">@e</option> }
-                        </select>
-                    </label>
-                    <button class="btn-primary" @onclick="Compare" disabled="@_comparing" data-testid="az-compare">@(_comparing ? "Comparing…" : "Compare")</button>
+                    </Select>
+                    <Button Variant="ButtonVariant.Primary" OnClick="Compare" Disabled="@_comparing" DisabledReason="@(_comparing ? "The comparison is running." : null)" Busy="@_comparing" data-testid="az-compare">Compare</Button>
                 </div>
             }
             @if (_comparisonError is not null) { <p class="sd-reason" role="alert" data-testid="az-compare-error">@_comparisonError</p> }
             @if (_comparison is { } c)
             {
-                <p class="sd-muted sd-provenance" data-testid="az-compare-provenance">Source <code>@c.SourceFingerprint[..Math.Min(8, c.SourceFingerprint.Length)]</code> · Infrastructure analyzer v@(c.InfrastructureAnalyzerVersion) · Azure snapshot @P.Utc(c.AzureCapturedAt) · environment @(c.Environment?.Raw ?? "not stated") (@c.EnvironmentBasis)</p>
-                <dl class="sd-mini" data-testid="az-compare-counts">
-                    @foreach (var state in P.StateOrder) { <div><dt>@AzureEnvironmentText.Label(state)</dt><dd>@c.Counts.GetValueOrDefault(state)</dd></div> }
-                </dl>
+                <p class="sd-muted sd-provenance" data-testid="az-compare-provenance">Source <code>@c.SourceFingerprint[..Math.Min(8, c.SourceFingerprint.Length)]</code> · Infrastructure analyzer v@(c.InfrastructureAnalyzerVersion) · observed snapshot @P.Utc(c.AzureCapturedAt) · environment @(c.Environment?.Raw ?? "not stated") (@c.EnvironmentBasis)</p>
+                <DescriptionList Entries="@ComparisonCountEntries(c)" Class="sd-mini" data-testid="az-compare-counts" />
                 @foreach (var state in P.StateOrder.Where(st => c.Items.Any(i => i.State == st)))
                 {
                     var (label, tone) = P.State(state);
-                    <details class="az-details" open="@(state is DeclaredObservedState.ConfigurationDiffers or DeclaredObservedState.AmbiguousMatch)" data-testid="@($"az-compare-{state}")">
-                        <summary><span class="@P.Css(tone)">@label</span> <span class="sd-count">@c.Items.Count(i => i.State == state)</span></summary>
+                    <Details Summary="@label" Open="@(state is DeclaredObservedState.ConfigurationDiffers or DeclaredObservedState.AmbiguousMatch)" Class="az-details" data-testid="@($"az-compare-{state}")">
+                        <SummaryContent><Tag Text="@label" Color="@ToneColor(tone)" /> <Badge Count="@c.Items.Count(i => i.State == state)" Label="@($"{label} items")" /></SummaryContent>
                         <div class="sd-scroll" tabindex="0" role="region" aria-label="@($"{label} items")">
-                            <table>
+                            <Table>
                                 <caption class="visually-hidden">@label</caption>
                                 <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Declared</th><th scope="col">Why</th></tr></thead>
                                 <tbody>
@@ -638,9 +710,9 @@
                                             </td></tr>
                                     }
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
-                    </details>
+                    </Details>
                 }
                 @if (c.Limitations.Count > 0) { <ul class="sd-list" data-testid="az-compare-limitations">@foreach (var l in c.Limitations) { <li>@l</li> }</ul> }
             }
@@ -650,19 +722,19 @@
     private RenderFragment RenderSuggestions() => __builder =>
     {
         <div data-testid="az-suggestions">
-            <p class="sd-muted">Values observed in Azure that you may copy into the Target Environment. BirkNext does not save them; the Target Environment keeps what you configured.</p>
+            <p class="sd-muted">Values observed in the selected environment that you may copy into the Target Environment. BirkNext does not save them; the Target Environment keeps what you configured.</p>
             @if (_suggestions is null) { <InlineLoading Text="Loading…" Class="sd-muted" /> }
             else if (_suggestions.Count == 0) { <p class="sd-empty">No application URLs, messaging hosts or telemetry components were observed.</p> }
             else
             {
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="Target Environment suggestions">
-                    <table data-testid="az-suggestions-table">
+                    <Table data-testid="az-suggestions-table">
                         <caption class="visually-hidden">Target Environment suggestions</caption>
                         <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Observed resource</th></tr></thead>
                         <tbody>
                             @foreach (var sg in _suggestions) { <tr><th scope="row">@sg.Field</th><td><code>@sg.Value</code></td><td>@sg.ResourceName</td></tr> }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
                 <p class="sd-muted">@_suggestions[0].Basis</p>
             }

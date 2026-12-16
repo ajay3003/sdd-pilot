@@ -17,9 +17,9 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
     Pages and tabs  
  --- --- 
-    On the template (`yes`)   27 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure and Integration Review on ReviewPage; Integration Topology)
-  Needs it, engine today (tool pages)   5 remaining tool pages: API, Frontend, Performance, Pipeline and Resilience Review (tool-pages job)  
-    Needs it, own list or none today   13 pages and tabs (in 12 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
+    On the template (`yes`)   28 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration and Azure Environment Review on ReviewPage; Integration Topology)
+  Needs it, engine today (tool pages)   0; all six tool reviews are on ReviewPage  
+    Needs it, own list or none today   12 pages and tabs (in 11 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
   Other template (ReviewPage without an action, ExplorerPage, DashboardPage)   27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`)  
   Not needed   8  
     In all   80 rows; 15 files on the G6c baseline (5 tool pages + 10 of part B; was 38 before part A)
@@ -70,7 +70,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   engine (project, sources, suite blockers, test target)   yes   migrated (ReadinessPage migration — remaining pages)  
   AI Change Review   `Pages/AIChangeAuditor.razor`   Analyze change   project + description (ReadinessEngine)   yes (ReviewPage)   migrated (ReviewPage)
-  Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages  
+  Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   engine (target, sign-in, subscriptions, snapshot limits)   yes (ReviewPage)   migrated (ReviewPage migration)
   Schema Studio   `Pages/SchemaStudio.razor`   Run tests, Generate library   engine (package selected, local analysis, dependency limits)   yes   migrated (ReadinessPage migration — remaining pages)  
   Integration Topology   `Pages/IntegrationTopologyPage.razor`   Discover   engine (target, topology service, input coverage and eligible OpenAPI targets)   yes   ReadinessPage migration — remaining pages
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   none   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages

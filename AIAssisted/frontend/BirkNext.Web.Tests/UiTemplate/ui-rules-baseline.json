@@ -360,7 +360,6 @@
     "Pages/TaskToSpecAlignment.razor": 2
   },
   "g6c-readiness-outside-template": {
-    "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
     "Pages/ParquetViewer.razor": 1
   },

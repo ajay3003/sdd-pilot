@@ -77,6 +77,16 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
     private IRenderedComponent<AzureEnvironmentAnalysis> Page() => Render<AzureEnvironmentAnalysis>();
 
     [Fact]
+    public void Default_view_uses_ReviewPage_with_a_short_purpose_line()
+    {
+        var page = Page();
+        var purpose = page.Find("[data-testid=az-lead]").TextContent.Trim();
+
+        page.FindAll("[data-ui-review-page]").Should().ContainSingle();
+        purpose.Split(' ', StringSplitOptions.RemoveEmptyEntries).Should().HaveCountLessThanOrEqualTo(15);
+    }
+
+    [Fact]
     public void Not_configured_shows_the_app_registration_requirements_and_no_sign_in()
     {
         _status = new() { State = AzureConnectionState.NotConfigured, Requirements = ["Set AzureEnvironment:ClientId to a public client.", "No client secret is used."], Message = "Not enabled." };
@@ -94,8 +104,9 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
         _status = new() { State = AzureConnectionState.NotConfigured, Requirements = ["Set AzureEnvironment:ClientId to a public client."] };
         var page = Page();
         var badge = page.Find("[data-testid=az-availability-badge]");
-        badge.TextContent.Should().Contain("Unavailable").And.Contain("feature availability", "the state is spoken, not only coloured");
-        badge.ParentElement!.QuerySelector("h1")!.TextContent.Should().Be("Azure Environment Analysis", "the badge sits beside the page title");
+        badge.TextContent.Should().Contain("Unavailable");
+        badge.GetAttribute("title").Should().Be("Feature availability", "the badge explains what state it describes");
+        page.Find("[data-ui-review-page] h1").TextContent.Should().Be("Environment Analysis", "the title remains generic and the detected product is beside it");
         var banner = page.Find("[data-testid=az-unavailable-banner]");
         banner.GetAttribute("role").Should().Be("note");
         banner.TextContent.Should().Contain("Feature unavailable").And.Contain("not currently available for normal use").And.Contain("Configuration alone will not make it fully usable");
@@ -106,7 +117,7 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
         page.FindAll("[data-testid=az-capability]").Select(c => (c.GetAttribute("data-key"), c.GetAttribute("data-status")))
             .Should().Contain([("connection", "Not verified"), ("runtime-quality", "Partial"), ("delivery", "Partial")]);
         page.Markup.Should().NotContain("An administrator must configure", "the blocker is the product capability, not someone's missing setup");
-        page.Find("[data-testid=az-connection-scope]").TextContent.Should().Contain("overall Azure Environment Analysis capability remains unavailable");
+        page.Find("[data-testid=az-connection-scope]").TextContent.Should().Contain("overall analysis capability remains unavailable");
         page.Find("[data-testid=az-setup-reference]").HasAttribute("open").Should().BeFalse("setup instructions are reference material, not the main content");
         page.Find("[data-testid=az-setup-reference]").TextContent.Should().Contain("does not make the feature available");
         page.Find("[data-testid=az-capability-badge-runtime-quality]").TextContent.Should().Be("Partial");
