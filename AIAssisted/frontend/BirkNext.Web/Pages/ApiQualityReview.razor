@@ -48,15 +48,44 @@
                 Purpose="Review API behavior, security, contracts, errors, and response timing."
                 GuideHref="/user-guide#aqr-testplans" Report="@toolReadiness" OnCheckAgain="AssessAsync"
                 TestIdPrefix="aqr"
-                Findings="@ApiQualityReviewFindings.Findings(_report)" Coverage="@ApiQualityReviewFindings.Coverage(_report)"
+                Findings="@(_report is null ? null : ApiQualityReviewFindings.Findings(_report))" Coverage="@(_report is null ? null : ApiQualityReviewFindings.Coverage(_report))"
                 NoFindingsText="No findings on assessed API targets; blocked or not-assessed checks are never counted as passes."
                 DiagramNodes="@ApiQualityReviewFindings.DiagramFor(_report).Nodes" DiagramEdges="@ApiQualityReviewFindings.DiagramFor(_report).Edges"
                 HistoryCount="@(_history?.Runs.Count ?? 0)"
                 AdvancedTitle="Advanced checks and evidence"
                 DiagramTitle="Reviewed API operations" ExtraTabs="PageViews" SelectedExtra="@_pageView" SelectedExtraChanged="SelectPageView"
                 ExtrasLabel="API Quality Review views" data-testid="aqr-page">
+        <CardContent>
+            @if (_assessment is { Stages.Count: > 0 } assessment && !_evaluated)
+            {
+                <ReviewStageList Stages="@assessment.Stages" TestId="aqr-assessment-stages" StageTestId="aqr-assessment-stage" />
+            }
+            @if (_assessmentError is { Length: > 0 } assessmentError)
+            {
+                <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="aqr-assessment-error">@assessmentError</Alert>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" OnClick="AssessAsync" data-testid="aqr-assessment-retry">Retry assessment</Button>
+            }
+            @if (_assessing && _evaluated)
+            {
+                <p class="aqr-muted" role="status" data-testid="aqr-refreshing">Refreshing evidence…</p>
+            }
+            @if (_runtime is { } runtime)
+            {
+                <p class="aqr-muted" data-testid="aqr-runtime-evidence" data-source="@runtime.Source" data-freshness="@runtime.Freshness">
+                    Runtime evidence: @(runtime.Available ? $"Available · {ReviewDecisions.FreshnessLabel(runtime.Freshness)}" : "Not available") · @runtime.SourceLabel
+                </p>
+                @if (_context?.ActiveProfileOrNull is { } evidenceProfile)
+                {
+                    <a class="aqr-link" href="@AuthorizationEvidenceHref(evidenceProfile.Id)" data-testid="aqr-view-discovery">View observed calls</a>
+                }
+            }
+            else if (_evaluated)
+            {
+                <p class="aqr-muted" data-testid="aqr-runtime-evidence" data-source="@RuntimeEvidenceSource.None" data-freshness="@EvidenceFreshness.Unknown">Runtime evidence: Not available</p>
+            }
+        </CardContent>
         <TitleContent>
-            <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks real API behavior, contract quality, security and response timing.</BirkNext.Web.Components.PageInfoTip>
+            <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»). It also runs test plans with real calls: it resends read calls with the case's changes and judges the answer. Use it to test real behaviour.</BirkNext.Web.Components.PageInfoTip>
             @if (_report is not null)
             {
                 <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="BackToSetup" data-testid="aqr-back">Back to setup</Button>
@@ -101,7 +130,7 @@
                         <a class="aqr-link aqr-strip-link" href="@ApiReviewPresentation.TargetEnvironmentsHref" data-testid="aqr-change-target">Change target</a>
                     </dd>
                 </div>
-                <div data-testid="aqr-scope">
+                <div data-testid="aqr-api-scope-row">
                     <dt>API targets</dt>
                     <dd><strong data-testid="aqr-scope-headline">@(scope.Selected == 0 ? "None selected" : $"{scope.Selected} selected")</strong>@if (targetReviews.Count > 0) {<span> · </span><span data-testid="aqr-scope-protocols">@ApiReviewPreRunPresentation.TargetCoverage(targetReviews).Split(" · ", 2).ElementAtOrDefault(1)</span>}</dd>
                 </div>
@@ -110,6 +139,10 @@
                     <dd>
                         <strong class="aqr-access-count" data-testid="aqr-target-access-summary" data-ready="@readyTargets" data-count="@targetAccess.Count">@readyTargets/@targetAccess.Count available</strong>
                         <span class="aqr-muted aqr-strip-note" data-testid="aqr-access-mode">@(targetAccess.Count == 0 ? "No API targets selected" : ApiReviewPresentation.ApiAccessLabel(access.Availability, targetAccess.Any(t => t.Requirement == "Authenticated")))</span>
+                        @if (access.Availability == ApiReviewAccessAvailability.Available && _context is not null && targetAccess.Any(t => t.Requirement == "Authenticated"))
+                        {
+                            <a class="aqr-link aqr-link-quiet" data-testid="aqr-access-action" href="@ApiReviewPresentation.AuthenticationHref(_context)">Manage authentication</a>
+                        }
                     </dd>
                 </div>
             </dl>
@@ -137,32 +170,21 @@
             <ul class="aqr-target-reviews" data-testid="aqr-target-reviews">
                 @foreach (var review in targetReviews)
                 {
-                    <li class="aqr-card aqr-target-review" data-testid="aqr-target-review" data-target-id="@review.Target.TargetId" data-type="@review.Type" data-state="@review.State">
-                        <div class="aqr-target-review-head">
-                            <h3>@review.Name</h3>
-                            <span class="aqr-pill aqr-pill-@StateTone(review.State)" data-testid="aqr-target-review-state">@review.StatusLine</span>
-                        </div>
-                        <p class="aqr-mono aqr-target-review-endpoint" data-testid="aqr-target-review-endpoint">@(ApiReviewPresentation.SafeEndpointUrl(review.Target) ?? ApiReviewPresentation.SafeEndpointPath(review.Target))</p>
-                        <dl class="aqr-target-facts">
-                            <div><dt>Type</dt><dd>@review.Type</dd></div>
-                            <div><dt>Runtime review</dt><dd data-testid="aqr-target-review-runtime">@(review.AccessReady ? "Available" : "Blocked — access unavailable")</dd></div>
-                            <div><dt>Access</dt><dd data-testid="aqr-target-review-access">@review.Access@(review.AccessReady ? "" : " · unavailable")</dd></div>
-                            <div><dt>Operations</dt><dd>@review.Operations</dd></div>
-                            <div><dt>@review.ContractLabel</dt><dd data-testid="aqr-target-review-contract">@review.ContractValue</dd></div>
-                            @if (review.FallbackValue is { } fallback)
+                    <li class="aqr-target-review-item">
+                        <Card Element="article" Title="@review.Name" HeadingLevel="3" Class="aqr-target-review" data-testid="aqr-target-review" data-target-id="@review.Target.TargetId" data-type="@review.Type" data-state="@review.State">
+                            <Header>
+                                <Tag Text="@review.StateLabel" Color="@TargetReviewColor(review.State)" Title="@review.StatusLine" data-testid="aqr-target-review-state" />
+                            </Header>
+                            <ChildContent>
+                            <FactRow Label="Endpoint" Value="@(ApiReviewPresentation.SafeEndpointUrl(review.Target) ?? ApiReviewPresentation.SafeEndpointPath(review.Target))" Class="aqr-target-review-endpoint" data-testid="aqr-target-review-endpoint" />
+                            <DescriptionList Dense="true" Class="aqr-target-facts" Entries="@TargetFacts(review)" />
+                            @if (review.Binding is { SnapshotId: { } snapshotId, State: ApiReviewContractBindingState.SourceBound } binding)
                             {
-                                <div><dt>Published schema</dt><dd data-testid="aqr-target-review-fallback">@fallback</dd></div>
-                                <div><dt>Contract compatibility</dt><dd data-testid="aqr-target-review-compatibility">@(fallback == "Configured" ? "Available to assess" : "Not assessed until schema evidence exists")</dd></div>
+                                <FactRow Label="Contract provenance" Class="aqr-target-review-provenance" data-testid="aqr-target-review-contract-provenance">
+                                    <SourceRef File="@binding.File" Note="@binding.SnapshotSource" />
+                                    <span> · snapshot </span><CodeChip Text="@snapshotId.ToString("N")[..8]" />
+                                </FactRow>
                             }
-                            else if (review.Binding is { } binding)
-                            {
-                                <div><dt>Contract compatibility</dt><dd data-testid="aqr-target-review-compatibility">@binding.CompatibilityLabel</dd></div>
-                                @if (binding.SnapshotId is { } snapshotId && binding.State == ApiReviewContractBindingState.SourceBound)
-                                {
-                                    <div><dt>Contract provenance</dt><dd data-testid="aqr-target-review-contract-provenance">@binding.File · @binding.SnapshotSource · snapshot <code title="@snapshotId">@snapshotId.ToString("N")[..8]</code></dd></div>
-                                }
-                            }
-                        </dl>
                         @if (review.ContractNote is { } note) { <p class="aqr-muted aqr-target-review-note" data-testid="aqr-target-review-note">@note</p> }
                         <div class="aqr-target-runs">
                             @if (review.WillRun.Count > 0)
@@ -190,6 +212,8 @@
                                 <a class="aqr-link" data-testid="aqr-target-fix-access" href="@ApiReviewPresentation.AuthenticationHref(_context)">Fix access</a>
                                 break;
                         }
+                            </ChildContent>
+                        </Card>
                     </li>
                 }
             </ul>
@@ -501,7 +525,7 @@
                     <div><dt>Target</dt><dd><strong data-testid="aqr-result-env">@summary.Environment</strong> <MetaBadge Kind="BadgeKind.Environment" Text="@summary.EnvironmentType" /></dd></div>
                     <div><dt>Completed</dt><dd data-testid="aqr-result-generated">@summary.GeneratedAt</dd></div>
                     <div><dt>Authenticated access</dt><dd data-testid="aqr-result-access">@outcome.AuthenticatedAccess</dd></div>
-                    <div><dt>Read-only</dt><dd class="aqr-muted" data-testid="aqr-result-readonly">Write operations are never executed automatically.</dd></div>
+                    <div><dt>Read-only</dt><dd class="aqr-muted" data-testid="aqr-result-readonly-fact">Write operations are never executed automatically.</dd></div>
                 </dl>
                 @if (_running)
                 {
@@ -575,7 +599,7 @@
 
                 <section class="aqr-overview-section" data-testid="aqr-coverage-section" aria-labelledby="aqr-coverage-heading">
                     <h3 id="aqr-coverage-heading">Coverage &amp; limitations</h3>
-                    <dl class="aqr-coverage-list" data-testid="aqr-coverage">
+                    <dl class="aqr-coverage-list" data-testid="aqr-result-coverage">
                         @foreach (var row in ApiReviewPostRunPresentation.Coverage(report))
                         {
                             <div class="aqr-coverage-row" data-testid="aqr-coverage-row" data-coverage="@row.Domain" data-limited="@(row.Limited ? "true" : "false")">
@@ -847,21 +871,21 @@
                         <ReviewDisclosure Text="Shared quality evidence" CollapseText="Hide shared quality evidence" Hint="API, security and performance evidence from the same requests" TestId="aqr-quality-evidence" Class="aqr-detail-disclosure" @bind-Expanded="_qualityEvidenceExpanded">
                             @if (_qualityEvidenceExpanded) { <QualityEvidenceSummary ProfileId="@(_context?.ActiveProfile.Id ?? "")" ApiReport="report" /> }
                         </ReviewDisclosure>
-                        <ReviewDisclosure Text="@ApiReviewPresentation.ReadOnlyTitle" CollapseText="Hide read-only review" Hint="No write operations executed" TestId="aqr-readonly" Class="aqr-detail-disclosure">
-                            <p data-testid="aqr-readonly-summary">@ApiReviewPresentation.ReadOnlySummary</p>
+                        <ReviewDisclosure Text="@ApiReviewPresentation.ReadOnlyTitle" CollapseText="Hide read-only review" Hint="No write operations executed" TestId="aqr-result-readonly" Class="aqr-detail-disclosure">
+                            <p data-testid="aqr-result-readonly-summary">@ApiReviewPresentation.ReadOnlySummary</p>
                             @if (report.Coverage.UnsafeOperationsNotExecuted > 0)
                             {
                                 <p class="aqr-muted" data-testid="aqr-unsafe-count">@report.Coverage.UnsafeOperationsNotExecuted write @(report.Coverage.UnsafeOperationsNotExecuted == 1 ? "operation was" : "operations were") observed and not executed. Not executing them says nothing about whether they are safe.</p>
                             }
                         </ReviewDisclosure>
-                        <ReviewDisclosure Text="Authentication details" CollapseText="Hide authentication details" Hint="@ApiReviewAccessAvailabilities.Label(access.Availability)" TestId="aqr-access-details" Class="aqr-detail-disclosure">
+                        <ReviewDisclosure Text="Authentication details" CollapseText="Hide authentication details" Hint="@ApiReviewAccessAvailabilities.Label(access.Availability)" TestId="aqr-result-access-details" Class="aqr-detail-disclosure">
                             <ApiReviewAccessDetails Access="@ApiReviewPresentation.AccessPanel(_context, report.Access, report.Targets.Select(t => t.Target).ToList(), report.Targets.Select(t => t.Target.TargetId).ToList())" />
                         </ReviewDisclosure>
-                        <ReviewDisclosure Text="API targets" CollapseText="Hide API targets" Hint="@ScopeHint(scope)" TestId="aqr-targets-disclosure" Class="aqr-detail-disclosure">
+                        <ReviewDisclosure Text="API targets" CollapseText="Hide API targets" Hint="@ScopeHint(scope)" TestId="aqr-result-targets-disclosure" Class="aqr-detail-disclosure">
                             <ApiReviewTargetPicker Targets="@(report.Targets.Select(t => t.Target).ToList())" Selected="@(report.Targets.Select(t => t.Target.TargetId).ToList())" ReadOnly="true" />
                         </ReviewDisclosure>
-                        <ReviewDisclosure Text="Technical limitations" CollapseText="Hide technical limitations" Hint="@($"{report.Limitations.Count}")" TestId="aqr-limitations-technical" Class="aqr-detail-disclosure">
-                            <ul class="aqr-list aqr-muted" data-testid="aqr-limitations-list">@foreach (var l in report.Limitations) { <li>@l</li> }</ul>
+                        <ReviewDisclosure Text="Technical limitations" CollapseText="Hide technical limitations" Hint="@($"{report.Limitations.Count}")" TestId="aqr-result-limitations" Class="aqr-detail-disclosure">
+                            <ul class="aqr-list aqr-muted" data-testid="aqr-result-limitations-list">@foreach (var l in report.Limitations) { <li>@l</li> }</ul>
                         </ReviewDisclosure>
                     </ReviewDisclosure>
                 </section>
@@ -1356,6 +1380,38 @@
         ApiReviewTargetReviewState.Limited => "warning",
         _ => "blocked", // Blocked is danger in the shared vocabulary
     };
+
+    private static UiColor TargetReviewColor(ApiReviewTargetReviewState state) => state switch
+    {
+        ApiReviewTargetReviewState.Ready => UiColor.Success,
+        ApiReviewTargetReviewState.Limited => UiColor.Warning,
+        _ => UiColor.Danger,
+    };
+
+    private static IReadOnlyList<DescriptionList.Entry> TargetFacts(ApiReviewTargetReview review)
+    {
+        var facts = new List<DescriptionList.Entry>
+        {
+            new("Type", review.Type),
+            new("Runtime review", review.AccessReady ? "Available" : "Blocked — access unavailable", TestId: "aqr-target-review-runtime"),
+            new("Access", review.Access + (review.AccessReady ? "" : " · unavailable"), TestId: "aqr-target-review-access"),
+            new("Operations", review.Operations),
+            new(review.ContractLabel, review.ContractValue, TestId: "aqr-target-review-contract"),
+        };
+
+        if (review.FallbackValue is { } fallback)
+        {
+            facts.Add(new("Published schema", fallback, TestId: "aqr-target-review-fallback"));
+            facts.Add(new("Contract compatibility", fallback == "Configured" ? "Available to assess" : "Not assessed until schema evidence exists",
+                TestId: "aqr-target-review-compatibility"));
+        }
+        else if (review.Binding is { } binding)
+        {
+            facts.Add(new("Contract compatibility", binding.CompatibilityLabel, TestId: "aqr-target-review-compatibility"));
+        }
+
+        return facts;
+    }
 
     private void OnFuzzingLevelChanged(ApiFuzzingLevel level) => _fuzzingLevel = level;
 

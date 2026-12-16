@@ -75,16 +75,24 @@ public sealed partial class ApiQualityReviewLandingUITests
     {
         Register(Context(), true, AutorisasjonEndpoints(), LimitedEvidence);
         var page = await RenderAndRun();
-        string[] ids = ["aqr-coverage", "aqr-limitations", "aqr-readonly", "aqr-targets-disclosure", "aqr-access-details"];
-        foreach (var id in ids) page.FindAll($"[data-testid={id}]").Should().ContainSingle();
+        string[] resultDetails = ["aqr-result-coverage", "aqr-result-limitations", "aqr-result-readonly", "aqr-result-targets-disclosure", "aqr-result-access-details"];
+        string[] setupDetails = ["aqr-access-details"];
+        page.FindAll("[data-testid=aqr-coverage]").Should().ContainSingle("the shared result coverage metric is the summary owner");
+        foreach (var id in setupDetails) page.FindAll($"[data-testid={id}]").Should().ContainSingle($"{id} belongs to the shared setup");
+        foreach (var id in resultDetails) page.FindAll($"[data-testid={id}]").Should().ContainSingle();
+        page.FindAll("[data-testid=aqr-result-readonly-fact]").Should().ContainSingle("the result's read-only fact stays with the summary");
         page.Find("[data-testid=aqr-reviewed-help]").TextContent.Should().Contain("available automated scope completed");
         page.Find("[data-testid=aqr-service-status]").ClassList.Should().NotContain("aqr-pill-ready");
         page.Find($"[data-testid=aqr-tab-{tab}]").Click();
         page.Find($"[data-testid=aqr-tab-{tab}]").GetAttribute("aria-selected").Should().Be("true");
-        foreach (var id in ids) page.FindAll($"[data-testid={id}]").Should().BeEmpty();
+        foreach (var id in resultDetails) page.FindAll($"[data-testid={id}]").Should().BeEmpty();
+        foreach (var id in setupDetails) page.FindAll($"[data-testid={id}]").Should().ContainSingle($"{id} stays in the template setup while review tabs change");
+        page.FindAll("[data-testid=aqr-result-readonly-fact]").Should().ContainSingle("summary facts remain visible while result tabs change");
+        page.FindAll("[data-testid=aqr-coverage]").Should().ContainSingle("the shared result summary remains visible with the selected tab");
         page.FindAll("[data-testid=aqr-review-details-link]").Should().BeEmpty("technical details live on Overview only, in one collapsed section");
         page.Find("[data-testid=aqr-tab-overview]").Click();
-        foreach (var id in ids) page.FindAll($"[data-testid={id}]").Should().ContainSingle();
+        foreach (var id in resultDetails) page.FindAll($"[data-testid={id}]").Should().ContainSingle();
+        foreach (var id in setupDetails) page.FindAll($"[data-testid={id}]").Should().ContainSingle();
         page.Find("[data-testid=aqr-manual-review]").TextContent.Should().Contain("not findings");
     }
 

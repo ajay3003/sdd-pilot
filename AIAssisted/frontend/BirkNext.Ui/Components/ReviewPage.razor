@@ -36,29 +36,31 @@
         @TitleContent
     </TitleContent>
     <Setup>
-        @if (DiagramNodes is { Count: > 0 } nodes)
-        {
-            <Details Summary="@(DiagramTitle ?? T("What was reviewed"))" Icon="IconName.Branching" Open="@_diagramOpen" OpenChanged="v => _diagramOpen = v"
-                     SummaryTestId="@Part("what-reviewed-toggle")" Class="ui-review-reviewed" data-testid="@Part("what-reviewed")" data-relations="@(HasRelations ? "true" : "false")">
-                <Diagram Nodes="@nodes" Edges="@(DiagramEdges ?? [])" Selected="@_node" SelectedChanged="NodeChangedAsync" Counts="@NodeCounts"
-                         Label="@(DiagramTitle ?? T("What was reviewed"))" TestId="@Part("diagram")" />
-            </Details>
-        }
         @if (Scope is not null) { <div class="ui-review-scope" data-ui-slot="scope" data-testid="@Part("scope")">@Scope</div> }
         @if (Advanced is not null)
         {
             <Details Summary="@(AdvancedTitle ?? T("Advanced settings"))" Icon="IconName.Cog" Open="@_advancedOpen" OpenChanged="v => _advancedOpen = v"
                      SummaryTestId="@Part("advanced-toggle")" Class="ui-review-advanced" data-testid="@Part("advanced")">@Advanced</Details>
         }
+        @if (DiagramNodes is { Count: > 0 } nodes)
+        {
+            @* 2026-12-16 (user: the open diagram pushed the pickers and the findings off the screen): after the scope, folded until asked for. *@
+            <Details Summary="@($"{DiagramTitle ?? T("What was reviewed")} ({nodes.Count})")" Icon="IconName.Branching" Open="@_diagramOpen" OpenChanged="v => _diagramOpen = v"
+                     SummaryTestId="@Part("what-reviewed-toggle")" Class="ui-review-reviewed" data-testid="@Part("what-reviewed")" data-relations="@(HasRelations ? "true" : "false")">
+                <Diagram Nodes="@nodes" Edges="@(DiagramEdges ?? [])" Selected="@_node" SelectedChanged="NodeChangedAsync" Counts="@NodeCounts"
+                         Label="@(DiagramTitle ?? T("What was reviewed"))" TestId="@Part("diagram")" />
+            </Details>
+        }
     </Setup>
     <Results>
-        @if (Findings is not null)
+        @* 2026-12-16 (user: «why contradictory and 2 badges»): no result while readiness is still being checked, and the result's state is a word,
+           not a second badge beside the pill. *@
+        @if (Findings is not null && Report?.State != ToolReadinessState.Checking)
         {
             var summary = Summary;
             <section class="ui-review-summary" aria-label="@T("Result")" data-ui-review-summary data-state="@summary.State" data-testid="@Part("summary")">
                 <div class="ui-review-summary-head">
-                    <Tag Text="@StateLabel(summary.State)" Color="@ReadinessReport.ColorOf((ToolReadinessState)(int)summary.State)" Icon="@ReadinessReport.IconOf((ToolReadinessState)(int)summary.State)"
-                         Title="@summary.Line" data-testid="@Part("summary-state")" />
+                    <strong class="ui-review-summary-state" title="@summary.Line" data-testid="@Part("summary-state")">@StateLabel(summary.State)</strong>
                     <span class="ui-review-summary-line" data-testid="@Part("summary-line")">@SummaryLine(summary)</span>
                     @if (ResultIdentity is { Length: > 0 } identity) { <span class="ui-review-identity" data-testid="@Part("result-identity")">@identity</span> }
                 </div>
@@ -264,7 +266,7 @@
     protected override void OnParametersSet()
     {
         // Folded when there are no relations: set once from the data, then the reader's choice (no flip on later renders, rule 14).
-        if (!_diagramOpenSet && DiagramNodes is { Count: > 0 }) { _diagramOpen = HasRelations; _diagramOpenSet = true; }
+        if (!_diagramOpenSet && DiagramNodes is { Count: > 0 }) { _diagramOpen = false; _diagramOpenSet = true; }
         if (_node is not null && DiagramNodes?.Any(n => n.Id == _node) != true) _node = null;
     }
 

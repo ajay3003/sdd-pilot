@@ -81,7 +81,7 @@ public sealed class ReviewPageTests : BunitContext
 
         var order = cut.FindAll("[data-testid=rv-what-reviewed], [data-testid=scope], [data-testid=rv-advanced], [data-ui-readiness], [data-testid=action], [data-testid=rv-summary], [data-testid=rv-findings], [data-testid=rv-extras], [data-testid=rv-history]")
             .Select(e => e.GetAttribute("data-testid") ?? "card").ToList();
-        order.Should().Equal("rv-what-reviewed", "scope", "rv-advanced", "rv-readiness-card", "action", "rv-summary", "rv-findings", "rv-extras", "rv-history");
+        order.Should().Equal("rv-readiness-card", "scope", "rv-advanced", "rv-what-reviewed", "action", "rv-summary", "rv-findings", "rv-extras", "rv-history");
         cut.Find("[data-testid=rv-advanced]").HasAttribute("open").Should().BeFalse("advanced settings start folded");
         cut.Find("[data-testid=rv-history]").HasAttribute("open").Should().BeFalse("the earlier runs are a fold-out");
     }
@@ -217,10 +217,12 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void A_click_on_a_diagram_node_filters_the_findings_and_Show_all_clears_it()
+    public async Task A_click_on_a_diagram_node_filters_the_findings_and_Show_all_clears_it()
     {
         var cut = Page();
-        cut.Find("[data-testid=rv-what-reviewed]").HasAttribute("open").Should().BeTrue("relations exist, so the diagram is open");
+        cut.Find("[data-testid=rv-what-reviewed]").HasAttribute("open").Should().BeFalse("the diagram starts folded so the scope and findings stay in view");
+        await cut.Find("[data-testid=rv-what-reviewed]").TriggerEventAsync("ondetailstoggle", new DetailsToggleEventArgs { Open = true });
+        cut.Find("[data-testid=rv-what-reviewed]").HasAttribute("open").Should().BeTrue("the reader can open the diagram on demand");
         cut.Find("[data-testid=rv-diagram-node][data-node=billing]").Click();
         cut.FindAll("[data-testid=rv-finding]").Select(c => c.GetAttribute("data-finding")).Should().Equal("retry");
         cut.Find("[data-testid=rv-node-filter]").TextContent.Should().Contain("Billing API");

@@ -120,7 +120,7 @@ public static class ApiReviewPreRunPresentation
         var needsChoice = binding.State is ApiReviewContractBindingState.MultipleCandidates or ApiReviewContractBindingState.MultipleSnapshots;
         return new(target, name, "REST", access, true, operations,
             "REST contract", binding.Label, binding.Meaning,
-            ApiReviewTargetReviewState.Ready,
+            contract ? ApiReviewTargetReviewState.Ready : ApiReviewTargetReviewState.Limited,
             contract
                 ? ["Contract compatibility validation", "Structural response review", "Security", "Error handling", "Response timing"]
                 : ["Structural response review", "Security", "Error handling", "Response timing"],

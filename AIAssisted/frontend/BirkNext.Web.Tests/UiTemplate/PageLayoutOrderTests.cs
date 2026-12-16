@@ -15,10 +15,10 @@ public sealed class PageLayoutOrderTests
     /// <summary>File, then the markers in the order they must appear (setup …, the action, results …).</summary>
     public static TheoryData<string, string[]> Pages => new()
     {
-        { "Pages/ApiQualityReview.razor", ["data-testid=\"aqr-overview\"", "data-testid=\"aqr-target-section\"", "data-testid=\"aqr-domains\"", "data-testid=\"aqr-known-limitations\"", "data-testid=\"aqr-additional-checks\"", "data-testid=\"aqr-details\"", "data-testid=\"aqr-readiness\"", "TestId=\"aqr-readiness-details\"", "data-testid=\"aqr-run-row\"", "data-testid=\"aqr-error\""] },
+        { "Pages/ApiQualityReview.razor", ["<ReviewPage Title=\"API Quality Review\"", "<Scope>", "data-testid=\"aqr-overview\"", "data-testid=\"aqr-target-section\"", "data-testid=\"aqr-domains\"", "data-testid=\"aqr-known-limitations\"", "</Scope>", "<Advanced>", "data-testid=\"aqr-additional-checks\"", "data-testid=\"aqr-details\"", "</Advanced>", "<Action Context=\"action\">", "data-testid=\"aqr-run\"", "</Action>", "<History>", "</ReviewPage>"] },
         { "Components/ApiTestPlansPanel.razor", ["data-testid=\"atp-apis\"", "data-testid=\"atp-run-bar\"", "TestId=\"atp-run-all-progress\"", "data-testid=\"atp-why\"", "data-testid=\"atp-cases-wrap\"", "data-testid=\"atp-unreadable\""] },
         { "Pages/ContractTesting.razor", ["data-testid=\"ct-signins\"", "@RunOptions()\n            <div class=\"ct-row ct-runbar\" data-testid=\"ct-runbar\">", "data-testid=\"ct-test-table\""] },
-        { "Pages/IntegrationQualityReview.razor", ["data-testid=\"iqr-readiness\"", "TestId=\"iqr-limitation-details\"", "@ReviewCoverage(readiness, profile)", "@RunBar(readiness, profile, \"iqr-run\")", "TestId=\"iqr-history\""] },
+        { "Pages/IntegrationQualityReview.razor", ["<ReviewPage Title=\"Integration Quality Review\"", "<Scope>", "@ReviewCoverage(readiness, profile)", "</Scope>", "<Action Context=\"action\">", "data-testid=\"iqr-run\"", "</Action>", "<Extras>", "<History>", "</ReviewPage>"] },
         { "Components/SkoleNaervaerPack.razor", ["data-testid=\"snt-default-setup\"", "data-testid=\"snt-real-calls\"", "data-testid=\"snt-run-bar\"", "data-testid=\"snt-quickrun-message\"", "data-testid=\"snt-dry-run\""] },
         { "Components/SkoleNaervaerPack.razor", ["@PrerequisiteDetails(view)\n                    <section", "data-testid=\"snt-education-run\""] },
         { "Components/SkoleNaervaerPack.razor", ["@RapportmottakDetails(view)\n                        @RapportmottakAction(view)", "TestId=\"snt-rapport-run\""] },
@@ -57,11 +57,11 @@ public sealed class PageLayoutOrderTests
         { "Pages/UiTestAutomationPlans.razor", ["data-testid=\"uta-only-suited\"", "data-testid=\"uta-tree\"", "data-testid=\"uta-link-bar\"", "data-testid=\"uta-link\"", "</ActionBar>\n                @if (_status is not null)"] },
         { "Pages/ContractTesting.razor", ["data-testid=\"ct-env\"", "data-testid=\"ct-run-options\"", "data-testid=\"ct-base-path\"", "id=\"ct-base-help\""] },
         // Tool readiness (2026-12-13): on every Verktøy page the kit ReadinessCard sits directly above Run (docs/testing/tool-readiness-audit-2026-12-13.md).
-        { "Pages/ApiQualityReview.razor", ["@* 2026-12-13: the kit readiness card, directly above the run decision", "data-testid=\"aqr-run-row\""] },
+        { "Pages/ApiQualityReview.razor", ["<ReviewPage Title=\"API Quality Review\"", "<Scope>", "</Scope>", "<Advanced>", "</Advanced>", "<Action Context=\"action\">", "data-testid=\"aqr-run\"", "</Action>"] },
         { "Pages/FrontendQualityReview.razor", ["<ReviewPage Title=\"Frontend Quality Review\"", "<Scope>", "<Action Context=\"action\">", "<Extras>", "</ReviewPage>"] },
         { "Pages/IntegrationQualityReview.razor", ["<ReviewPage Title=\"Integration Quality Review\"", "<Scope>", "<Action Context=\"action\">", "<Extras>", "<History>", "</ReviewPage>"] },
         { "Pages/PerformanceTestReview.razor", ["<ReviewPage Title=\"Performance Test Review\"", "<Scope>", "<Action Context=\"action\">", "<History>", "</ReviewPage>"] },
-        { "Pages/PipelineReview.razor", ["<ReviewPage Title=\"Pipeline Review\"", "<Scope>", "<Action Context=\"action\">", "<History>", "</ReviewPage>"] },
+        { "Pages/PipelineReview.razor", ["<ReviewPage Title=\"Pipeline Review\"", "<Scope>", "</Scope>", "<Advanced>", "</Advanced>", "<Action Context=\"action\">", "</Action>", "<FindingsToolbar>", "<Extras>", "</ReviewPage>"] },
         { "Pages/DependencyReview.razor", ["<ReviewPage Title=\"Dependency Review\"", "    <Scope>", "    <Advanced>", "    <Action Context=\"action\">", "    <FindingsToolbar>", "    <Extras>", "    <History>", "</ReviewPage>"] },
         { "Pages/MessagingReview.razor", ["<ReviewPage Title=\"Messaging Review\"", "    <Scope>", "    <Action Context=\"action\">", "    <Extras>", "</ReviewPage>"] },
     };

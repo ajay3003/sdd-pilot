@@ -148,8 +148,8 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
     }
 
     private static void Tab(IRenderedComponent<ApiQualityReview> page, string tab) => page.Find($"[data-testid=aqr-tab-{tab}]").Click();
-    private static IReadOnlyList<string> Groups(IRenderedComponent<ApiQualityReview> page) =>
-        page.FindAll("[data-testid=aqr-decision-group]").Select(g => g.GetAttribute("data-group")!).ToList();
+    private static IReadOnlyList<IElement> ReadinessItems(IRenderedComponent<ApiQualityReview> page) =>
+        page.FindAll("[data-testid=aqr-readiness-card-items] li");
 
     // ── Result frame: focus follows the selection; links into another area focus the panel; a fresh run is not "stored" ──
 
@@ -283,32 +283,30 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
     public void CanRunWithLimitations_SeparatesReadyLimitationsAndInformational_AndRunSitsInTheDecision()
     {
         var page = Landing(authenticated: true);
-        page.WaitForAssertion(() => page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Ready for read-only review · partial contract coverage"));
-        // A missing contract is a neutral coverage note, never a limitation group or a blocker.
-        Groups(page).Should().Contain("ready").And.NotContain("limitation").And.NotContain("blocking");
-        page.Find("[data-testid=aqr-readiness]").TextContent.Should().Contain("REST contract: Not available");
-        page.Find("[data-testid=aqr-decision-group][data-group=ready]").TextContent.Should().Contain("selected");
-        page.Find("[data-testid=aqr-readiness] [data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse();
-        page.Find("[data-testid=aqr-run-row]").TextContent.Should().Contain("Runs the read-only review").And.Contain("Optional active checks run only when explicitly enabled and ready");
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
+        // A missing contract is shown as a limit; the shared card and the enabled Run action reflect that state.
+        ReadinessItems(page).Should().ContainSingle(i => i.GetAttribute("data-blocking") == "false" && i.TextContent.Contains("REST contract: Not available"));
+        ReadinessItems(page).Should().NotContain(i => i.GetAttribute("data-blocking") == "true");
+        page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse();
+        page.Find("[data-ui-slot=action]").TextContent.Should().Contain("Run API Quality Review");
     }
 
     [Fact]
     public void CannotRun_ShowsOnlyTheBlocker_NotLimitations()
     {
         var page = Landing(authenticated: false, endpoints: [Ep("/api/autorisasjon/roller", auth: true)]);
-        page.WaitForAssertion(() => page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Blocked"));
-        Groups(page).Should().Equal("blocking");
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Blocked");
-        page.FindAll("[data-testid=aqr-run]").Should().BeEmpty("the exact blockers replace the Run button");
-        page.Find("[data-testid=aqr-blockers]").TextContent.Should().Contain("Authenticated access unavailable for");
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("NotReady"));
+        ReadinessItems(page).Should().NotBeEmpty().And.OnlyContain(i => i.GetAttribute("data-blocking") == "true");
+        page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeTrue("the shared action stays visible with the exact blocker");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Authenticated access unavailable for");
     }
 
     [Fact]
     public void CanRun_WithAContractlessPublicGraphQlOnly_HasNoBlockingGroup()
     {
         var page = Landing(authenticated: false, endpoints: [Ep("/api/public/graphql", auth: false, ObservedTrafficCategory.GraphQl, GraphQlOperationType.Query, "HentStatus")], requiresAuth: false);
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().BeOneOf("Ready", "Limited"));
-        Groups(page).Should().NotContain("blocking");
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
+        ReadinessItems(page).Should().NotContain(i => i.GetAttribute("data-blocking") == "true");
         page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse();
     }
 
@@ -330,9 +328,9 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
     {
         var page = Landing(authenticated: true);
         page.FindAll("[data-testid=aqr-targets-table] > thead th").Select(th => th.TextContent).Should().Contain("Contract/schema").And.NotContain("Full endpoint");
-        var rest = page.Find("[data-testid=aqr-target][data-type=Rest] [data-testid=aqr-target-contract]").TextContent;
+        var rest = page.Find("[data-testid=aqr-targets-table] [data-testid=aqr-target][data-type=Rest] [data-testid=aqr-target-contract]").TextContent;
         rest.Should().Contain("OpenAPI").And.Contain("Not configured");
-        var gql = page.Find("[data-testid=aqr-target][data-type=GraphQl] [data-testid=aqr-target-contract]").TextContent;
+        var gql = page.Find("[data-testid=aqr-targets-table] [data-testid=aqr-target][data-type=GraphQl] [data-testid=aqr-target-contract]").TextContent;
         gql.Should().Contain("Runtime introspection").And.Contain("Fallback: none");
         page.Find("[data-testid=aqr-add-openapi]").TextContent.Should().Be("Configure contract");
         page.Find("[data-testid=aqr-add-schema]").Click();
@@ -527,7 +525,7 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
         var page = Landing(authenticated: true);
         page.FindAll("[data-testid=aqr-which-page]").Should().BeEmpty("2026-12-11: Contract Testing is a tab, not another page");
         page.FindAll("[data-testid=aqr-contract-testing]").Should().BeEmpty();
-        var tabs = page.FindAll("[data-testid=aqr-page-views] a");
+        var tabs = page.FindAll("[data-testid=aqr-extras] a[data-key]");
         tabs.Select(t => t.GetAttribute("data-key")).Should().Equal("review", ApiTestPlansPresentation.ViewId, ApiReviewCheckedPresentation.ViewId, ContractChecks.ViewId);
         var contracts = tabs.Last();
         contracts.TextContent.Should().Contain("Contract checks");
@@ -553,7 +551,7 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
         var panel = page.Find("[data-testid=aqr-info-panel]");
         page.Find("[data-testid=aqr-info]").GetAttribute("aria-controls").Should().Be(panel.Id);
         panel.TextContent.Should().Contain("API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»).")
-            .And.Contain("It also runs testplans with real calls: it resends read calls with the case's changes and judges the answer.").And.Contain("Use it to test real behaviour.");
+            .And.Contain("It also runs test plans with real calls: it resends read calls with the case's changes and judges the answer.").And.Contain("Use it to test real behaviour.");
         page.Find("[data-testid=aqr-info-guide]").GetAttribute("href").Should().Be("/user-guide#aqr-testplans");
         page.Find("[data-testid=aqr-info-guide]").TextContent.Should().Be("More in the User Guide");
 

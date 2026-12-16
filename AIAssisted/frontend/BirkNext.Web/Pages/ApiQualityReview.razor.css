@@ -688,12 +688,14 @@
 .aqr-strip-link { margin-left: .5rem; }
 
 .aqr-target-reviews { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: .75rem; }
-.aqr-target-review { min-width: 0; padding: .8rem .9rem; }
-.aqr-target-review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
-.aqr-target-review-head h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.aqr-target-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .35rem .75rem; margin: .55rem 0 0; }
-.aqr-target-facts dt { font-size: .74rem; color: var(--clr-text-muted); }
-.aqr-target-facts dd { margin: .1rem 0 0; font-weight: 600; color: var(--clr-text-heading); overflow-wrap: anywhere; }
+.aqr-target-review-item { min-width: 0; }
+.aqr-page ::deep .aqr-target-review { min-width: 0; }
+.aqr-page ::deep .aqr-target-review .ui-card-heading { overflow-wrap: anywhere; }
+.aqr-page ::deep .aqr-target-review .ui-card-heading > :last-child { margin-top: .25rem; }
+.aqr-page ::deep .aqr-target-review-endpoint { margin: .2rem 0 .35rem; }
+.aqr-page ::deep .aqr-target-review-endpoint .ui-fact-row-value { overflow-wrap: anywhere; font-family: var(--font-mono, monospace); }
+.aqr-page ::deep .aqr-target-facts { margin: .4rem 0 0; }
+.aqr-page ::deep .aqr-target-review-provenance { margin-top: .35rem; }
 .aqr-target-review-note { margin: .45rem 0 0; }
 .aqr-target-runs p { margin: .35rem 0 0; font-size: .88rem; overflow-wrap: anywhere; }
 .aqr-link-button { background: none; border: 0; padding: 0; margin-top: .4rem; font: inherit; font-size: .88rem; font-weight: 600; color: var(--clr-primary); cursor: pointer; }

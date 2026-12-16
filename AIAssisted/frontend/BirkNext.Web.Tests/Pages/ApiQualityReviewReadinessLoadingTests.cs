@@ -84,12 +84,12 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
         return Render<ApiQualityReview>();
     }
 
-    private static string Decision(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-decision")!;
+    private static string Decision(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state")!;
 
     private static (string Decision, string Readiness, int Targets) Final(IRenderedComponent<ApiQualityReview> page)
     {
         page.WaitForAssertion(() => page.FindAll("[data-testid=aqr-decide]").Should().NotBeEmpty(), Wait);
-        return (Decision(page), page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness")!, page.FindAll("[data-testid=aqr-target]").Count);
+        return (Decision(page), page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state")!, page.FindAll("[data-testid=aqr-target]").Count);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
 
         direct.Should().Be(after, "readiness must not depend on navigation order");
         direct.Targets.Should().Be(2);
-        direct.Decision.Should().NotBe(nameof(ReviewDecision.Blocked));
+        direct.Decision.Should().NotBe("NotReady");
     }
 
     private static IRenderedComponent<ApiQualityReview> RenderIn(BunitContext ctx, IEndpointDiscoveryService discovery)
@@ -138,19 +138,19 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
         var pending = new TaskCompletionSource<LocalHttpsProxyStatus>();
         var page = Render(new EndpointDiscoveryService(), Proxy(pending.Task).Object);
 
-        Decision(page).Should().Be(nameof(ReviewDecision.Assessing));
-        var section = page.Find("[data-testid=aqr-readiness]");
-        section.GetAttribute("role").Should().Be("status");
-        section.GetAttribute("aria-live").Should().Be("polite", "the loading state is announced");
-        section.TextContent.Should().Contain("Assessing API review readiness").And.NotContain("Blocked").And.NotContain("Cannot run");
+        Decision(page).Should().Be("Checking");
+        var statusLine = page.Find("[data-testid=aqr-readiness-card-line]");
+        statusLine.GetAttribute("role").Should().Be("status");
+        statusLine.GetAttribute("aria-live").Should().Be("polite", "the loading state is announced");
+        statusLine.TextContent.Should().Contain("Checking").And.NotContain("Not ready").And.NotContain("Cannot run");
         page.FindAll("[data-testid=aqr-assessment-stage]").Single(s => s.GetAttribute("data-stage") == "evidence").GetAttribute("data-state").Should().Be("Running");
         page.FindAll("[data-testid=aqr-assessment-stage]").Single(s => s.GetAttribute("data-stage") == "target").GetAttribute("data-state").Should().Be("Done");
         page.FindAll("[data-testid=aqr-blockers]").Should().BeEmpty();
         page.FindAll("[data-testid=aqr-run]").Should().BeEmpty("nothing to run before readiness is evaluated");
 
         pending.SetResult(Live(Traffic()));
-        page.WaitForAssertion(() => Decision(page).Should().NotBe(nameof(ReviewDecision.Assessing)), Wait);
-        Decision(page).Should().NotBe(nameof(ReviewDecision.Blocked));
+        page.WaitForAssertion(() => Decision(page).Should().NotBe("Checking"), Wait);
+        Decision(page).Should().NotBe("NotReady");
         page.Find("[data-testid=aqr-runtime-evidence]").GetAttribute("data-source").Should().Be(nameof(RuntimeEvidenceSource.LiveCapture));
     }
 
@@ -161,8 +161,8 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
         discovery.Setup(d => d.LoadAsync(It.IsAny<IJSRuntime>())).ThrowsAsync(new JSException("storage unavailable"));
         var page = Render(discovery.Object);
 
-        page.WaitForAssertion(() => Decision(page).Should().Be(nameof(ReviewDecision.FailedToAssess)), Wait);
-        page.Find("[data-testid=aqr-readiness]").TextContent.Should().Contain("Readiness could not be fully assessed").And.NotContain("Blocked");
+        page.WaitForAssertion(() => Decision(page).Should().Be("NotReady"), Wait);
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Contain("Readiness could not be checked").And.NotContain("Blocked");
         page.Find("[data-testid=aqr-assessment-error]").TextContent.Should().Contain("Nothing was evaluated as blocked").And.NotContain("storage unavailable", "diagnostics stay safe");
         page.Find("[data-testid=aqr-assessment-retry]").Should().NotBeNull();
         page.FindAll("[data-testid=aqr-assessment-stage]").Single(s => s.GetAttribute("data-stage") == "evidence").GetAttribute("data-state").Should().Be("Failed");
@@ -178,10 +178,10 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
 
         page.FindAll("[data-testid=aqr-assessment-stage]").Select(s => s.GetAttribute("data-stage")).Should().Equal(
             "target", "evidence", "correlate", "auth", "capabilities", "contracts", "authorization", "readiness");
-        page.Find("[data-testid=aqr-readiness]").ClassList.Should().Contain("loading-delayed", "a fast assessment never flashes the panel");
-        page.Find("[data-testid=op-current]").TextContent.Should().Be("Step 2 of 8 · Loading API evidence");
+        page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("Checking", "the shared status stays in checking until the assessment completes");
+        page.Find("[data-testid=aqr-assessment-stage][data-stage=evidence]").TextContent.Should().Contain("Loading API evidence").And.Contain("loading");
         pending.SetResult(Live(Traffic()));
-        page.WaitForAssertion(() => Decision(page).Should().NotBe(nameof(ReviewDecision.Assessing)), Wait);
+        page.WaitForAssertion(() => Decision(page).Should().NotBe("Checking"), Wait);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
 
         var (decision, _, targets) = Final(page);
         targets.Should().Be(1);
-        decision.Should().NotBe(nameof(ReviewDecision.Blocked));
+        decision.Should().NotBe("NotReady");
         var evidence = page.Find("[data-testid=aqr-runtime-evidence]");
         evidence.GetAttribute("data-source").Should().Be(nameof(RuntimeEvidenceSource.PersistedHistory));
         evidence.GetAttribute("data-freshness").Should().Be(nameof(EvidenceFreshness.Historical), "three days old is historical, not missing");
@@ -224,8 +224,8 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
     {
         var page = Render(new EndpointDiscoveryService(), Proxy(Task.FromResult(Live(Traffic(ObservedEndpointConfidence.Candidate)))).Object);
         var (decision, readiness, _) = Final(page);
-        decision.Should().Be(nameof(ReviewDecision.NeedsReview));
-        readiness.Should().Be(nameof(ApiReviewReadinessLevel.NeedsReview));
+        decision.Should().Be("NotReady");
+        readiness.Should().Be("NotReady");
         page.FindAll("[data-testid=aqr-blockers]").Should().BeEmpty();
     }
 
@@ -236,7 +236,7 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
         var page = Render(new EndpointDiscoveryService(), Proxy(Task.FromResult(other)).Object);
         var (decision, _, targets) = Final(page);
         targets.Should().Be(0);
-        decision.Should().Be(nameof(ReviewDecision.Blocked), "no API target exists for this environment — the only genuine readiness blocker here");
+        decision.Should().Be("NotReady", "no API target exists for this environment — the only genuine readiness blocker here");
         page.Find("[data-testid=aqr-runtime-evidence]").TextContent.Should().Contain("Not available");
     }
 
@@ -253,7 +253,7 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
         var before = Final(page);
 
         Volatile.Write(ref refreshing, true);
-        page.Find("[data-testid=aqr-refresh-readiness]").Click();
+        page.Find("[data-testid=aqr-readiness-card-check-again]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-refreshing]").TextContent.Should().Be("Refreshing evidence…"), Wait);
         Final(page).Should().Be(before, "the last assessed readiness stays while refreshing — no Assessing or Blocked flash");
 

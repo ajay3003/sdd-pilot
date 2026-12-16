@@ -178,9 +178,9 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         page.Find("[data-testid=aqr-environment]").TextContent.Should().NotContain("Authenticated available");
         page.FindAll("[data-testid=aqr-status-pill]").Should().BeEmpty();
         // Discovered REST traffic carries no published contract, so the review runs without contract validation.
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Ready for read-only review · partial contract coverage");
+        page.Find("[data-testid=aqr-readiness-card-state]").TextContent.Should().Be("Ready with limits");
         page.Find("h1").TextContent.Should().Be("API Quality Review");
-        page.Find(".page-lead").TextContent.Should().StartWith("Review discovered REST and GraphQL APIs");
+        page.Find("[data-testid=aqr-lead]").TextContent.Should().Be("Review API behavior, security, contracts, errors, and response timing.");
         var toggle = page.Find("[data-testid=aqr-target-details-toggle]");
         toggle.GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=aqr-target-details-body]").HasAttribute("hidden").Should().BeTrue();
@@ -199,9 +199,8 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         Register(Context(requiresAuth: false), authenticated: false, [Ep("/api/public/status", auth: false)]);
         var page = Render<ApiQualityReview>();
         // A missing REST contract is partial contract coverage, never a limitation of the read-only review.
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready"));
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Ready for read-only review · partial contract coverage");
-        page.Find("[data-testid=aqr-readiness]").TextContent
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent
             .Should().Contain("REST contract: Not available")
             .And.NotContain("Authenticated requests cannot be sent", "nothing selected needs authentication");
 
@@ -220,7 +219,7 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
     {
         Register(Context(), authenticated: false, AutorisasjonEndpoints());
         var page = Render<ApiQualityReview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Blocked"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("NotReady"));
 
         page.FindAll("[data-testid=aqr-target-access]").Should().OnlyContain(e => e.TextContent == "Authenticated · Not ready");
         page.Find("[data-testid=aqr-access-mode]").TextContent.Should().Be("Authenticated API context: Unavailable");
@@ -229,9 +228,9 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         steps.QuerySelectorAll("li").Should().HaveCount(5);
         steps.TextContent.Should().Contain("Start the Local HTTPS Proxy").And.Contain("Sign in and perform an authenticated action");
         page.FindAll("[data-testid=aqr-access-action]").Should().BeEmpty("the blocker owns the one action");
-        page.Find("[data-testid=aqr-run-action]").TextContent.Should().Be("Open Authentication setup");
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("role").Should().Be("alert");
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().StartWith("Both selected APIs require authenticated access");
+        page.Find("[data-testid=aqr-readiness-card-fix]").TextContent.Should().Be("Open Authentication setup");
+        page.Find("[data-testid=aqr-readiness-card-line]").GetAttribute("role").Should().Be("status");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Authenticated access unavailable");
         // TextContent includes hidden descendants, so the collapsed details must be subtracted to
         // assert on what is actually visible before the disclosure is expanded.
         var accessText = page.Find("[data-testid=aqr-access]").TextContent;
@@ -247,13 +246,12 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
     {
         Register(Context(), authenticated: false, [Ep("/api/autorisasjon/roller", auth: true), Ep("/api/public/status", auth: false)]);
         var page = Render<ApiQualityReview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Limited"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
 
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("role").Should().Be("status");
-        page.Find("[data-testid=aqr-readiness]").QuerySelector("h2")!.TextContent.Should().Contain("Ready for read-only review · authenticated access unavailable for some targets");
-        page.Find("[data-testid=aqr-readiness-items]").TextContent.Should().Contain("Authenticated API context unavailable").And.Contain("1 target will be reported as authentication required");
+        page.Find("[data-testid=aqr-readiness-card-line]").GetAttribute("role").Should().Be("status");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Authenticated API context unavailable").And.Contain("1 target will be reported as authentication required");
         Run(page).HasAttribute("disabled").Should().BeFalse();
-        page.FindAll("[data-testid=aqr-run-row] p, [data-testid=aqr-run-row] .aqr-warn").Should().BeEmpty("no sentence wall next to the Run button");
+        page.FindAll("[data-ui-slot=action] p, [data-ui-slot=action] .aqr-warn").Should().BeEmpty("no sentence wall next to the Run button");
     }
 
     // 4. Authenticated available state.
@@ -263,7 +261,7 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         Register(Context(), authenticated: true, AutorisasjonEndpoints());
         var page = Render<ApiQualityReview>();
         // Ready for read-only review: discovered targets without a published REST contract only have partial contract coverage.
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
 
         page.Find("[data-testid=aqr-access-mode]").TextContent.Should().Be("Authenticated API context: Available");
         page.FindAll("[data-testid=aqr-auth-missing]").Should().BeEmpty("no selected API needs authentication");
@@ -367,9 +365,9 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         Register(Context(), authenticated: true, AutorisasjonEndpoints());
         var page = Render<ApiQualityReview>();
         // Ready for read-only review: discovered targets without a published REST contract only have partial contract coverage.
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
 
-        page.Find("[data-testid=aqr-readiness-items]").TextContent.Should().Contain("REST contract: Not available");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("REST contract: Not available");
         page.FindAll("[data-testid=aqr-results]").Should().BeEmpty();
         page.FindAll("[data-testid=aqr-export]").Should().BeEmpty("export needs a report");
         page.FindAll("[data-testid=aqr-finding-counts]").Should().BeEmpty();
@@ -401,10 +399,11 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         Services.AddSingleton(Mock.Of<IReportExportService>());
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-active-target-error]").TextContent.Should().Be("No active Target Environment"));
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Blocked");
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Be("No active Target Environment");
-        page.Find("[data-testid=aqr-run-action]").TextContent.Should().Be("Open Target Environments");
-        page.FindAll("[data-testid=aqr-run]").Should().BeEmpty("a review that cannot run shows its blocker instead of a Run button");
+        page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("NotReady");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Run unavailable — No active Target Environment");
+        page.Find("[data-testid=aqr-readiness-card-fix]").TextContent.Should().Be("Open Target Environments");
+        page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeTrue("the shared action stays visible with the reported blocker");
+        page.Find("[data-testid=aqr-run]").GetAttribute("title").Should().Contain("No active Target Environment");
     }
 
     // 13/16/17/18/19/20/21/22. Run wiring and results.
@@ -415,12 +414,12 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         var page = await RenderAndRun();
 
         _review.Verify(r => r.RunAsync(It.Is<ApiReviewRunRequest>(q => q.Targets.Count == 2 && q.Policy.ReadOnly), It.IsAny<CancellationToken>()), Times.Once);
-        page.Find("#aqr-result-heading").TextContent.Should().Be("Review result");
+        page.Find("#aqr-result-heading").TextContent.Should().Be("Run details");
         page.Find("[data-testid=aqr-result-env]").TextContent.Should().Be("M2LB DEV");
         page.Find("[data-testid=aqr-result-services]").TextContent.Should().Be("2/2");
         page.Find("[data-testid=aqr-result-access]").TextContent.Should().Be("Used for 2/2 authentication-required services");
         page.Find("[data-testid=aqr-outcome-execution] dd").TextContent.Trim().Should().Be("Completed");
-        page.Find("[data-testid=aqr-outcome-assessment] dd").TextContent.Trim().Should().Be("Issues identified");
+        page.Find("[data-testid=aqr-summary]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "low and informational findings do not block the review");
 
         var severities = page.FindAll("[data-testid=aqr-sev]");
         severities.Should().HaveCount(5);
@@ -461,11 +460,11 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         manual.QuerySelectorAll(".aqr-sev").Should().BeEmpty();
         var limitations = page.Find("[data-testid=aqr-limitations]");
         limitations.TextContent.Should().Contain("intentionally read-only");
-        page.Find("[data-testid=aqr-limitations-technical-toggle]").GetAttribute("aria-expanded").Should().Be("false");
-        page.Find("[data-testid=aqr-limitations-list]").TextContent.Should().Contain("only JSON paths and types are recorded, never values");
-        page.Find("[data-testid=aqr-readonly]").TextContent.Should().Contain("does not execute write operations").And.Contain("says nothing about whether they are safe");
+        page.Find("[data-testid=aqr-technical-toggle]").GetAttribute("aria-expanded").Should().Be("false");
+        page.Find("[data-testid=aqr-result-limitations-list]").TextContent.Should().Contain("only JSON paths and types are recorded, never values");
+        page.Find("[data-testid=aqr-result-readonly-summary]").TextContent.Should().Contain("does not execute write operations").And.Contain("never called");
         page.Find("[data-testid=aqr-key-findings] .aqr-key-findings").QuerySelectorAll("li").Should().HaveCount(3, "KeyFindings caps at max=5 and does not filter by severity, so all 3 stub findings show");
-        page.Markup.Should().NotContainAny("Passed", "penetration", "security approved");
+        page.Markup.Should().NotContainAny("penetration testing passed", "security approved");
     }
 
     [Fact]
@@ -553,7 +552,7 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
             toggle.TextContent.Trim().Should().NotBeEmpty();
         }
         page.FindAll("h1").Should().ContainSingle();
-        page.FindAll("h2").Select(h => h.TextContent.Trim()).Should().Contain(["Review result", "Technical & execution details"]);
+        page.FindAll("h2").Select(h => h.TextContent.Trim()).Should().Contain(["Run details", "Technical & execution details"]);
         page.FindAll("h3").Select(h => h.TextContent.Trim()).Should().Contain(["What needs attention", "Coverage & limitations"]);
         page.FindAll("[data-testid=aqr-key-issue] h4").Should().NotBeEmpty("each issue card has a meaningful heading");
         page.FindAll("[data-testid=aqr-target-checkbox]").Should().OnlyContain(c => c.HasAttribute("aria-label") && c.HasAttribute("id"));

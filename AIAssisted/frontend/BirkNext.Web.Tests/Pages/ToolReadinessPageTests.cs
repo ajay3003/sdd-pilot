@@ -105,7 +105,7 @@ public sealed class ApiQualityReviewToolReadinessTests : BunitContext
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=aqr-decide]").Should().NotBeEmpty(), Wait);
         ToolReadinessAssert.State(cut, "aqr-readiness-card").Should().BeOneOf("Ready", "ReadyWithLimits");
         ToolReadinessAssert.PillAndCardAgree(cut, "aqr-readiness-pill", "aqr-readiness-card");
-        ToolReadinessAssert.CardIsAbove(cut, "aqr-readiness-card", "data-testid=\"aqr-run-row\"");
+        ToolReadinessAssert.CardIsAbove(cut, "aqr-readiness-card", "data-testid=\"aqr-run\"");
         cut.Find("[data-testid=aqr-readiness-card-checked]").TextContent.Should().StartWith("checked ");
         _review.Invocations.Where(i => i.Method.Name == nameof(IApiReviewService.RunAsync)).Should().BeEmpty("opening the page never runs a review against the target");
     }

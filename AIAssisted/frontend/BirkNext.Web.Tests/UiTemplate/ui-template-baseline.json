@@ -199,7 +199,7 @@
     "Layout/ActivityCenter.razor": 1,
     "Pages/AIChangeAuditor.razor": 4,
     "Pages/Admin/SystemSettings.razor": 7,
-    "Pages/ApiQualityReview.razor": 9,
+    "Pages/ApiQualityReview.razor": 8,
     "Pages/AzureEnvironmentAnalysis.razor": 4,
     "Pages/ChangeReview.razor": 6,
     "Pages/ContractTesting.razor": 1,

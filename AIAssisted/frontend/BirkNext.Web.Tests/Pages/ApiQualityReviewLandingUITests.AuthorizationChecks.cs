@@ -18,13 +18,14 @@ public sealed partial class ApiQualityReviewLandingUITests
     {
         Register(Context(), true, AutorisasjonEndpoints());
         var page = Render<ApiQualityReview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
 
-        page.Find("#aqr-readiness-heading").TextContent.Trim().Should().EndWith("Ready for read-only review · partial contract coverage");
-        page.Find("[data-testid=aqr-decision-counts]").TextContent.Should().Be("2 API targets selected · 2/2 access available");
+        page.Find("[data-testid=aqr-readiness-card-state]").TextContent.Should().Be("Ready with limits");
+        page.Find("[data-testid=aqr-target-access-summary]").TextContent.Should().Be("2/2 available");
         // Execution readiness says only whether the read-only review can run; limitations are listed once, under Known limitations.
-        page.Find("[data-testid=aqr-readiness-summary]").TextContent.Should().StartWith("2 API targets are ready for read-only review.")
-            .And.Contain("Contract coverage: partial").And.NotContain("Needs attention");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("REST contract: Not available").And.NotContain("Needs attention");
+        page.Find("[data-testid=aqr-target-review][data-type=GraphQL] [data-testid=aqr-target-review-fallback]").TextContent.Should().Be("Not available");
+        page.Find("[data-testid=aqr-target-review][data-type=GraphQL] [data-testid=aqr-target-review-compatibility]").TextContent.Should().Be("Not assessed until schema evidence exists");
         var limitations = page.FindAll("[data-testid=aqr-known-limitation]").Select(l => l.TextContent).ToList();
         limitations.Should().Contain(l => l.Contains("REST contract") && l.Contains("Not available") && l.Contains("Runtime API review can still run"));
         limitations.Should().Contain(l => l.Contains("GraphQL schema") && l.Contains("Published schema: Not available") && l.Contains("not a published contract"));
@@ -33,7 +34,7 @@ public sealed partial class ApiQualityReviewLandingUITests
         page.Find("[data-testid=aqr-target-access-summary]").TextContent.Should().Be("2/2 available");
 
         // §48: one strong primary action on the whole pre-run, and it is Run.
-        page.FindAll("[data-testid=aqr-decide] .ui-btn-primary").Select(b => b.GetAttribute("aria-label") ?? b.TextContent.Trim())
+        page.FindAll("[data-ui-slot=action] .ui-btn-primary").Select(b => b.GetAttribute("aria-label") ?? b.TextContent.Trim())
             .Should().Equal("Run API Quality Review");
         // §43: diagnostics collapsed.
         page.Find("[data-testid=aqr-diagnostics-toggle]").GetAttribute("aria-expanded").Should().Be("false");
@@ -49,7 +50,8 @@ public sealed partial class ApiQualityReviewLandingUITests
 
         var rest = page.Find("[data-testid=aqr-target-review][data-type=REST]");
         // Two dimensions, never one badge: the runtime review is ready even though contract validation is not available.
-        rest.QuerySelector("[data-testid=aqr-target-review-state]")!.TextContent.Should().Be("Runtime review available · Not available");
+        rest.QuerySelector("[data-testid=aqr-target-review-state]")!.TextContent.Should().Be("Limited");
+        rest.QuerySelector("[data-testid=aqr-target-review-state]")!.GetAttribute("title").Should().Be("Runtime review available · Not available");
         rest.QuerySelector("[data-testid=aqr-target-review-runtime]")!.TextContent.Should().Be("Available");
         rest.QuerySelector("[data-testid=aqr-target-review-contract]")!.TextContent.Should().Be("Not available");
         rest.QuerySelector("[data-testid=aqr-target-review-compatibility]")!.TextContent.Should().Be("Not assessed");
@@ -57,7 +59,8 @@ public sealed partial class ApiQualityReviewLandingUITests
         rest.QuerySelector("[data-testid=aqr-target-configure-contract]").Should().BeNull("no configuration is asked for just to repeat known evidence");
 
         var gql = page.Find("[data-testid=aqr-target-review][data-type=GraphQL]");
-        gql.QuerySelector("[data-testid=aqr-target-review-state]")!.TextContent.Should().Be("Runtime review available · Published schema not available · runtime schema via introspection", "a runtime schema is not a published contract");
+        gql.QuerySelector("[data-testid=aqr-target-review-state]")!.TextContent.Should().Be("Ready", "a runtime schema is not a published contract");
+        gql.QuerySelector("[data-testid=aqr-target-review-state]")!.GetAttribute("title").Should().Be("Runtime review available · Published schema not available · runtime schema via introspection");
         gql.QuerySelector("[data-testid=aqr-target-review-contract]")!.TextContent.Should().Be("Will attempt introspection during review");
         gql.QuerySelector("[data-testid=aqr-target-review-note]")!.TextContent.Should().Be("The GraphQL schema will be retrieved through introspection during the review.");
         gql.QuerySelector("[data-testid=aqr-target-review-fallback]")!.TextContent.Should().Be("Not available");
@@ -74,7 +77,7 @@ public sealed partial class ApiQualityReviewLandingUITests
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-authorization-summary]"));
 
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().NotBe("Blocked");
+        page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().NotBe("NotReady");
         page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse("authorization checks are optional");
         page.Find("[data-testid=aqr-fuzzing-state]").TextContent.Should().Be("Off");
         page.Find("[data-testid=aqr-authorization-summary]").TextContent.Should().StartWith("2 available · 0 ready").And.Contain("blocked");

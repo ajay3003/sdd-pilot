@@ -4,8 +4,8 @@
      1. title row: the generic title, the detected products as evidence tags, the ONE ReadinessPill (Status slot);
      2. purpose: one line (at most 15 words, a DEBUG check) and the «Slik gjør du / How it works» guide link;
      3. tabs (optional, kit Tabs);
-     4. per tab, in this order: Setup → the ONE ReadinessCard (same report as the pill) → Action (its context carries the report's first blocker
-        as the disabled reason) → Results → Details → Diagram → the tab's other content;
+     4. per tab, in this order: the ONE ReadinessCard (same report as the pill; always first, its list folded: user 2026-12-16) → Setup → Action
+        (its context carries the report's first blocker as the disabled reason) → Results → Details → Diagram → the tab's other content;
      5. Empty (the first-run state) replaces the slots.
    The template owns the ReadinessAnchor, so a pill click always reaches the card. The pill and the card read the same report, so the page's status
    is never greener than its details, and the card is never repeated per tab (ShowCard says on which tab it stands). *@
@@ -65,12 +65,12 @@
     }
     else
     {
-        @if (Setup is not null) { <div class="ui-readiness-page-slot" data-ui-slot="setup">@Setup</div> }
         @if (Report is { } cardReport && ShowCard)
         {
             <ReadinessCard Report="@cardReport" Anchor="_anchor" Language="@Language" TestId="@(Part("readiness-card") ?? "readiness-card")" OnCheckAgain="OnCheckAgain" OnFix="OnFix"
                            GuideHref="@CardGuideHref" Latest="@Latest" LatestHref="@LatestHref" LatestLinkText="@LatestLinkText">@CardContent</ReadinessCard>
         }
+        @if (Setup is not null) { <div class="ui-readiness-page-slot" data-ui-slot="setup">@Setup</div> }
         @if (Action is not null) { <div class="ui-readiness-page-slot" data-ui-slot="action">@Action(ActionContext)</div> }
         @if (Results is not null) { <div class="ui-readiness-page-slot" data-ui-slot="results">@Results</div> }
         @if (Details is not null) { <div class="ui-readiness-page-slot" data-ui-slot="details">@Details</div> }

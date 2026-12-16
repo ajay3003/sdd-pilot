@@ -9,6 +9,7 @@
     }
     else
     {
+        Effective();
         var placement = Layout();
         <svg class="ui-diagram-svg" role="group" aria-label="@Label" viewBox="@($"0 0 {placement.Width} {placement.Height}")" width="@(placement.Width)" height="@(placement.Height)" focusable="false">
             <defs>
@@ -16,28 +17,30 @@
                     <path d="M 0 0 L 10 5 L 0 10 z" class="ui-diagram-arrow" />
                 </marker>
             </defs>
-            @foreach (var edge in Edges)
+            @foreach (var edge in _edges)
             {
                 if (!placement.Places.TryGetValue(edge.From, out var from) || !placement.Places.TryGetValue(edge.To, out var to)) continue;
                 var x1 = from.X + NodeWidth; var y1 = from.Y + NodeHeight / 2;
                 var x2 = to.X; var y2 = to.Y + NodeHeight / 2;
                 if (to.X <= from.X) { x1 = from.X + NodeWidth / 2; y1 = from.Y + NodeHeight; x2 = to.X + NodeWidth / 2; y2 = to.Y; }
                 var mid = (x1 + x2) / 2;
-                <path class="@UiClass.Join("ui-diagram-edge", IsActive(edge) ? "is-active" : null)" d="@Fmt($"M {x1} {y1} C {mid} {y1}, {mid} {y2}, {x2} {y2}")"
+                <path class="@UiClass.Join("ui-diagram-edge", IsActive(edge) ? "is-active" : null, Selected is not null && !OnPath(edge) ? "is-dim" : null)" d="@Fmt($"M {x1} {y1} C {mid} {y1}, {mid} {y2}, {x2} {y2}")"
                       marker-end="@($"url(#{ArrowId})")" data-from="@edge.From" data-to="@edge.To"><title>@EdgeTitle(edge)</title></path>
             }
-            @foreach (var node in Nodes)
+            @foreach (var node in _nodes)
             {
                 var place = placement.Places[node.Id];
                 var selected = node.Id == Selected;
-                var count = Counts?.GetValueOrDefault(node.Id) ?? 0;
-                <g class="@UiClass.Join("ui-diagram-node", selected ? "is-selected" : null, node.Color is { } c ? $"ui-color-{UiClass.Color(c)}" : null)"
+                var count = CountOf(node.Id);
+                var folded = _folded.GetValueOrDefault(node.Id);
+                <g class="@UiClass.Join("ui-diagram-node", selected ? "is-selected" : null, folded > 0 ? "is-folded" : null, node.Id == MoreId ? "is-more" : null, $"ui-color-{UiClass.Color(node.Color ?? ColumnColors[placement.Column(node.Id) % ColumnColors.Length])}")"
                    transform="@Fmt($"translate({place.X} {place.Y})")" role="button" tabindex="0" aria-pressed="@(selected ? "true" : "false")"
-                   aria-label="@NodeName(node, count)" data-node="@node.Id" data-testid="@Part("node")"
-                   @onclick="() => SelectAsync(node.Id)" @onkeydown="e => KeyAsync(e, node.Id)">
-                    <title>@NodeName(node, count)</title>
+                   aria-label="@(NodeName(node, count) + (folded > 0 ? $" · +{folded}: {FoldText}" : ""))" data-node="@node.Id" data-testid="@Part("node")"
+                   data-folded="@(folded > 0 ? folded : null)" @onclick="() => SelectAsync(node.Id)" @onkeydown="e => KeyAsync(e, node.Id)">
+                    <title>@(NodeName(node, count) + (folded > 0 ? $" · +{folded}: {FoldText}" : ""))</title>
                     <rect class="ui-diagram-box" width="@NodeWidth" height="@NodeHeight" rx="6" />
-                    @SvgText("ui-diagram-label", 10, NodeHeight / 2, Short(node.Label))
+                    @SvgText("ui-diagram-label", 10, NodeHeight / 2, Short(node.Label, folded > 0 ? MaxLabel - 5 : MaxLabel))
+                    @if (folded > 0) { @SvgText("ui-diagram-fold", NodeWidth - 10, NodeHeight / 2, $"+{folded}", "end") }
                     @if (count > 0)
                     {
                         <circle class="ui-diagram-count" cx="@NodeWidth" cy="0" r="10" />
@@ -56,7 +59,7 @@
     /// <summary>A relation from one node to another, with an optional label (its tooltip).</summary>
     public sealed record DiagramEdge(string From, string To, string? Label = null);
 
-    public const int NodeWidth = 176, NodeHeight = 40, ColumnGap = 56, RowGap = 18, Margin = 12, MaxLabel = 22;
+    public const int NodeWidth = 208, NodeHeight = 36, ColumnGap = 56, RowGap = 10, Margin = 12, MaxLabel = 27;
 
     [Parameter, EditorRequired] public IReadOnlyList<DiagramNode> Nodes { get; set; } = [];
     [Parameter] public IReadOnlyList<DiagramEdge> Edges { get; set; } = [];
@@ -72,16 +75,158 @@
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
+    /// <summary>2026-12-16 (user: «too many boxes … show children only when the parent is selected»): when a node has more end points than this,
+    /// they are drawn only while that node (or one of them) is selected; the node shows «+N» until then. An end point with a count always stays,
+    /// so a finding is never hidden. 0 shows every box.</summary>
+    [Parameter] public int MaxLeaves { get; set; } = 3;
+    /// <summary>Said in the tooltip of a node with folded end points.</summary>
+    [Parameter] public string FoldText { get; set; } = "select to show them";
+
+    private IReadOnlyList<DiagramNode> _nodes = [];
+    private IReadOnlyList<DiagramEdge> _edges = [];
+    private readonly Dictionary<string, int> _folded = new(StringComparer.Ordinal);
+    /// <summary>Colour by column for a node the page gave no colour (a status colour always comes from the page, never from here).</summary>
+    private static readonly UiColor[] ColumnColors = [UiColor.Accent, UiColor.Brand1, UiColor.Info];
+
+    /// <summary>A diagram with more boxes than this starts as an overview: where things start and where they end. The steps between are drawn
+    /// for the selected box only (its whole path); a start shows «+N» for the steps folded behind it and carries their counts.</summary>
+    [Parameter] public int MaxNodes { get; set; } = 14;
+    /// <summary>At most this many starting boxes at once (those with a count first); the rest wait behind one «+N more» box.</summary>
+    [Parameter] public int MaxSources { get; set; } = 8;
+    [Parameter] public string MoreText { get; set; } = "more";
+
+    private const string MoreId = "ui-diagram-more";
+    private readonly Dictionary<string, int> _extra = new(StringComparer.Ordinal);
+    private bool _allSources;
+
+    private int CountOf(string id) => (Counts?.GetValueOrDefault(id) ?? 0) + _extra.GetValueOrDefault(id);
+
+    /// <summary>The nodes and edges that are drawn (2026-12-16, user: «too many boxes», «children only when the parent is selected»).</summary>
+    private void Effective()
+    {
+        _nodes = Nodes; _edges = Edges; _folded.Clear(); _extra.Clear(); _path.Clear();
+        if (Selected is { } picked)
+        {
+            var all = Edges.Where(e => e.From != e.To).ToList();
+            _path.Add(picked);
+            Walk(picked, all.ToLookup(e => e.From, e => e.To, StringComparer.Ordinal), _path);
+            Walk(picked, all.ToLookup(e => e.To, e => e.From, StringComparer.Ordinal), _path);
+        }
+        if (MaxLeaves <= 0) return;
+        var ids = Nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        var nodes = Nodes.ToList();
+        var edges = Edges.Where(e => ids.Contains(e.From) && ids.Contains(e.To) && e.From != e.To).ToList();
+        var pinned = new HashSet<string>(StringComparer.Ordinal);
+        if (Selected is { } chosen && ids.Contains(chosen))
+        {
+            pinned.Add(chosen);
+            Walk(chosen, edges.ToLookup(e => e.To, e => e.From, StringComparer.Ordinal), pinned);
+        }
+
+        // 1. A large diagram: starts, ends and the selected box's path; the steps between fold behind the box that leads to them.
+        if (nodes.Count > MaxNodes)
+        {
+            var outgoing = edges.ToLookup(e => e.From, e => e.To, StringComparer.Ordinal);
+            var incoming = edges.ToLookup(e => e.To, e => e.From, StringComparer.Ordinal);
+            var show = nodes.Where(n => !incoming[n.Id].Any() || !outgoing[n.Id].Any()).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+            // the selected box and everything it leads to, in full; what leads to it stays folded behind its starts
+            if (Selected is { } from && ids.Contains(from)) { show.Add(from); Walk(from, outgoing, show); }
+            var drawn = new List<DiagramEdge>();
+            var seen = new HashSet<(string, string)>();
+            foreach (var edge in edges.Where(e => show.Contains(e.From) && show.Contains(e.To)))
+                if (seen.Add((edge.From, edge.To))) drawn.Add(edge);
+            foreach (var node in nodes.Where(n => show.Contains(n.Id)))
+            {
+                var behind = new HashSet<string>(StringComparer.Ordinal);
+                var stack = new Stack<string>(outgoing[node.Id].Where(to => !show.Contains(to)));
+                while (stack.Count > 0)
+                {
+                    var step = stack.Pop();
+                    if (!behind.Add(step)) continue;
+                    foreach (var to in outgoing[step])
+                    {
+                        if (!show.Contains(to)) stack.Push(to);
+                        else if (to != node.Id && seen.Add((node.Id, to))) drawn.Add(new DiagramEdge(node.Id, to));
+                    }
+                }
+                if (behind.Count == 0) continue;
+                _folded[node.Id] = behind.Count;
+                var carried = behind.Sum(step => Counts?.GetValueOrDefault(step) ?? 0);
+                if (carried > 0) _extra[node.Id] = carried;
+            }
+            nodes = [.. nodes.Where(n => show.Contains(n.Id))];
+            edges = drawn;
+        }
+
+        // 2. Many end points under one box: drawn only while that box (or one of them) is selected. One with a count always stays.
+        {
+            var hasOutgoing = edges.Select(e => e.From).ToHashSet(StringComparer.Ordinal);
+            var incoming = edges.ToLookup(e => e.To, e => e.From, StringComparer.Ordinal);
+            var hidden = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var group in nodes.Where(n => !hasOutgoing.Contains(n.Id) && incoming[n.Id].Distinct(StringComparer.Ordinal).Count() == 1)
+                         .GroupBy(n => incoming[n.Id].First(), StringComparer.Ordinal))
+            {
+                if (group.Count() <= MaxLeaves || Selected == group.Key || group.Any(n => n.Id == Selected)) continue;
+                var plain = group.Where(n => CountOf(n.Id) == 0).ToList();
+                if (plain.Count == 0) continue;
+                foreach (var node in plain) hidden.Add(node.Id);
+                _folded[group.Key] = _folded.GetValueOrDefault(group.Key) + plain.Count;
+            }
+            if (hidden.Count > 0)
+            {
+                nodes = [.. nodes.Where(n => !hidden.Contains(n.Id))];
+                edges = [.. edges.Where(e => !hidden.Contains(e.To) && !hidden.Contains(e.From))];
+            }
+        }
+
+        // 3. Many starting boxes: the selected path and the ones with a count first, the rest behind «+N more».
+        if (!_allSources)
+        {
+            var targets = edges.Select(e => e.To).ToHashSet(StringComparer.Ordinal);
+            var sources = nodes.Where(n => !targets.Contains(n.Id)).ToList();
+            if (sources.Count > MaxSources + 1)
+            {
+                var keep = sources.OrderByDescending(n => pinned.Contains(n.Id)).ThenByDescending(n => CountOf(n.Id) > 0)
+                    .Take(Math.Max(MaxSources, sources.Count(n => pinned.Contains(n.Id)))).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+                var dropped = sources.Where(n => !keep.Contains(n.Id)).ToList();
+                var gone = dropped.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+                var carried = dropped.Sum(n => CountOf(n.Id));
+                if (carried > 0) _extra[MoreId] = carried;
+                nodes = [.. nodes.Where(n => !gone.Contains(n.Id)), new DiagramNode(MoreId, $"+{dropped.Count} {MoreText}", Tip: string.Join(", ", dropped.Take(12).Select(n => n.Label)) + (dropped.Count > 12 ? " …" : ""))];
+                edges = [.. edges.Where(e => !gone.Contains(e.From))];
+                var reached = edges.Select(e => e.To).ToHashSet(StringComparer.Ordinal);
+                var kept = nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+                // an end only the folded starts reach stays attached to the «more» box, so it keeps its column
+                foreach (var orphan in targets.Where(t => kept.Contains(t) && !reached.Contains(t))) edges.Add(new DiagramEdge(MoreId, orphan));
+            }
+        }
+        _nodes = nodes; _edges = edges;
+    }
+
+    private static void Walk(string start, ILookup<string, string> next, HashSet<string> into)
+    {
+        var stack = new Stack<string>(next[start]);
+        while (stack.Count > 0)
+        {
+            var id = stack.Pop();
+            if (!into.Add(id)) continue;
+            foreach (var further in next[id]) stack.Push(further);
+        }
+    }
+
     private readonly string ArrowId = $"ui-diagram-arrow-{Guid.NewGuid():N}";
 
     private sealed record Place(int X, int Y);
-    private sealed record Placement(IReadOnlyDictionary<string, Place> Places, int Width, int Height);
+    private sealed record Placement(IReadOnlyDictionary<string, Place> Places, int Width, int Height, IReadOnlyDictionary<string, int> Depths)
+    {
+        public int Column(string id) => Depths.GetValueOrDefault(id);
+    }
 
-    /// <summary>Columns by depth (the longest path from a node without incoming edges; cycles stop at the first repeat), rows in the given order.</summary>
+    /// <summary>Columns by depth (the longest path from a node without incoming edges; cycles stop at the first repeat); rows as a tidy tree.</summary>
     private Placement Layout()
     {
-        var ids = Nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
-        var incoming = Edges.Where(e => ids.Contains(e.From) && ids.Contains(e.To) && e.From != e.To).ToLookup(e => e.To, e => e.From);
+        var ids = _nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        var incoming = _edges.Where(e => ids.Contains(e.From) && ids.Contains(e.To) && e.From != e.To).ToLookup(e => e.To, e => e.From);
         var depth = new Dictionary<string, int>(StringComparer.Ordinal);
         int Depth(string id, HashSet<string> path)
         {
@@ -91,27 +236,64 @@
             path.Remove(id);
             return depth[id] = d;
         }
-        foreach (var node in Nodes) Depth(node.Id, new HashSet<string>(StringComparer.Ordinal));
-        var rows = new Dictionary<int, int>();
-        var places = new Dictionary<string, Place>(StringComparer.Ordinal);
-        foreach (var node in Nodes)
+        foreach (var node in _nodes) Depth(node.Id, new HashSet<string>(StringComparer.Ordinal));
+        // an end (something leads to it, it leads nowhere) stands in the last column, so the ends line up whatever is unfolded
+        var leads = _edges.Where(e => ids.Contains(e.From) && ids.Contains(e.To) && e.From != e.To).Select(e => e.From).ToHashSet(StringComparer.Ordinal);
+        var last = depth.Count == 0 ? 0 : depth.Values.Max();
+        foreach (var node in _nodes) if (!leads.Contains(node.Id) && depth.GetValueOrDefault(node.Id) > 0) depth[node.Id] = last;
+        // 2026-12-16 (user: «the diagram is messed up»): a tidy tree. Each node stands beside what it leads to, not in a list from the top:
+        // a column is ordered by its nodes' parents, the last column is packed with a gap between the groups, and every parent is centred on its children.
+        var index = _nodes.Select((n, i) => (n.Id, i)).GroupBy(x => x.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().i, StringComparer.Ordinal);
+        var parent = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var edge in _edges)
         {
-            if (places.ContainsKey(node.Id)) continue;
-            var column = depth.GetValueOrDefault(node.Id);
-            var row = rows.GetValueOrDefault(column);
-            rows[column] = row + 1;
-            places[node.Id] = new Place(Margin + column * (NodeWidth + ColumnGap), Margin + row * (NodeHeight + RowGap));
+            if (!ids.Contains(edge.From) || !ids.Contains(edge.To) || parent.ContainsKey(edge.To)) continue;
+            if (depth.GetValueOrDefault(edge.From) < depth.GetValueOrDefault(edge.To)) parent[edge.To] = edge.From;
         }
-        var columns = rows.Count == 0 ? 1 : rows.Keys.Max() + 1;
-        var maxRows = rows.Count == 0 ? 1 : rows.Values.Max();
-        return new Placement(places, Margin * 2 + columns * NodeWidth + (columns - 1) * ColumnGap + 12, Margin * 2 + maxRows * NodeHeight + (maxRows - 1) * RowGap);
+        var columnCount = depth.Count == 0 ? 1 : depth.Values.Max() + 1;
+        var order = new Dictionary<string, int>(StringComparer.Ordinal);
+        var byColumn = new List<List<string>>();
+        for (var column = 0; column < columnCount; column++)
+        {
+            var inColumn = _nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Where(id => depth.GetValueOrDefault(id) == column)
+                .OrderBy(id => parent.TryGetValue(id, out var from) && order.TryGetValue(from, out var at) ? at : int.MaxValue).ThenBy(id => index[id]).ToList();
+            for (var i = 0; i < inColumn.Count; i++) order[inColumn[i]] = i;
+            byColumn.Add(inColumn);
+        }
+        var children = parent.ToLookup(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
+        var slot = new Dictionary<string, double>(StringComparer.Ordinal);
+        const double GroupGap = 0.4;
+        for (var column = columnCount - 1; column >= 0; column--)
+        {
+            var next = 0.0;
+            string? group = null;
+            var first = true;
+            foreach (var id in byColumn[column])
+            {
+                var from = parent.GetValueOrDefault(id);
+                if (!first && from != group) next += GroupGap;
+                group = from; first = false;
+                var placed = children[id].Where(slot.ContainsKey).Select(child => slot[child]).ToList();
+                var at = placed.Count > 0 ? Math.Max(next, placed.Average()) : next;
+                slot[id] = at;
+                next = at + 1;
+            }
+        }
+        var places = new Dictionary<string, Place>(StringComparer.Ordinal);
+        foreach (var (id, at) in slot)
+            places[id] = new Place(Margin + depth.GetValueOrDefault(id) * (NodeWidth + ColumnGap), Margin + (int)Math.Round(at * (NodeHeight + RowGap)));
+        var bottom = places.Count == 0 ? Margin + NodeHeight : places.Values.Max(p => p.Y) + NodeHeight;
+        return new Placement(places, Margin * 2 + columnCount * NodeWidth + (columnCount - 1) * ColumnGap + 12, bottom + Margin, depth);
     }
+
+    private readonly HashSet<string> _path = new(StringComparer.Ordinal);
+    private bool OnPath(DiagramEdge edge) => _path.Contains(edge.From) && _path.Contains(edge.To);
 
     private bool IsActive(DiagramEdge edge) => Selected is not null && (edge.From == Selected || edge.To == Selected);
 
     private string EdgeTitle(DiagramEdge edge)
     {
-        string Name(string id) => Nodes.FirstOrDefault(n => n.Id == id)?.Label ?? id;
+        string Name(string id) => _nodes.FirstOrDefault(n => n.Id == id)?.Label ?? id;
         return edge.Label is { Length: > 0 } label ? $"{Name(edge.From)} → {Name(edge.To)}: {label}" : $"{Name(edge.From)} → {Name(edge.To)}";
     }
 
@@ -122,11 +304,21 @@
         return count > 0 ? $"{name} · {count}" : name;
     }
 
-    private static string Short(string label) => label.Length <= MaxLabel ? label : label[..(MaxLabel - 1)] + "…";
+    /// <summary>A long label keeps its start and its end (names often differ only at the end): «meldingsutv…-qa-kv».</summary>
+    private static string Short(string label, int max = MaxLabel)
+    {
+        if (label.Length <= max) return label;
+        var tail = (max - 1) / 2;
+        return label[..(max - 1 - tail)] + "…" + label[^tail..];
+    }
 
     private static string Fmt(FormattableString s) => FormattableString.Invariant(s);
 
-    private async Task SelectAsync(string id) => await SelectedChanged.InvokeAsync(id == Selected ? null : id);
+    private async Task SelectAsync(string id)
+    {
+        if (id == MoreId) { _allSources = true; return; }
+        await SelectedChanged.InvokeAsync(id == Selected ? null : id);
+    }
 
     private async Task KeyAsync(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e, string id)
     {

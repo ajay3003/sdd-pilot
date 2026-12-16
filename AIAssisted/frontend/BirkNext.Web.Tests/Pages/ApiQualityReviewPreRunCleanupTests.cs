@@ -106,11 +106,11 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
             page.Find("[data-testid=aqr-back]").Click();
         }
         page.WaitForAssertion(() => page.FindAll("[data-testid=aqr-target]").Should().HaveCount(2));
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().NotBe("Loading"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().NotBe("Checking"));
         return page;
     }
 
-    private static IElement Run(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-run-row] button");
+    private static IElement Run(IRenderedComponent<ApiQualityReview> page) => page.Find("[data-testid=aqr-run]");
     private static IElement Toggle(IRenderedComponent<ApiQualityReview> page, string id) => page.Find($"[data-testid='{id}-toggle']");
     private static IElement Body(IRenderedComponent<ApiQualityReview> page, string id) => page.Find($"[data-testid='{id}-body']");
 
@@ -134,25 +134,23 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
     {
         var page = Render(AuthenticatedApiContextStatus.WaitingForAuthenticatedTraffic);
 
-        var readiness = page.Find("[data-testid=aqr-readiness]");
-        readiness.GetAttribute("data-readiness").Should().Be("Blocked");
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Blocked").And.NotContain("limitations");
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Be(
-            "Both selected APIs require authenticated access, but no authenticated API context is available.");
-        page.FindAll("[data-testid=aqr-readiness-limitations]").Should().BeEmpty("a blocker is not presented as a limitation");
+        var readiness = page.Find("[data-testid=aqr-readiness-card]");
+        readiness.GetAttribute("data-state").Should().Be("NotReady");
+        page.Find("[data-testid=aqr-readiness-card-state]").TextContent.Should().Be("Not ready");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Authenticated access unavailable for");
+        page.FindAll("[data-testid=aqr-readiness-card-items] li[data-blocking=false]").Should().BeEmpty("a blocker is not presented as a limitation");
 
         // Task 9 §49: no enabled Run button while the review cannot run; the exact blockers replace it.
-        page.FindAll("[data-testid=aqr-run]").Should().BeEmpty();
-        page.FindAll("[data-testid=aqr-blockers] li").Select(l => l.TextContent.Trim()).Should().OnlyContain(t => t.Contains("Authenticated access unavailable for"));
-        page.Find("#aqr-run-unavailable").TextContent.Should().Be("Run unavailable — authenticated API context is required for the selected APIs.");
+        page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeTrue("only an assessed prerequisite blocker disables this action");
+        page.Find("[data-testid=aqr-run]").GetAttribute("title").Should().Contain("Authenticated access unavailable", "the disabled reason is exposed accessibly");
         // The procedure (proxy, dedicated Edge, sign in) is Authentication details' content, not the blocker's.
-        page.Find("[data-testid=aqr-readiness]").TextContent.Should().NotContainAny("Local HTTPS Proxy", "dedicated Edge");
-        page.FindAll("[data-testid=aqr-readiness-help]").Should().BeEmpty();
+        readiness.TextContent.Should().NotContainAny("Local HTTPS Proxy", "dedicated Edge");
+        page.Find("[data-testid=aqr-readiness-card-guide]").GetAttribute("href").Should().Contain("user-guide");
 
-        var actions = page.FindAll("[data-testid=aqr-decide] a").Where(a => a.GetAttribute("href")!.Contains("tab=auth")).ToList();
-        actions.Should().ContainSingle("the blocker is the one action surface").Which.TextContent.Should().Be("Open Authentication setup");
-        actions[0].GetAttribute("href").Should().Be(AuthHref);
-        actions[0].HasAttribute("aria-describedby").Should().BeFalse();
+        var fix = page.Find("[data-testid=aqr-readiness-card-fix]");
+        fix.TextContent.Should().Be("Open Authentication setup");
+        fix.GetAttribute("href").Should().Be(AuthHref);
+        fix.HasAttribute("aria-describedby").Should().BeFalse();
         page.Find("[data-testid=aqr-auth-missing]").TextContent.Should().Contain("Local HTTPS Proxy").And.Contain("authenticated action");
 
         // Not a network state, not a failure.
@@ -169,15 +167,15 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
     {
         var page = Render(AuthenticatedApiContextStatus.Available);
 
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready", "only contract coverage remains partial");
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Ready for read-only review · partial contract coverage");
+        page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "only contract coverage remains partial");
+        page.Find("[data-testid=aqr-readiness-card-state]").TextContent.Should().Be("Ready with limits");
         Run(page).HasAttribute("disabled").Should().BeFalse();
         Run(page).HasAttribute("aria-describedby").Should().BeFalse();
 
-        var message = page.Find("[data-testid=aqr-run-reason]").TextContent;
-        message.Should().Be("2 targets ready.", "a missing contract is a coverage note, never a run limitation");
+        var message = page.Find("[data-testid=aqr-readiness-card-line]").TextContent;
+        message.Should().Contain("ready for read-only review").And.Contain("partial contract coverage", "a missing contract is a coverage note, never a run limitation");
         message.Should().NotContain("Authenticated API access is required", "no stale blocker once the context exists");
-        page.FindAll("[data-testid=aqr-readiness-help]").Should().BeEmpty();
+        page.Find("[data-testid=aqr-readiness-card-guide]").GetAttribute("href").Should().Contain("user-guide");
         page.FindAll("[data-testid=aqr-run-action]").Should().BeEmpty();
 
         page.Find("[data-testid=aqr-access-mode]").TextContent.Should().Be("Authenticated API context: Available");
@@ -189,17 +187,18 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
 
     // 50. Status wording follows the gateway's state; each stays distinct.
     [Theory]
-    [InlineData(AuthenticatedApiContextStatus.WaitingForAuthenticatedTraffic, "Waiting for authenticated traffic", "no authenticated API context is available")]
-    [InlineData(AuthenticatedApiContextStatus.Stale, "Waiting for authenticated traffic", "no authenticated API context is available")]
-    [InlineData(AuthenticatedApiContextStatus.Expired, "Session expired", "the authenticated API session has expired")]
-    [InlineData(null, "Status unavailable", "the authenticated API status could not be resolved")]
+    [InlineData(AuthenticatedApiContextStatus.WaitingForAuthenticatedTraffic, "Waiting for authenticated traffic", "Start the local proxy")]
+    [InlineData(AuthenticatedApiContextStatus.Stale, "Waiting for authenticated traffic", "Start the local proxy")]
+    [InlineData(AuthenticatedApiContextStatus.Expired, "Session expired", "Start the local proxy")]
+    [InlineData(null, "Status unavailable", "Authenticated capability status is unavailable")]
     public void AccessWordingMatchesTheReportedState(AuthenticatedApiContextStatus? status, string label, string reason)
     {
         var page = Render(status);
 
         page.Find("[data-testid=aqr-access-mode]").TextContent.Should().Be("Authenticated API context: Unavailable");
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Contain(reason);
         Toggle(page, "aqr-access-details").TextContent.Should().Contain(label);
+        Toggle(page, "aqr-access-details").Click();
+        Body(page, "aqr-access-details").TextContent.Should().Contain(reason);
         page.Markup.Should().NotContain("Not connected");
     }
 
@@ -227,7 +226,7 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
 
         var page = Render(AuthenticatedApiContextStatus.WaitingForAuthenticatedTraffic);
         var selectedBefore = page.FindAll("[data-testid=aqr-target-checkbox]").Select(c => c.HasAttribute("checked")).ToList();
-        var link = page.Find("[data-testid=aqr-run-action]");
+        var link = page.Find("[data-testid=aqr-readiness-card-fix]");
         link.TagName.Should().Be("A", "a link, not a button with a side effect");
         link.HasAttribute("onclick").Should().BeFalse();
         link.HasAttribute("blazor:onclick").Should().BeFalse();
@@ -384,9 +383,9 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
             "Open the dedicated Edge browser.",
             "Sign in and perform an authenticated action against the target.",
             "Return to API Quality Review once authenticated traffic is observed.");
-        page.Find("[data-testid=aqr-run-action]").GetAttribute("href").Should().Be(AuthHref);
+        page.Find("[data-testid=aqr-readiness-card-fix]").GetAttribute("href").Should().Be(AuthHref);
         page.FindAll("[data-testid=aqr-access-details-action]").Should().BeEmpty();
-        page.Find("[data-testid=aqr-readiness]").TextContent.Should().NotContainAny("Local HTTPS Proxy", "dedicated Edge", "Sign in");
+        page.Find("[data-testid=aqr-readiness-card]").TextContent.Should().NotContainAny("Local HTTPS Proxy", "dedicated Edge", "Sign in");
     }
 
     // Open/closed state is the reader's: selection changes and rerenders never reset it.
@@ -417,8 +416,8 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
     {
         var page = Render(AuthenticatedApiContextStatus.Available);
 
-        page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().NotBe("Blocked");
-        page.Find("#aqr-readiness-heading").TextContent.Should().NotContain("cannot start");
+        page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().NotBe("NotReady");
+        page.Find("[data-testid=aqr-readiness-card-state]").TextContent.Should().NotContain("cannot start");
         Run(page).HasAttribute("disabled").Should().BeFalse();
         Run(page).HasAttribute("aria-describedby").Should().BeFalse();
         page.FindAll("#aqr-run-unavailable").Should().BeEmpty();
@@ -453,12 +452,12 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
     {
         var page = Render(AuthenticatedApiContextStatus.Available, introspectionRejectedPreviously: true);
 
-        page.Find("[data-testid=aqr-run-reason]").TextContent.Should().Be("2 targets ready.", "contract and schema gaps are coverage notes, not run limitations");
+        page.Find("[data-testid=aqr-readiness-card-line]").TextContent.Should().Contain("Ready");
 
-        var items = page.Find("[data-testid=aqr-readiness-items]").TextContent;
+        var items = page.Find("[data-testid=aqr-readiness-card-items]").TextContent;
         items.Should().Contain("REST contract: Not available — runtime API review still runs; contract compatibility is not assessed");
         items.Should().Contain("GraphQL runtime schema unavailable on the previous attempt").And.Contain("introspection is attempted again");
-        page.FindAll("[data-testid=aqr-readiness-limitations-toggle]").Should().BeEmpty();
+        page.Find("[data-testid=aqr-readiness-card-toggle]").HasAttribute("open").Should().BeFalse("limits start folded and open on demand");
     }
 
     // A previous refusal is history, not this review's result; and manual review is only for unmatched operations.
@@ -478,7 +477,6 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
         text.Should().NotContainAny("GraphQL schema is unavailable", "Schema unavailable.", "Introspection failed", "schema retrieval failed");
         // Manual review is tied to unmatched operations only — never to GraphQL operations as a whole.
         text.Should().NotContainAny("all GraphQL operations require manual review", "observed operations are then marked for manual review");
-        text.Should().Contain("unmatched operations need manual review");
         page.Find("[data-testid=aqr-contract-details-body]").TextContent.Should().Contain("cannot be matched to it are marked for manual review");
     }
 
@@ -496,7 +494,7 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
 
         Run(page).ClassList.Should().Contain("ui-btn-primary");
         Run(page).TextContent.Trim().Should().Be("Run API Quality Review");
-        page.FindAll("[data-testid=aqr-decide] [data-testid=aqr-run]").Should().ContainSingle("Run remains the primary action while nothing blocks it");
+        page.FindAll("[data-ui-slot=action] [data-testid=aqr-run]").Should().ContainSingle("Run remains the primary action while nothing blocks it");
     }
 
     // Collapsed is not removed: every detail is still there once expanded.

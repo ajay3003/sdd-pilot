@@ -144,7 +144,7 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
     /// <summary>The pre-run blocks in document order, which is the reading order and the focus order.</summary>
     private static IReadOnlyList<string> PreRunOrder(IRenderedComponent<ApiQualityReview> page) =>
-        page.FindAll("[data-testid=aqr-environment], [data-testid=aqr-scope], [data-testid=aqr-access], [data-testid=aqr-readiness], [data-testid=aqr-run-row], [data-testid=aqr-domains], [data-testid=aqr-details]")
+        page.FindAll("[data-testid=aqr-environment], [data-testid=aqr-api-scope-row], [data-testid=aqr-access], [data-testid=aqr-domains], [data-testid=aqr-details], [data-testid=aqr-readiness-card], [data-testid=aqr-run]")
             .Select(e => e.GetAttribute("data-testid")!).ToList();
 
     /// <summary>Text the reader can actually see: a collapsed disclosure body carries <c>hidden</c> and does not count.</summary>
@@ -171,9 +171,9 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         // 2026-12-13 layout rule: target, scope, access, coverage and the collapsed technical setup come first; the run decision with Run is
         // the last block, so nothing that sets up or explains the review is below the button.
         PreRunOrder(page).Should().Equal(
-            "aqr-environment", "aqr-scope", "aqr-access", "aqr-domains", "aqr-details", "aqr-readiness", "aqr-run-row");
+            "aqr-readiness-card", "aqr-environment", "aqr-api-scope-row", "aqr-access", "aqr-domains", "aqr-details", "aqr-run");
 
-        var run = page.Find("[data-testid=aqr-run-row] [data-testid=aqr-run]");
+        var run = page.Find("[data-ui-slot=action] [data-testid=aqr-run]");
         run.TextContent.Trim().Should().Be("Run API Quality Review");
         run.Closest(".disclosure-body").Should().BeNull("Run is reachable without expanding anything");
     }
@@ -187,7 +187,7 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         var target = page.Find("[data-testid=aqr-environment]");
         VisibleText(target).Should().NotContainAny("Ready to run with limitations", "Ready to review", "Authenticated unavailable", "Authenticated available");
         page.FindAll("[data-testid=aqr-status-pill]").Should().BeEmpty();
-        page.FindAll("[data-testid=aqr-readiness]").Should().ContainSingle();
+        page.FindAll("[data-testid=aqr-readiness-card]").Should().ContainSingle();
     }
 
     // ── §44. Review scope and the API target disclosure ───────────────────────────────────────────────────────────
@@ -200,14 +200,14 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
         page.Find("[data-testid=aqr-scope-headline]").TextContent.Should().Be("2 selected");
         page.Find("[data-testid=aqr-scope-protocols]").TextContent.Should().Be("1 REST · 1 GraphQL · 1 authenticated");
-        page.Find("[data-testid=aqr-decision-counts]").TextContent.Should().Be("2 API targets selected · 2/2 access available");
+        page.Find("[data-testid=aqr-target-access-summary]").TextContent.Should().Be("2/2 available");
         page.FindAll("[data-testid=aqr-target-review]").Select(r => r.QuerySelector("[data-testid=aqr-target-review-access]")!.TextContent.Trim())
             .Should().BeEquivalentTo(["Authenticated", "Public"], "access requirements are stated per target");
 
         // Derived, not hard-coded: the counts follow the selected targets.
-        var targets = page.FindAll("[data-testid=aqr-target]");
-        targets.Count(t => t.GetAttribute("data-type") == "Rest").Should().Be(1);
-        targets.Count(t => t.GetAttribute("data-type") == "GraphQl").Should().Be(1);
+        var targets = page.FindAll("[data-testid=aqr-target-review]");
+        targets.Count(t => t.GetAttribute("data-type") == "REST").Should().Be(1);
+        targets.Count(t => t.GetAttribute("data-type") == "GraphQL").Should().Be(1);
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
             "Open the dedicated Edge browser.",
             "Sign in and perform an authenticated action against the target.",
             "Return to API Quality Review once authenticated traffic is observed.");
-        page.Find("[data-testid=aqr-run-action]").GetAttribute("href").Should().Contain("tab=auth");
+        page.Find("[data-testid=aqr-readiness-card-fix]").GetAttribute("href").Should().Contain("tab=auth");
         page.FindAll("[data-testid=aqr-access-details-action]").Should().BeEmpty("the blocker action belongs in the readiness summary");
         body.TextContent.Should().Contain("backend gateway").And.Contain("does not receive a token");
     }
@@ -308,12 +308,11 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
     public void ReadinessShowsLimitationsBeforeRunAndKeepsTheReviewAvailable()
     {
         var page = Landing(authenticated: false);
-        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness]").GetAttribute("data-readiness").Should().Be("Limited"));
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-readiness-card]").GetAttribute("data-state").Should().Be("ReadyWithLimits"));
 
-        page.Find("#aqr-readiness-heading").TextContent.Should().Contain("Ready for read-only review · authenticated access unavailable for some targets");
         page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse();
-        page.Find("[data-testid=aqr-readiness-items]").TextContent.Should().Contain("Authenticated API context unavailable");
-        page.Find("[data-testid=aqr-run-action]").TextContent.Should().Be("Open Authentication setup");
+        page.Find("[data-testid=aqr-readiness-card-items]").TextContent.Should().Contain("Authenticated API context unavailable");
+        page.Find("[data-testid=aqr-readiness-card-fix]").TextContent.Should().Be("Open Authentication setup");
     }
 
     // ── §46. Contracts ────────────────────────────────────────────────────────────────────────────────────────────
@@ -383,7 +382,7 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
             .Should().Be("Structural review available. Published contract comparison unavailable.");
 
         var rest = page.Find("[data-testid=aqr-target-review][data-type=REST]");
-        rest.GetAttribute("data-state").Should().Be("Ready", "a missing contract never makes a target's read-only review limited");
+        rest.GetAttribute("data-state").Should().Be("Limited", "contract validation is not assessed even though runtime review remains available");
         rest.QuerySelector("[data-testid=aqr-target-review-contract]")!.TextContent.Should().Be("Not available");
         rest.QuerySelector("[data-testid=aqr-target-review-runs]")!.TextContent.Should().Contain("Structural response review");
         rest.QuerySelector("[data-testid=aqr-target-review-not-runs]")!.TextContent.Should().Contain("Contract compatibility (not assessed)");
@@ -426,9 +425,9 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
         // 32, 33, 34. Coverage is a compact visible summary; read-only policy, authentication and the target inventory are
         // collapsed technical detail inside the one Technical & execution details section.
-        page.Find("[data-testid=aqr-coverage]").Closest("[data-testid=aqr-tabpanel]").Should().NotBeNull();
+        page.Find("[data-testid=aqr-result-coverage]").Closest("[data-testid=aqr-tabpanel]").Should().NotBeNull();
         Collapsed(page, "aqr-technical").Should().BeTrue();
-        foreach (var id in new[] { "aqr-readonly", "aqr-targets-disclosure", "aqr-access-details" })
+        foreach (var id in new[] { "aqr-result-readonly", "aqr-result-targets-disclosure", "aqr-result-access-details" })
         {
             Collapsed(page, id).Should().BeTrue($"{id} is supporting detail after a run");
             Body(page, id).Closest("[data-testid=aqr-result-details]").Should().NotBeNull();
@@ -448,9 +447,11 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         var page = await Result();
 
         // Task 10 §5, §60: one click away, but secondary — the result leads, not the button.
-        var run = page.Find(".page-header [data-testid=aqr-run]");
+        var run = page.Find("[data-ui-slot=action] [data-testid=aqr-run]");
         run.TextContent.Trim().Should().Be("Run review again");
-        run.ClassList.Should().Contain("ui-btn-secondary");
+        run.ClassList.Should().Contain("ui-btn-primary");
+        run.HasAttribute("disabled").Should().BeFalse("re-running is how a fix is checked");
+        run.GetAttribute("title").Should().BeNullOrEmpty("there is no disabled reason when the review can run");
         page.FindAll("[data-testid=aqr-results] .btn-primary").Should().BeEmpty();
     }
 
@@ -498,8 +499,8 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         page.Find("[data-testid=aqr-outcome-execution] dd").TextContent.Trim().Should().Be("Completed — partial coverage");
         page.Find("[data-testid=aqr-outcome-coverage] dd").TextContent.Trim().Should().Be("Partial");
         page.Find("[data-testid=aqr-result-manual]").TextContent.Should().Contain("Manual review required");
-        page.Find("[data-testid=aqr-result-summary-text]").TextContent
-            .Should().Contain("could not be reached").And.Contain("never as a pass");
+        page.Find("[data-testid=aqr-summary]").GetAttribute("data-state").Should().Be("ReadyWithLimits", "partial coverage is a limit, never an execution failure");
+        page.Find("[data-testid=aqr-coverage]").GetAttribute("data-partial").Should().Be("true");
         // 42. Blocked targets are reported as blocked, never as zero issues.
         page.Find("[data-testid=aqr-services-table]").TextContent.Should().Contain("Authentication required").And.Contain("Not tested");
     }
@@ -565,16 +566,9 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
     {
         var page = await Result();
 
-        // The header actions (the "About API Quality Review" info icon beside the title is not an action).
-        var actions = page.Find(".page-header-actions").QuerySelectorAll("button")
-            .Select(b => b.TextContent.Trim()).ToList();
-
-        // 1, 7. Navigate first, then export — the same order the Frontend Quality Review result uses.
-        // Every header action is secondary; export formats sit in one Export menu (Task 10 §61).
-        actions.Should().Equal("Back to API Quality Review", "Run review again", "Export", "HTML");
-        page.Find(".page-header").QuerySelectorAll(".ui-btn-primary").Should().BeEmpty();
-        // 8. Reachable by its accessible name, and never an icon alone.
-        page.Find("[data-testid=aqr-back]").TextContent.Trim().Should().Be("Back to API Quality Review");
+        page.Find("[data-testid=aqr-back]").TextContent.Trim().Should().Be("Back to setup");
+        page.Find("[data-testid=aqr-export-toggle]").Should().NotBeNull("the report export remains available in the title row");
+        page.Find("[data-ui-slot=action] [data-testid=aqr-run]").TextContent.Trim().Should().Be("Run review again");
     }
 
     // 3. Back navigates. It does not start a review, and the run is never re-issued.

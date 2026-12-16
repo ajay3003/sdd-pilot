@@ -77,7 +77,7 @@ public sealed class ReadinessPageTests : BunitContext
 
         var order = cut.FindAll("[data-testid=setup], [data-ui-readiness], [data-testid=action], [data-testid=results], [data-testid=details], [data-testid=diagram]")
             .Select(e => e.GetAttribute("data-testid") ?? "card").ToList();
-        order.Should().Equal("setup", "rp-readiness-card", "action", "results", "details", "diagram");
+        order.Should().Equal("rp-readiness-card", "setup", "action", "results", "details", "diagram");
     }
 
     [Fact]

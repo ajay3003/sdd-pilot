@@ -80,6 +80,8 @@ public sealed class ApiQualityReviewPageTests : BunitContext
         page.Find("h1").TextContent.Should().Be("API Quality Review");
         ReadinessPage.Words(page.Find("[data-testid=aqr-lead]").TextContent).Should().BeLessThanOrEqualTo(15);
         page.FindAll("[data-testid=aqr-readiness-card]").Should().ContainSingle();
+        page.FindAll("[data-testid=aqr-summary]").Should().BeEmpty("no API review has run, so there is no reviewed findings summary yet");
+        page.FindAll("[data-testid=aqr-findings]").Should().BeEmpty("findings are not assessed before a report exists");
     }
 
     [Fact]

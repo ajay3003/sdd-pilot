@@ -556,7 +556,7 @@
     "Pages/AIChangeAuditor.razor.css": 14,
     "Pages/Admin/SystemSettings.razor.css": 27,
     "Pages/AiGeneratedCodeReview.razor.css": 10,
-    "Pages/ApiQualityReview.razor.css": 24,
+    "Pages/ApiQualityReview.razor.css": 23,
     "Pages/ChangeReview.razor.css": 19,
     "Pages/CompareSpecs.razor.css": 2,
     "Pages/ContractTesting.razor.css": 10,

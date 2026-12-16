@@ -3,13 +3,14 @@
    icon in the state's tone (Ready green, Ready with limits orange, Not ready red, Checking blue), the state, one plain line, «checked HH:mm»
    with «Check again» (a read-only re-check: never the target, never saved), the list of what is missing or limited with the place that fixes
    it, and the latest saved result or run. The state comes from ReadinessReport, so the card, the title pill and Run never disagree.
-   The list is a kit Details: open by default when something is missing, then the person's choice (reported state, never flipped). *@
+   The list is a kit Details: folded by default (user 2026-12-16; the summary line and the pill already say what is missing), then the person's choice (reported state, never flipped). *@
 <section class="@UiClass.Join("ui-readiness", $"ui-color-{UiClass.Color(Report.Color)}", Class)" tabindex="-1" @ref="_root"
          data-ui-readiness data-state="@Report.State" data-testid="@TestId" aria-labelledby="@HeadingId" @attributes="AdditionalAttributes">
     <div class="ui-readiness-head">
-        <span class="ui-readiness-icon"><Icon Name="Report.Icon" /></span>
         <div class="ui-readiness-text">
-            <h2 class="ui-readiness-title" id="@HeadingId"><span class="ui-readiness-kicker">@T("Readiness")</span> <span data-testid="@Part("state")">@StateLabel</span>
+            <h2 class="ui-readiness-title" id="@HeadingId"><span class="ui-readiness-kicker">@T("Readiness")</span>
+                @* 2026-12-16 (user: «X as parent and X as child is confusing»): ONE status mark, a kit Tag; the items carry a word, not a second icon. *@
+                <Tag Text="@StateLabel" Color="@Report.Color" Icon="@Report.Icon" Size="UiSize.Md" data-testid="@Part("state")" />
                 @if (GuideHref is { Length: > 0 })
                 {
                     <Button Href="@GuideHref" Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.QuestionmarkCircle" Class="ui-readiness-help"
@@ -41,7 +42,7 @@
                 @foreach (var item in Report.Items)
                 {
                     <li @key="@($"{item.Blocking}|{item.Text}")" class="@UiClass.Join("ui-readiness-item", item.Blocking ? "is-blocking" : "is-limit")" data-blocking="@(item.Blocking ? "true" : "false")">
-                        <Icon Name="@CheckStateStyle.Icon(item.Blocking ? CheckState.Failed : CheckState.Warning)" Label="@(item.Blocking ? T("Missing") : T("Limit"))" />
+                        <Tag Text="@(item.Blocking ? T("Missing") : T("Limit"))" Color="@(item.Blocking ? UiColor.Danger : UiColor.Warning)" Variant="TagVariant.Outline" />
                         <span>@item.Text</span>
                         @if (item.FixHref is { Length: > 0 })
                         {
@@ -118,7 +119,7 @@
 
     private const string WhatsMissing = "What's missing";
 
-    private bool IsOpen => _userOpen ?? Report.State == ToolReadinessState.NotReady;
+    private bool IsOpen => _userOpen ?? false;
 
     private string StateLabel => Language == "nb" ? Report.State switch
     {
