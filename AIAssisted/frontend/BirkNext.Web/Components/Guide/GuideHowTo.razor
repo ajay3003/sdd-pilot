@@ -553,6 +553,9 @@
 
     <Card id="tt-iqr" Title="8 · Test integrasjonene (Integration Quality Review)" HeadingLevel="3" Icon="IconName.ArrowRightLeft" Color="UiColor.Info" Class="ug-howto-card">
         <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Kontroller integrasjonstopologien" Where="Integrations → Integration Topology" WhereHref="/integration-topology">
+                Readinesskortet viser om et testmiljø, topologitjenesten og OpenAPI-mål er tilgjengelige. «Refresh view» bruker lagrede bevis. «Discover» leser godkjente adresser først når du kjører oppdagelsen.
+            </Step>
             <Step Title="Se om verktøyet er klart" Where="Integration Quality Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker de konfigurerte integrasjonene og bevisene som er lagret for dem. Ingenting kontaktes før du trykker «Run review»; Skolenærvær-fanen har sin egen klarsjekk. Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
@@ -956,6 +959,16 @@
             </Step>
             <Step Title="Kontroller om bevisene er gjeldende">
                 Se på kildekobling og gjeldende status før du trekker en konklusjon. Manglende eller foreldet bevis betyr at kravet ikke er bekreftet her.
+            </Step>
+        </StepList>
+    </Card>
+    <Card id="tp-traceability-suggestions" Title="Vurder foreslåtte kravkoblinger" HeadingLevel="3" Icon="IconName.Link" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Traceability Suggestions" Where="Verktøy → Traceability Suggestions" WhereHref="/traceability-suggestions">
+                Se testtilfellet og kravet sammen, og vurder om teksten støtter koblingen.
+            </Step>
+            <Step Title="Bekreft eller avvis koblingen">
+                Godta bare forslag som er riktige. Bare bekreftede koblinger regnes som kravdekning; et forslag alene er ikke bevis.
             </Step>
         </StepList>
     </Card>

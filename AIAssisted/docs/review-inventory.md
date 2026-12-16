@@ -41,13 +41,13 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   Test Coverage Review   `Pages/TestCoverageReview.razor`   next   ReviewPage migration — remaining pages
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   next   ReviewPage migration — remaining pages
   Developer test review (Utviklertestgjennomgang)   `Pages/ManualTestingDeveloperReview.razor`   next   ReviewPage migration — remaining pages (Norwegian: Language="nb")  
-  Change Review   `Pages/ChangeReview.razor`   next   ReviewPage migration — remaining pages (decisions per change; no run action)  
+  Change Review   `Pages/ChangeReview.razor`   migrated   ReadinessPage migration — remaining pages (decisions per change; no run action)
   Contract Testing (AQR tab)   `Pages/ContractTesting.razor`   next   ReviewPage migration — remaining pages (an extra tab of AQR's ReviewPage)  
   Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   next   ReviewPage migration — remaining pages
   Parquet Quality Review   `Pages/ParquetViewer.razor`   next   ReviewPage migration — remaining pages
   AI Change Review   `Pages/AIChangeAuditor.razor`   next   ReviewPage migration — remaining pages
   Documentation Drift   `Pages/SpecDrift.razor`   next   ReviewPage migration — remaining pages (it also hosts the retired Compare reviews' changes)  
-  Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   next   ReviewPage migration — remaining pages
+  Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   migrated   ReadinessPage migration — remaining pages
   Delta Review detail (Compare reviews)   `Pages/CompareReviewDetail.razor`   other: ExplorerPage — a read-only detail of one stored comparison, nothing is reviewed or run here; the Compare reviews list was retired (redirects to Documentation Drift)   ExplorerPage migration — remaining explorers  
   Impact Analysis   `Pages/ImpactAnalysis.razor`   other: ExplorerPage — browses what changed between two chosen snapshots; no findings, no run (explorer-inventory.md)   ExplorerPage migration — remaining explorers  
   Source Analysis   `Pages/SourceAnalysis.razor`   other: ExplorerPage — imports and browses the analysed source (explorer-inventory.md)   ExplorerPage migration — remaining explorers  

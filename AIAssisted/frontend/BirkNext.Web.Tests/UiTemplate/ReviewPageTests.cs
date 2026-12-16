@@ -20,7 +20,7 @@ namespace BirkNext.Web.Tests.UiTemplate;
 public sealed class ReviewPageTests : BunitContext
 {
     /// <summary>G-RV1: the review pages not on ReviewPage yet (the `next` rows of review-inventory.md). Only ever lowered.</summary>
-    internal const int NotMigratedCeiling = 14;
+    internal const int NotMigratedCeiling = 11;
 
     public ReviewPageTests()
     {
@@ -271,8 +271,10 @@ public sealed class ReviewPageTests : BunitContext
 
     /// <summary>The rows of review-inventory.md (columns: Review · Source · Status · Migrated by).</summary>
     internal static IReadOnlyList<ReviewRow> Inventory() =>
-        [.. File.ReadAllLines(InventoryPath).Where(l => l.StartsWith('|'))
-            .Select(l => l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray())
+        [.. File.ReadAllLines(InventoryPath)
+            .Select(l => l.StartsWith('|')
+                ? l.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()
+                : Regex.Split(l.Trim(), @"\s{3,}"))
             .Where(c => c.Length >= 4 && Regex.IsMatch(c[1], "`[^`]+`"))
             .Select(c => new ReviewRow(c[0], Regex.Match(c[1], "`([^`]+)`").Groups[1].Value, c[2], c[3]))];
 

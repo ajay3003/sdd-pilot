@@ -1,6 +1,8 @@
 @page "/integration-topology"
 @attribute [BirkNext.Web.Services.WorkspaceDocumentsNotRead]
 @using BirkNext.IntegrationTopology
+@using BirkNext.Readiness
+@using BirkNext.Ui
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using P = BirkNext.Web.Services.TopologyPresentation
@@ -15,37 +17,52 @@
 @* Integration Topology: summary and source coverage first, then the expected relationships a Test Pack declares — resolved vs expected but
    unresolved, each unresolved one with the evidence and source role it needs — and the full inventory (components, interfaces, connections)
    one disclosure away. Read-only; rebuilt from stored source facts on every load. Expected ≠ resolved ≠ observed. *@
+<ReadinessPage Title="Integration Topology" Purpose="Review components and discover declared interfaces from the active test environment."
+               GuideHref="/user-guide#integration-topology" TestIdPrefix="it" Report="@TopologyReadiness" Loading="@_loading">
+    <Notices>
+        <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="the topology" />
+    </Notices>
+    <Setup>
+        @if (_profile is null)
+        {
+            <p role="status" data-testid="it-no-environment">Select a test environment in the ContextBar to see its topology.</p>
+        }
+        else if (_profile.EnvironmentType == FrontendEnvironmentType.Production)
+        {
+            <Alert Severity="AlertSeverity.Warning" data-testid="it-production-hidden">Choose an available test environment to view its topology.</Alert>
+        }
+        else if (_view is { } readinessView)
+        {
+            <p class="it-note" data-testid="it-readiness-scope">@readinessView.Components.Count components · @readinessView.Connections.Count connections in the current view.</p>
+        }
+    </Setup>
+    <Action Context="action">
+        @if (_profile is not null && _profile.EnvironmentType != FrontendEnvironmentType.Production)
+        {
+            <div class="it-actions" role="group" aria-label="Topology actions">
+                <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" Title="Rebuilds the view from evidence already stored" data-testid="it-refresh"
+                        Disabled="@(_loading || !action.CanRun)" DisabledReason="@(_loading ? "Topology is loading." : action.DisabledReason)" OnClick="() => LoadAsync(false)">Refresh view</Button>
+                @if (!(_view is { } shownView && NoProject(shownView) && shownView.Discovery.Eligible.Count == 0))
+                {
+                    <Button Variant="ButtonVariant.Secondary" Icon="IconName.MagnifyingGlass" Title="Shows which declared OpenAPI documents are eligible to read" data-testid="it-discover"
+                            Disabled="@(_loading || !action.CanRun)" DisabledReason="@(_loading ? "Topology is loading." : action.DisabledReason)"
+                            aria-expanded="@(_discoverOpen ? "true" : "false")" aria-controls="it-discovery" OnClick="() => _discoverOpen = !_discoverOpen">Discover OpenAPI interfaces</Button>
+                    <span class="it-note" id="it-discover-state" data-testid="it-discover-state">@(_view?.Discovery.Eligible.Count is > 0 ? $"{_view.Discovery.Eligible.Count} components eligible" : "No eligible OpenAPI targets")</span>
+                    @if (_discoverOpen)
+                    {
+                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Title="Reads only the declared documents on approved hosts" data-testid="it-discover-run"
+                                Disabled="@(_loading || !action.CanRun || _view?.Discovery.Eligible.Count is not > 0)"
+                                DisabledReason="@(_loading ? "Topology is loading." : action.DisabledReason ?? "No eligible OpenAPI targets are available.")"
+                                OnClick="() => LoadAsync(true)">Run discovery</Button>
+                    }
+                }
+            </div>
+        }
+    </Action>
+    <ChildContent>
+@if (_profile?.EnvironmentType != FrontendEnvironmentType.Production)
+{
 <div class="it-page" data-testid="it-page" aria-busy="@(_loading ? "true" : "false")">
-    <PageHeader Title="Integration Topology" Description="Components and the connections between them, resolved from application source, Infrastructure as Code, configured integrations, application metadata, OpenAPI documents and runtime observations. Every connection says why BirkNext believes it." />
-    <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="the topology" />
-    @if (_profile is not null)
-    {
-        var plan = _view?.Discovery;
-        var eligible = plan?.Eligible.Count ?? 0;
-        <div class="it-actions" role="group" aria-label="Topology actions">
-            <button type="button" class="btn-secondary" data-testid="it-refresh" disabled="@_loading" @onclick="() => LoadAsync(false)">Refresh view</button>
-            @* Eligibility is computed offline with the view; the button says what it would read before anyone clicks it. With no eligible target
-               it only opens the explanation — nothing runnable is offered. Nothing imported and nothing eligible: not shown at all (2026-11-22). *@
-            @if (!(_view is { } shownView && NoProject(shownView) && eligible == 0))
-            {
-            <button type="button" class="btn-secondary" data-testid="it-discover" data-eligible="@eligible" disabled="@_loading" aria-expanded="@(_discoverOpen ? "true" : "false")" aria-controls="it-discovery"
-                    aria-describedby="it-discover-state" @onclick="() => _discoverOpen = !_discoverOpen">Discover OpenAPI interfaces…</button>
-            <span class="it-note" id="it-discover-state" data-testid="it-discover-state">@(plan is null ? "" : eligible == 0
-                ? "No eligible OpenAPI targets — no configured component declares a readable OpenAPI document."
-                : $"{eligible} component{(eligible == 1 ? "" : "s")} · {plan.Hosts.Count} host{(plan.Hosts.Count == 1 ? "" : "s")} eligible")</span>
-            <span class="it-note">Refresh view recomputes from already-stored evidence (no network). Discover OpenAPI interfaces reads declared OpenAPI documents over the network, only when you run it.</span>
-            }
-        </div>
-    }
-
-    @if (_profile is null && !_loading)
-    {
-        <p role="status" data-testid="it-no-environment">Select a Target Environment to see its topology. <a href="/admin/system-settings?section=target-environments">Open Target Environment</a></p>
-    }
-    else if (_loading && _view is null)
-    {
-        <p role="status" data-testid="it-loading">Building the topology from its sources…</p>
-    }
     @if (_error is not null) { <p role="alert" class="it-error" data-testid="it-error">@_error</p> }
 
     @if (_view is { } view)
@@ -98,7 +115,6 @@
                     </details>
                 }
                 <div class="it-actions">
-                    <button type="button" class="btn-primary" data-testid="it-discover-run" disabled="@(_loading || view.Discovery.Eligible.Count == 0)" @onclick="() => LoadAsync(true)">Run discovery</button>
                     @if (view.Discovery.Eligible.Count == 0) { <span class="it-note" data-testid="it-discovery-none">No additional OpenAPI document targets are currently eligible for network discovery. Existing source, runtime and configuration evidence remains available below (@counts.Interfaces interfaces).</span> }
                 </div>
             </section>
@@ -493,6 +509,9 @@
         </div>
     }
 </div>
+}
+    </ChildContent>
+</ReadinessPage>
 
 @code {
     private bool _canonicalOpen;
@@ -504,6 +523,40 @@
     private string _interfaceFilter = "", _interfaceType = "", _interfaceStatus = "", _interfaceSource = "";
     private bool _loading = true, _discoverOpen, _interfacesOpen, _connectionsOpen;
     private int _observationCount;
+
+    private ReadinessReport TopologyReadiness
+    {
+        get
+        {
+            var facts = new List<ReadinessFact>();
+            if (_profile is null)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Test environment", "select one in the header",
+                    new("Open Target Environments", "/admin/system-settings?section=target-environments")));
+            else if (_profile.EnvironmentType == FrontendEnvironmentType.Production)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Test environment", "choose an available test environment"));
+            else
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Target, "Test environment", _profile.Name));
+
+            if (_api is null)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Engines, "Topology service", "not available",
+                    new("Open System Settings", "/admin/system-settings?section=frontend-analysis")));
+            else
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Engines, "Topology service", "available"));
+
+            if (_view is { } view && NoProject(view))
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Sources, "Project source", "not imported; the view uses other available sources",
+                    new("Open Project Sources", "/project-import")));
+            else if (_view is not null)
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Topology inputs", "loaded"));
+
+            if (_view?.Discovery.Eligible.Count is > 0)
+                facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "OpenAPI targets", $"{_view.Discovery.Eligible.Count} eligible"));
+            else
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Sources, "OpenAPI targets", "none eligible; discovery remains available to explain why"));
+
+            return ReadinessReport.Evaluate(facts, loading: _loading);
+        }
+    }
 
     /// <summary>The view is URL state (<c>?tab=</c>); attention links switch to the tab that holds their section.</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }

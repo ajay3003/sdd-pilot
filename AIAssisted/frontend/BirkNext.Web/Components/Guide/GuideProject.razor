@@ -116,7 +116,7 @@
     </ul>
     <p>The explorer shows what the documents say and what the source shows; it is evidence for a review, not an approval of the DPIA.</p>
     <h3 id="change-review" class="ug-subtitle">Change Review: what changed since the reviewed version</h3>
-    <p>The explorers only show documents. Reviewing what changed between imports happens on one page, <a href="/change-review">Change Review</a> (Specifications &amp; Planning, and Architecture → Governance &amp; environments). It covers the specification, plan, tasks, data model and constitution of the chosen application, and its DPIA documents.</p>
+    <p>The explorers only show documents. Reviewing what changed between imports happens on one page, <a href="/change-review">Change Review</a> (Specifications &amp; Planning, and Architecture → Governance &amp; environments). Its shared review layout keeps the scope, decisions and supporting evidence together. It covers the specification, plan, tasks, data model and constitution of the chosen application, and its DPIA documents.</p>
     <ul class="ug-list">
         <li><em>Detect</em>: a document is listed when its current version differs from the reviewed one. The first version of a document is its silent baseline, so a first import never asks for a review; only later changes do. Whitespace-only differences are ignored.</li>
         <li><em>Propose</em>: <em>What changed</em> lists the changed sections (by heading) and ids (FR-001, US-02, SC-003, T014 …) with the removed and added lines, and counts the lines added and removed. <em>What to check</em> lists the testplan cases with a source passage in the document or written from a scenario in it; a case marked <em>Needs a decision</em> is waiting in its testplan, and the link opens it there. For a DPIA it lists risks added, removed or rescored, reworded measures, source evidence that weakened or strengthened, and changed findings and open questions.</li>
@@ -189,7 +189,7 @@
     <GuideCallout Kind="CalloutKind.Important"><p>A suggestion is never treated as established, and a confirmed relationship is not proof that anything was implemented, executed or passed.</p></GuideCallout>
 
     <h3 id="reviewed-coverage" class="ug-subtitle">Reviewed requirement coverage</h3>
-    <p>Test Plan Suggestions and Project Dashboard show how many requirements have <strong>reviewed scenario coverage</strong>. A requirement counts only when all of this holds:</p>
+    <p>Test Plan Suggestions and Project Dashboard show how many requirements have <strong>reviewed scenario coverage</strong>. Suggested test-to-requirement links can be accepted or rejected in <a href="/traceability-suggestions">Traceability Suggestions</a>; only confirmed links count toward coverage. A requirement counts only when all of this holds:</p>
     <ol class="ug-list">
         <li>it is a requirement the specification itself defines (an id only seen in a test reference does not count);</li>
         <li>its link to a scenario is verified — named by the published system guide, or confirmed in Relationship Review on the current evidence;</li>

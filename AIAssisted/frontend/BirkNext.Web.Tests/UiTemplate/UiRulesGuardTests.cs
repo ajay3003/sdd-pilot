@@ -355,8 +355,9 @@ public sealed class UiRulesGuardTests
         var rows = new List<InventoryRow>();
         foreach (var line in File.ReadAllLines(InventoryPath))
         {
-            if (!line.StartsWith('|')) continue;
-            var cells = line.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray();
+            var cells = line.StartsWith('|')
+                ? line.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray()
+                : Regex.Split(line.Trim(), @"\s{3,}");
             if (cells.Length < 6 || cells[0].StartsWith("Page", StringComparison.Ordinal) || cells[0].StartsWith("---", StringComparison.Ordinal)) continue;
             var source = Regex.Match(cells[1], "`([^`]+)`");
             if (!source.Success) continue;

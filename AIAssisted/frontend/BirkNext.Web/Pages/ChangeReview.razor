@@ -5,7 +5,7 @@
 @inject IServiceProvider ServiceProvider
 @inject IWorkspaceSessionService Artifacts
 
-<PageTitle>Change Review — BirkNext</PageTitle>
+<PageTitle>Change Review</PageTitle>
 
 @*
     Change Review (2026-12-06): one page for what changed in the project's documents between imports. The explorers only show documents; here
@@ -13,9 +13,10 @@
     testplan cases that use the document (Propose) — and accepts the current version as reviewed (Decide), which becomes the new baseline.
     The first version of a document is its silent baseline. Nothing is changed in the documents or the testplans.
 *@
+<ReviewPage Title="Change Review" Purpose="Review document changes and decide which versions become the new baseline."
+            GuideHref="/user-guide#change-review" TestIdPrefix="change-review">
+    <ChildContent>
 <div class="cr-page" data-testid="change-review">
-    <PageHeader Title="Change Review"
-                Description="What changed in the project's specification, plan, tasks, data model, constitution and DPIA documents since the version last reviewed — and what to check because of it." />
 
     @if (_loading)
     {
@@ -284,6 +285,8 @@
         }
     }
 </div>
+    </ChildContent>
+</ReviewPage>
 
 @code {
     private bool _loading = true, _bodiesLoading, _casesLoading, _busy, _canWrite;

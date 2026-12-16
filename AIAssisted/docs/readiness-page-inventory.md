@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
     Pages and tabs  
  --- --- 
-  On the template (`yes`)   26 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure and Integration Review on ReviewPage)  
+    On the template (`yes`)   27 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure and Integration Review on ReviewPage; Integration Topology)
   Needs it, engine today (tool pages)   5 remaining tool pages: API, Frontend, Performance, Pipeline and Resilience Review (tool-pages job)  
-  Needs it, own list or none today   14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)  
+    Needs it, own list or none today   13 pages and tabs (in 12 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
   Other template (ReviewPage without an action, ExplorerPage, DashboardPage)   27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`)  
   Not needed   8  
-  In all   80 rows; 16 files on the G6c baseline (5 tool pages + 11 of part B; was 38 before part A)  
+    In all   80 rows; 15 files on the G6c baseline (5 tool pages + 10 of part B; was 38 before part A)
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -69,13 +69,13 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   own list (Resolve Readiness, blockers)   needed   ReadinessPage migration — remaining pages  
-  AI Change Review   `Pages/AIChangeAuditor.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages  
+  AI Change Review   `Pages/AIChangeAuditor.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages
   Azure Environment Analysis   `Pages/AzureEnvironmentAnalysis.razor`   Analyse   none   needed   ReadinessPage migration — remaining pages  
   Schema Studio   `Pages/SchemaStudio.razor`   Run tests, Generate library   none   needed   ReadinessPage migration — remaining pages  
-  Integration Topology   `Pages/IntegrationTopologyPage.razor`   Discover   none (eligibility list)   needed   ReadinessPage migration — remaining pages  
-  Implementation Evidence Review   `Pages/ImplementationReview.razor`   none   none   other: ReviewPage job; a review without a run action or prerequisites   ReviewPage job  
-  Change Review   `Pages/ChangeReview.razor`   Decide per change   none   other: ReviewPage job; decisions on listed changes need no prerequisites   ReviewPage job  
-  Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   Accept, reject   none   other: ReviewPage job; decisions on listed links need no prerequisites   ReviewPage job  
+  Integration Topology   `Pages/IntegrationTopologyPage.razor`   Discover   engine (target, topology service, input coverage and eligible OpenAPI targets)   yes   ReadinessPage migration — remaining pages
+  Implementation Evidence Review   `Pages/ImplementationReview.razor`   none   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
+  Change Review   `Pages/ChangeReview.razor`   Decide per change   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
+  Traceability Suggestions   `Pages/TraceabilitySuggestions.razor`   Accept, reject   none   yes (ReviewPage; no prerequisites)   ReadinessPage migration — remaining pages
   Documentation Drift   `Pages/SpecDrift.razor`   none   none   other: ReviewPage job; shows drift, no action   ReviewPage job  
   Delta Review detail   `Pages/CompareReviewDetail.razor`   none   none   not needed: read-only detail of one comparison   —  
 

@@ -6,10 +6,10 @@
 @inject IWorkspaceSessionService Workspace
 
 <PageTitle>Traceability Suggestions</PageTitle>
-
+<ReviewPage Title="Traceability Suggestions" Purpose="Review suggested links between tests and requirements."
+            GuideHref="/user-guide#traceability" TestIdPrefix="ts" NoFindingsText="No pending links need review.">
+    <ChildContent>
 <div class="traceability-page">
-    <PageHeader Title="Traceability Suggestions"
-                Description="Review suggested links between tests and requirements. Accept what's correct, reject what isn't — only confirmed links count toward coverage." />
 
     @if (_isLoading)
     {
@@ -184,6 +184,8 @@
         }
     }
 </div>
+    </ChildContent>
+</ReviewPage>
 
 @code {
     private bool _isLoading = true;
