@@ -37,9 +37,6 @@
 .cr-na { color: var(--clr-text-muted); font-size: .9375rem; font-weight: 500; }
 .cr-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; overflow-wrap: anywhere; }
 .cr-source-detail { flex-basis: 100%; padding-left: 1.5rem; }
-.cr-status { border: 1px solid var(--clr-border); border-radius: 999px; padding: 0 .5rem; font-size: .75rem; }
-.cr-status-failed { border-color: var(--clr-danger); color: var(--clr-danger); }
-.cr-status-partial { border-style: dashed; }
 .cr-chips { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
 .cr-chip { border: 1px solid var(--clr-border); background: transparent; color: inherit; border-radius: 999px; padding: .125rem .625rem; font-size: .8125rem; cursor: pointer; }
 .cr-chip.is-active { border-color: var(--clr-primary); background: var(--clr-surface-selected); font-weight: 600; }

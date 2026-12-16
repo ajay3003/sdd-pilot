@@ -38,6 +38,7 @@ public static class UserGuideContent
 
     public static readonly IReadOnlyList<GuideTopic> Topics =
     [
+        new("howto-relationship-review", "Gjennomgå relasjoner", HowTo, "relationship review source evidence analyze relationships decisions conflicts suggestions history requirements user stories APIs contracts tests"),
         // 2026-12-12 (user: «How to manual test and How to technical test … every possible journey … easy to understand … colourful»): step-by-step
         // journeys from import to export, built with BirkNext.Ui StepList. Keep them current with every change to a page they describe.
         new("how-to-manual-test", "Slik tester du manuelt", HowTo, "slik tester du manuelt steg for steg testerreise how to manual test step by step journey import find plan write approve run retest report export azure devops share json archive move tester beginner brukerhistorier user stories ny import new import fullført nå prosjekt og testmiljø i toppen context bar velg prosjekt bytt testmiljø header",

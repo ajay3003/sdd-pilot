@@ -156,16 +156,15 @@ public sealed class CanonicalCorrelationUiTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-sum-contracts]").TextContent.Should()
             .Contain("70 logical").And.Contain("84 versions").And.Contain("81 distinct contents").And.Contain("88 occurrences"));
         cut.Find("[data-testid=cr-sum-package]").TextContent.Should().Contain("Infrastructure").And.Contain("Contracts");
-        cut.Find("[data-testid=cr-scope]").TextContent.Should().Contain("Target Application:").And.Contain("Environment:");
+        cut.FindAll("[data-testid=cr-scope]").Should().BeEmpty("the ContextBar owns the selected application and environment");
         cut.Find("[data-testid=cr-interpret-run]").TextContent.Should().Be("Analyze relationships");
-        cut.Find("[data-testid=cr-interpret-what]").TextContent.Should().Contain("records a new frozen version only if the selected sources or rules changed")
-            .And.Contain("review decisions are kept");
+        cut.Find("[data-testid=cr-interpret-what]").TextContent.Should().Be("Re-running reuses unchanged evidence. Previous results and decisions remain.");
         cut.FindAll("[data-testid=cr-source]").Should().BeEmpty("the source list is a customization, the summary comes first");
-        cut.Find("[data-testid=cr-customize]").Click();
+        cut.Find("details[data-testid=cr-source-settings]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.FindAll("[data-testid=cr-source]").Should().ContainSingle();
         cut.Find("[data-testid=cr-source]").Change(false);
         cut.Find("[data-testid=cr-interpret-run]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=cr-interpret-blocked]").TextContent.Should().Be("Select at least one source (Customize sources) to analyze.");
+        cut.Find("[data-testid=cr-interpret-run]").GetAttribute("title").Should().Be("Select at least one source (Customize sources) to analyze.");
         cut.Find("[data-testid=cr-source]").Change(true);
         cut.Find("[data-testid=cr-interpret-run]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-interpret-error]"));

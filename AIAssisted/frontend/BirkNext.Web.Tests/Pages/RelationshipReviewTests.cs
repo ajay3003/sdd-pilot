@@ -56,6 +56,7 @@ public sealed class RelationshipReviewTests : BunitContext
         rows.Single(r => r.Id == broken).OutcomeLabel.Should().Be("Analysis failed");
         rows.Single(r => r.Id == old).Outcome.Should().Be(SnapshotProcessingStatus.Partial, "without per-area results the code analyzer's status is used");
         rows.Select(r => r.Id).Should().Equal([old, broken, app, terraform], "newest first");
+        rows.Select(r => r.Label).Should().OnlyContain(label => !label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase), "archive file names stay out of visible labels");
         RelationshipReviewSources.DefaultSelection(rows).Should().BeEquivalentTo([terraform, app, old], "a failed analysis is never selected by default");
     }
 
@@ -107,11 +108,11 @@ public sealed class RelationshipReviewTests : BunitContext
         var cut = Render<CorrelationReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-not-analyzed]").TextContent.Should().Contain("Not analyzed").And.Contain("M2LB"));
         cut.Find("[data-testid=cr-not-analyzed]").TextContent.Should().NotContain("0", "no count is shown as zero before an analysis");
-        cut.Find("[data-testid=cr-application]").TextContent.Should().Be("M2LB", "the context is the Target Application, not the environment name");
-        cut.Find("[data-testid=cr-intro]").TextContent.Should().Be("Discover, validate and govern relationships across project evidence.");
+        cut.FindAll("[data-testid=cr-application]").Should().BeEmpty("the ContextBar owns the selected application and environment");
+        cut.Find("[data-testid=cr-lead]").TextContent.Should().Be("Discover, validate and govern relationships across project evidence.");
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-source-outcomes]").TextContent.Should().Contain("1 analyzed").And.Contain("1 analysis failed"));
         cut.Find("[data-testid=cr-source-summary]").TextContent.Should().StartWith("1 of 2 sources selected");
-        cut.Find("[data-testid=cr-customize]").Click();
+        cut.Find("details[data-testid=cr-source-settings]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.FindAll("[data-testid=cr-source-status]").Select(e => e.TextContent).Should().BeEquivalentTo(["Analyzed", "Analysis failed"]);
 
         cut.Find("[data-testid=cr-tab-review]").Click();

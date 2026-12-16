@@ -35,7 +35,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
   Frontend Quality Review (FQR)   `Pages/FrontendQualityReview.razor`   migrated   Tool-pages job  
   Performance Test Review (PTR)   `Pages/PerformanceTestReview.razor`   migrated   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   migrated   Code Risk Review kit migration (adapter `Services/AiCodeReviewFindings.cs`)
-  Relationship Review   `Pages/CorrelationReview.razor`   next   ReviewPage migration — remaining pages (also: it shows a duplicate h2 above its embedded Relationships explorer; drop it)  
+  Relationship Review   `Pages/CorrelationReview.razor`   migrated   ReviewPage migration — remaining pages (canonical decision queue adapter; duplicate explorer heading removed)  
   Implementation Evidence Review   `Pages/ImplementationReview.razor`   migrated   ReadinessPage migration — remaining pages
   Document Quality Review   `Pages/QualityReview.razor`   migrated   ReviewPage migration (adapter `Services/QualityReviewFindings.cs`)
   Test Coverage Review   `Pages/TestCoverageReview.razor`   migrated   ReviewPage migration — part B (adapter `Services/TestCoverageReviewFindings.cs`)

@@ -36,7 +36,7 @@ public sealed class PageLayoutOrderTests
         { "Pages/TechnicalTesting.razor", ["data-testid=\"tt-next-why\"", "data-testid=\"tt-next-action\""] },
         { "Pages/AiGeneratedCodeReview.razor", ["data-testid=\"aic-readiness\"", "data-testid=\"aic-inputs\"", "data-testid=\"aic-run\""] },
         { "Pages/AzureEnvironmentAnalysis.razor", ["data-testid=\"az-boundary\"", "data-testid=\"az-scope\"", "data-testid=\"az-analyze\""] },
-        { "Pages/CorrelationReview.razor", ["data-testid=\"cr-customize\"", "id=\"cr-source-list\"", "data-testid=\"cr-reset-sources\"", "data-testid=\"cr-interpret-run\""] },
+        { "Pages/CorrelationReview.razor", ["<Scope>", "SourcesSection()", "</Scope>", "<Action Context=\"action\">", "data-testid=\"cr-interpret-run\""] },
         { "Pages/DeliveryReporting.razor", ["@PreviewPanel()", "data-testid=\"dlr-suggestion\"", "data-testid=\"dlr-generate-period\"", "data-testid=\"dlr-generate-run\""] },
         { "Pages/SchemaStudio.razor", ["data-testid=\"ss-test-semantics\"", "TestId=\"ss-test-how\"", "data-testid=\"ss-run-scope\"", "data-testid=\"ss-run-tests\""] },
         // 2026-12-13 (Diagnostics overhaul): Runtime Diagnostics also renders its content after the status, so the Maintenance marker is the

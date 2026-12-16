@@ -24,7 +24,7 @@ public static class RelationshipReviewSources
     {
         var associated = evidence?.Associations.Where(a => a.State == EvidenceAssociationState.Associated && a.Package.SnapshotId is not null)
             .Select(a => a.Package.SnapshotId!.Value).ToHashSet() ?? [];
-        return [.. stored.OrderByDescending(s => s.AnalyzedAt).Select(s =>
+        return [.. stored.OrderByDescending(s => s.AnalyzedAt).Select((s, index) =>
         {
             var areas = setup?.Snapshots.FirstOrDefault(x => x.SnapshotId == s.Id)?.Areas ?? [];
             var outcome = areas.Count > 0 ? SourceSetupOutcome.Overall(areas) : s.Status switch
@@ -33,7 +33,7 @@ public static class RelationshipReviewSources
                 SourceAnalysisStatus.Partial => SnapshotProcessingStatus.Partial,
                 _ => SnapshotProcessingStatus.Failed,
             };
-            return new RelationshipSource(s.Id, s.Repository is { Length: > 0 } repo ? $"{repo} · {s.Archive.FileName}" : s.Archive.FileName, s.AnalyzedAt, outcome,
+            return new RelationshipSource(s.Id, $"Source {index + 1}", s.AnalyzedAt, outcome,
                 Detail(areas), associated.Contains(s.Id));
         })];
     }

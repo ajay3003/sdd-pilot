@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
     Pages and tabs  
  --- --- 
-    On the template (`yes`)   28 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration and Azure Environment Review on ReviewPage; Integration Topology)
+    On the template (`yes`)   29 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure, Integration, Azure Environment and Relationship Review on ReviewPage; Integration Topology)
   Needs it, engine today (tool pages)   0; all six tool reviews are on ReviewPage  
-    Needs it, own list or none today   12 pages and tabs (in 11 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
+    Needs it, own list or none today   11 pages and tabs (in 10 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below)
   Other template (ReviewPage without an action, ExplorerPage, DashboardPage)   27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`)  
   Not needed   8  
-    In all   80 rows; 15 files on the G6c baseline (5 tool pages + 10 of part B; was 38 before part A)
+    In all   80 rows; 1 file on the G6c baseline (Parquet Quality Review remains)
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -64,7 +64,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Performance Test Review   `Pages/PerformanceTestReview.razor`   Check readiness, Run load test   engine   yes (ReviewPage)   Tool-pages job
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   migrated (ReviewPage)   Code Risk Review kit migration
   Document Quality Review   `Pages/QualityReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   yes (ReviewPage)   migrated (ReviewPage)  
-  Relationship Review   `Pages/CorrelationReview.razor`   Interpret   own list (blocked state)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
+  Relationship Review   `Pages/CorrelationReview.razor`   Analyze relationships   engine (target environment, selected sources)   yes (ReviewPage)   ReviewPage migration — remaining pages  
   Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run analysis   engine (selected Specification and Tasks, currentness)   migrated (ReviewPage)   ReviewPage migration
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   engine (selected snapshot, baseline confirmation)   yes (ReviewPage)   ReviewPage migration — part B  
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  

@@ -1,4 +1,7 @@
 @page "/correlation-review"
+@using BirkNext.Readiness
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using BirkNext.Interpretation
 @using BirkNext.Integrations
 @using BirkNext.Web.Components
@@ -11,53 +14,51 @@
 @implements IDisposable
 
 <PageTitle>Relationship Review</PageTitle>
-
-<div class="cr" data-testid="correlation-review">
-    <header class="cr-head">
-        <h1>Relationship Review</h1>
-        <p class="cr-lead" data-testid="cr-intro">Discover, validate and govern relationships across project evidence.</p>
-        <p class="cr-muted cr-lead">Requirements, user stories, source code, APIs, contracts and tests — decisions made here are shared by every BirkNext module, so a relationship is reviewed once.
-            A suggestion is never treated as established, and a confirmed relationship is not proof that anything was implemented, executed or passed.</p>
-        @if (_scope is not null)
+<ReviewPage Title="Relationship Review" Purpose="Discover, validate and govern relationships across project evidence."
+            GuideHref="/user-guide#howto-relationship-review" GuideTitle="Slik gjør du" TestIdPrefix="cr"
+            Report="@CurrentReadiness" Findings="@RelationshipReviewFindings.Findings(_queue)"
+            Coverage="@RelationshipReviewFindings.Coverage(_queue, _summary)"
+            DiagramNodes="@RelationshipReviewFindings.Nodes(_queue)" DiagramEdges="@RelationshipReviewFindings.Edges(_queue)"
+            DiagramTitle="Reviewed relationships" Loading="@_initialising" LoadingText="Loading the active project"
+            ActionDisabledReason="@AnalyzeBlockedReason" HistoryCount="@_snapshots.Count">
+    <Scope>
+        @if (_scope is null)
         {
-            <p class="cr-muted cr-context" data-testid="cr-scope">Target Application: <strong data-testid="cr-application">@(_applicationName ?? "not set")</strong>
-                · Environment: <span data-testid="cr-environment">@_environmentName</span>
-                @if (_summary is { InterpretationId: not null } ctx)
-                {
-                    <span data-testid="cr-context-analysis"> · Last analyzed @ctx.InterpretedAt!.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC · rules @string.Join(", ", ctx.RuleSetVersions)
-                        · @_rows.Count(r => _selected.Contains(r.Id)) of @_rows.Count sources</span>
-                }
-            </p>
+            <Card Title="Analysis scope" Icon="IconName.Globe" data-testid="cr-no-scope">
+                <p>Select a Target Environment and add source evidence before analyzing relationships.</p>
+            </Card>
         }
-    </header>
+        else
+        {
+            @SourcesSection()
+        }
+    </Scope>
+    <Action Context="action">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass" Disabled="@(!action.CanRun || AnalyzeBlockedReason is not null)"
+                DisabledReason="@(AnalyzeBlockedReason ?? action.DisabledReason)" OnClick="InterpretAsync" data-testid="cr-interpret-run">Analyze relationships</Button>
+    </Action>
+    <History>
+        @HistorySection()
+    </History>
+    <ChildContent>
+<div class="cr" data-testid="correlation-review">
 
     @if (_initialising)
     {
         <InlineLoading Text="Loading the active project…" Class="cr-muted" />
     }
-    else if (_scope is null)
+    else if (_scope is not null)
     {
-        <p class="cr-muted" data-testid="cr-no-scope">Select a Target Environment first. Relationships are always reviewed for one application in one environment.</p>
-    }
-    else
-    {
-        <div class="cr-tabs cr-page-tabs" role="tablist" aria-label="Relationship Review">
-            @foreach (var (key, label) in Tabs)
-            {
-                <button type="button" role="tab" id="@($"cr-tab-{key}")" class="cr-tab @(_tab == key ? "is-active" : "")" aria-selected="@(_tab == key ? "true" : "false")"
-                        tabindex="@(_tab == key ? "0" : "-1")" @onkeydown="TabKey"
-                        aria-controls="cr-tabpanel" data-testid="@($"cr-tab-{key}")" @onclick="() => _tab = key">@label@(key == "review" && _queue is { } tq ? $" ({tq.Decisions})" : "")</button>
-            }
-        </div>
+        <Tabs Items="@PageTabs" Selected="@_tab" SelectedChanged="value => _tab = value" Label="Relationship Review"
+              IdPrefix="cr-tab-" PanelId="cr-tabpanel" TestIdPrefix="cr-tab-" Class="cr-page-tabs" />
         <div id="cr-tabpanel" role="tabpanel" aria-labelledby="@($"cr-tab-{_tab}")" class="cr-panel">
             @if (_tab == "review") { @QueueSection() }
             else if (_tab == "relationships") { @ExploreSection() }
-            else if (_tab == "history") { @GovernanceSection() @HistorySection() }
+            else if (_tab == "history") { @GovernanceSection() }
             else
             {
                 @* 2026-12-13 layout rule: the sources to analyze and «Analyze relationships» first (setup → action, its progress and confirmation),
                    then what the latest analysis found, then the identity follow-up. Before, the result dashboard came first and the sources last. *@
-                @SourcesSection()
                 @OverviewSection()
                 @* Requirement identity (identity/1): shown only while the latest analysis holds unscoped requirement ids. *@
                 <RelationshipReviewIdentityPanel Scope="@(_scope!)" Sources="_rows" SelectedSources="_selected" CurrentDelivery="_delivery" Version="_identityVersion"
@@ -66,10 +67,18 @@
         </div>
     }
 </div>
+    </ChildContent>
+</ReviewPage>
 
 @code {
     private static readonly (string, string)[] InterpretStages = [("interpret", "Analyzing relationships in the stored evidence"), ("refresh", "Refreshing the review queue")];
-    private static readonly (string Key, string Label)[] Tabs = [("overview", "Overview"), ("review", "Needs Review"), ("relationships", "Relationships"), ("history", "History & Governance")];
+    private IReadOnlyList<Tabs.TabItem> PageTabs =>
+    [
+        new("overview", "Overview"),
+        new("review", "Needs Review", Count: _queue?.Decisions),
+        new("relationships", "Relationships"),
+        new("history", "History & Governance"),
+    ];
     /// <summary>Quick filters of the relationship explorer: the entity kinds the review is about.</summary>
     private static readonly (CanonicalEntityType Type, string Label)[] ExploreKinds =
     [
@@ -83,7 +92,7 @@
     [SupplyParameterFromQuery(Name = "type")] public string? QueueType { get; set; }
 
     private string _tab = "overview";
-    private string? _applicationName, _environmentName;
+    private string? _applicationName;
     private bool _historyLoaded, _customizeSources;
     private IReadOnlyList<RelationshipSource> _rows = [];
 
@@ -153,8 +162,7 @@
 
     private RenderFragment SourcesSection() => __builder =>
     {
-        <section class="cr-card" aria-labelledby="cr-interpret-h" data-testid="cr-interpret">
-            <h2 id="cr-interpret-h">Source evidence</h2>
+        <Card Title="Source evidence" Icon="IconName.FileText" data-testid="cr-interpret">
             <p class="cr-muted">Reads stored Source Analysis snapshots only (no archive is parsed again). Each analysis is recorded as a new, frozen version; an unchanged
                 one is reused, and earlier versions never change.</p>
             @if (_rows.Count == 0) { <p class="cr-muted" data-testid="cr-no-sources">No Source Analysis snapshots are stored for this environment yet. Import the project's sources first.</p> }
@@ -163,47 +171,36 @@
                 <p data-testid="cr-source-summary">@SourceSummary()</p>
                 @if (_delivery is { } delivery)
                 {
-                    <label class="cr-delivery" data-testid="cr-delivery"><input type="checkbox" checked="@_includeDelivery" @onchange="e => _includeDelivery = (bool)e.Value!" data-testid="cr-delivery-include" />
-                        Include Delivery snapshot <strong>@(delivery.Label ?? delivery.Id[..Math.Min(8, delivery.Id.Length)])</strong>
-                        <span class="cr-muted cr-small">— the feature packs, requirements, stories and tasks Release Readiness and Traceability read. Without it the analysis has no release scope.</span></label>
+                    <Checkbox Checked="@_includeDelivery" CheckedChanged="v => _includeDelivery = v" TestId="cr-delivery-include"
+                              Label="@($"Include Delivery snapshot · {delivery.Label ?? delivery.Id[..Math.Min(8, delivery.Id.Length)]}")"
+                              Help="Adds feature packs, requirements, stories and tasks to the release scope." data-testid="cr-delivery" />
                 }
                 else if (_historyLoaded)
                 {
-                    <p class="cr-muted cr-small" data-testid="cr-no-delivery">No Delivery snapshot has been analyzed for this project yet: feature packs (the release scope) come from a Delivery snapshot. Import the
-                        project's work items in Delivery Reports, then analyze it from there or here.</p>
+                    <p class="cr-muted cr-small" data-testid="cr-no-delivery">No Delivery snapshot is included; feature-pack release scope is not covered.</p>
                 }
                 <p class="cr-muted" data-testid="cr-source-outcomes">@string.Join(" · ", _rows.GroupBy(r => r.Outcome).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.First().OutcomeLabel.ToLowerInvariant()}"))</p>
-                <div class="cr-actions cr-actions-sources">
-                    <button type="button" class="btn btn-secondary" aria-expanded="@(_customizeSources ? "true" : "false")" aria-controls="cr-source-list"
-                            data-testid="cr-customize" @onclick="() => _customizeSources = !_customizeSources">@(_customizeSources ? "Hide sources" : "Customize sources")</button>
-                </div>
-                @if (_customizeSources)
-                {
+                <Details Summary="Customize sources" Icon="IconName.Cog" Open="@_customizeSources" OpenChanged="v => _customizeSources = v"
+                         SummaryTestId="cr-customize" data-testid="cr-source-settings">
                     <ul class="cr-sources" id="cr-source-list" aria-label="Sources to analyze">
                         @foreach (var s in _rows)
                         {
-                            <li data-testid="cr-source-row" data-id="@s.Id" data-outcome="@s.Outcome"><label><input type="checkbox" checked="@_selected.Contains(s.Id)" @onchange="e => Toggle(s.Id, (bool)e.Value!)" data-testid="cr-source" />
-                                @s.Label</label>
-                                <span class="cr-status cr-status-@s.Outcome.ToString().ToLowerInvariant()" data-testid="cr-source-status">@s.OutcomeLabel</span>
+                            <li data-testid="cr-source-row" data-id="@s.Id" data-outcome="@s.Outcome"><Checkbox Checked="@_selected.Contains(s.Id)" CheckedChanged="v => Toggle(s.Id, v)" TestId="cr-source" Label="@s.Label" Help="Include this source in the relationship analysis." />
+                                <Tag Text="@s.OutcomeLabel" Color="@OutcomeColor(s.Outcome)" data-testid="cr-source-status" />
                                 @if (s.Associated) { <MetaBadge Kind="BadgeKind.Scope" Text="Associated" /> }
                                 <span class="cr-muted">· @s.AnalyzedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</span>
                                 @if (s.Detail is not null) { <span class="cr-muted cr-source-detail" data-testid="cr-source-detail">@s.Detail</span> }
                             </li>
                         }
                     </ul>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="cr-reset-sources" @onclick="ResetSelection">Reset to the default selection</button>
-                }
-                <div class="cr-actions">
-                    <button type="button" class="btn btn-primary" disabled="@(AnalyzeBlockedReason is not null)" @onclick="InterpretAsync" data-testid="cr-interpret-run"
-                            aria-describedby="@(AnalyzeBlockedReason is null ? "cr-interpret-what" : "cr-interpret-blocked")">Analyze relationships</button>
-                </div>
-                @if (AnalyzeBlockedReason is { } blocked) { <p id="cr-interpret-blocked" class="cr-muted cr-small" data-testid="cr-interpret-blocked">@blocked</p> }
-                else
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="ResetSelection" Title="Restore the sources associated with the active project." data-testid="cr-reset-sources">Reset to the default selection</Button>
+                </Details>
+                @if (AnalyzeBlockedReason is null)
                 {
                     @* What a (re)analysis does, before it runs: a new frozen version only when inputs changed; earlier results and decisions are kept. *@
-                    <p id="cr-interpret-what" class="cr-muted cr-small" data-testid="cr-interpret-what">@(_summary is { InterpretationId: not null } current
-                        ? $"The current analysis is from {current.InterpretedAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Analyzing again records a new frozen version only if the selected sources or rules changed (otherwise it is reused); earlier versions and review decisions are kept, and the current results stay visible while it runs."
-                        : "The first analysis is recorded as a frozen version; nothing is counted as established before it.")</p>
+                    <p id="cr-interpret-what" class="cr-muted cr-small" data-testid="cr-interpret-what">@(_summary is { InterpretationId: not null }
+                        ? "Re-running reuses unchanged evidence. Previous results and decisions remain."
+                        : "The first analysis is saved as a frozen version.")</p>
                 }
             }
             @if (_interpreting is { } run)
@@ -224,7 +221,7 @@
                     : "A new frozen analysis version was recorded.") @($"{last.EntityCount} entities · {last.RelationCount} relationships · rules {string.Join(", ", last.RuleSetVersions)}")
                     <button type="button" class="btn btn-link btn-sm" data-testid="cr-interpret-dismiss" @onclick="() => _lastRun = null">Dismiss<span class="visually-hidden"> confirmation</span></button></p>
             }
-        </section>
+        </Card>
     };
 
     private string SourceSummary()
@@ -484,7 +481,6 @@
     private RenderFragment ExploreSection() => __builder =>
     {
         <section class="cr-card" aria-labelledby="cr-explore-h" data-testid="cr-explore">
-            <h2 id="cr-explore-h">Relationship explorer</h2>
             @if (!Analyzed)
             {
                 <p class="cr-muted" data-testid="cr-explore-not-analyzed">Not analyzed — analyze relationships on the Overview tab before exploring them.</p>
@@ -516,7 +512,7 @@
 
     private RenderFragment HistorySection() => __builder =>
     {
-        <section class="cr-card" aria-labelledby="cr-history-h" data-testid="cr-history">
+        <section class="cr-card" aria-labelledby="cr-history-h" data-testid="cr-history-tab">
             <h2 id="cr-history-h">Analysis and decision history</h2>
             @if (_snapshots.Count == 0) { <p class="cr-muted">Not analyzed — no relationship analysis has been recorded for this environment.</p> }
             else
@@ -621,13 +617,6 @@
         await LoadQueueAsync();
     }
 
-    private void TabKey(KeyboardEventArgs e)
-    {
-        var index = Array.FindIndex(Tabs, t => t.Key == _tab);
-        var next = e.Key switch { "ArrowRight" => (index + 1) % Tabs.Length, "ArrowLeft" => (index + Tabs.Length - 1) % Tabs.Length, "Home" => 0, "End" => Tabs.Length - 1, _ => -1 };
-        if (next >= 0) _tab = Tabs[next].Key;
-    }
-
     private BirkNext.Snapshots.SnapshotReference? _delivery;
     private bool _includeDelivery = true;
     private bool _initialising = true, _queueLoading, _saving;
@@ -656,7 +645,7 @@
         // The context is the application under test (Target Application), shown with its environment — never the environment's name as "project".
         // The context's profile is a data-minimized copy without the Target Application, so it is read from the saved profile (as the project strip does).
         var saved = profile is null ? null : Services.GetService<IFrontendAnalysisSettingsService>()?.Settings.Profiles.FirstOrDefault(p => p.Id == profile.Id);
-        (_applicationName, _environmentName) = (TargetApplications.Of(saved)?.Name, profile?.Name);
+        _applicationName = TargetApplications.Of(saved)?.Name;
         if (Tab is "review" or "relationships" or "history") _tab = Tab;
         if (Enum.TryParse<ReviewItemType>(QueueType, out var queueType))
             (_type, _kind) = (queueType, queueType is ReviewItemType.TestLink or ReviewItemType.CapabilityRelation or ReviewItemType.SourceSymbol ? ReviewItemKind.Suggestion : ReviewItemKind.Decision);
@@ -697,10 +686,39 @@
 
     private void Toggle(Guid id, bool on) { if (on) _selected.Add(id); else _selected.Remove(id); }
 
+    private static UiColor OutcomeColor(SnapshotProcessingStatus status) => status switch
+    {
+        SnapshotProcessingStatus.Completed => UiColor.Success,
+        SnapshotProcessingStatus.Partial => UiColor.Warning,
+        SnapshotProcessingStatus.Failed => UiColor.Danger,
+        SnapshotProcessingStatus.Running => UiColor.Info,
+        _ => UiColor.Neutral,
+    };
+
     /// <summary>Why Analyze relationships is unavailable (null when it can run): one analysis at a time, and at least one source.</summary>
     private string? AnalyzeBlockedReason => _interpreting is not null ? "An analysis is running; wait for it to finish."
+        : _scope is null ? "Select a Target Environment in the ContextBar first."
         : _selected.Count == 0 ? "Select at least one source (Customize sources) to analyze."
         : null;
+
+    private ReadinessReport CurrentReadiness
+    {
+        get
+        {
+            if (_initialising) return ReadinessReport.Checking("Loading the active project and its saved evidence.");
+            var facts = new List<ReadinessFact>();
+            if (_scope is null)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Target, "Select a Target Environment", "Choose it in the ContextBar."));
+            else if (_selected.Count == 0)
+                facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Select at least one source", "Customize sources before analyzing relationships."));
+            if (_interpreting is not null) return ReadinessReport.Checking("Analyzing relationships in the selected sources.");
+            if (_scope is not null && _historyLoaded && _delivery is null)
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Scope, "Delivery scope is not included", "Feature packs, requirements, stories and tasks are not covered."));
+            if (_rows.Any(r => r.Outcome != SnapshotProcessingStatus.Completed))
+                facts.Add(ReadinessFact.Limit(ReadinessAreas.Sources, "Some source analyses are incomplete", "Their findings are not included in this review."));
+            return ReadinessReport.Evaluate(facts, new(Ready: "Selected evidence is ready for relationship analysis."));
+        }
+    }
 
     private async Task InterpretAsync()
     {
