@@ -65,7 +65,7 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
   Code Risk Review   `Pages/AiGeneratedCodeReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   migrated (ReviewPage)   Code Risk Review kit migration
   Document Quality Review   `Pages/QualityReview.razor`   Run review   kit ReadinessCard (`ReviewPage`)   yes (ReviewPage)   migrated (ReviewPage)  
   Relationship Review   `Pages/CorrelationReview.razor`   Interpret   own list (blocked state)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
-  Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run   own list (pre-run panel)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
+  Task Alignment Review   `Pages/TaskToSpecAlignment.razor`   Run analysis   engine (selected Specification and Tasks, currentness)   migrated (ReviewPage)   ReviewPage migration
   Test Coverage Review   `Pages/TestCoverageReview.razor`   Run   engine (selected snapshot, baseline confirmation)   yes (ReviewPage)   ReviewPage migration — part B  
   Parquet Quality Review   `Pages/ParquetViewer.razor`   Generate, Compare, Approve baseline   own list (prerequisites)   needed (ReviewPage)   ReadinessPage migration — remaining pages  
   Integration Test Suites   `Pages/IntegrationSuitesPage.razor`   Generate suite, Run approved stages   engine (project, sources, suite blockers, test target)   yes   migrated (ReadinessPage migration — remaining pages)  

@@ -362,8 +362,7 @@
   "g6c-readiness-outside-template": {
     "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
-    "Pages/ParquetViewer.razor": 1,
-    "Pages/TaskToSpecAlignment.razor": 1
+    "Pages/ParquetViewer.razor": 1
   },
   "g7-far-end-status": {
     "Components/Admin/PackageInfoSettingsCard.razor.css": 1,

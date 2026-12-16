@@ -164,12 +164,12 @@ public sealed class ImplementationReviewPageTests : BunitContext
     {
         var cut = Render<TaskToSpecAlignment>();
 
-        cut.Find("[data-testid=ir-tab-impact]").Click();
+        cut.Find("[data-testid=ta-extra-impact]").Click();
 
         cut.Find("[data-testid=ir-risk-scope]").TextContent.Should().Contain("not a measured risk");
         cut.Find("[data-testid=ir-priority-high] .ir-card-label").TextContent.Should().Be("High test focus");
         cut.Markup.Should().NotContain("high risk").And.NotContain("High Risk");
-        cut.Find("[data-testid=ir-tab-impact]").GetAttribute("aria-selected").Should().Be("true");
+        cut.Find("[data-testid=ta-extra-impact]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("#ir-panel-impact").GetAttribute("role").Should().Be("tabpanel");
     }
 

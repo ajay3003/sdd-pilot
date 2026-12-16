@@ -52,6 +52,7 @@ public static class UserGuideContent
             "tp-ai-change-review"),
         new("howto-documentation-drift", "Sammenligne dokumentasjon", HowTo, "documentation drift documentation comparison authored generated evidence findings checked coverage changes versions",
             "documentation-drift"),
+        new("howto-task-alignment", "Gjennomgå oppgavekoblinger", HowTo, "task alignment task to specification requirements direct links possible deviation needs review task coverage test focus"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
         new("start-here", "Start here", GettingStarted, "first time onboarding steps order setup path windows tester package zip extract start-birknext exe launcher connection code browser start stop data folder",
             "tester-package"),

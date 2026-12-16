@@ -1,5 +1,8 @@
 @page "/task-alignment"
 @page "/task-alignment-review"
+@using BirkNext.Readiness
+@using BirkNext.Reviews
+@using BirkNext.Ui
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using BirkNext.Web.Components
@@ -14,24 +17,64 @@
 @implements IDisposable
 
 <PageTitle>Task Alignment Review</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Task Alignment Review" Support="BirkNext.Specifications.FormatConsumerSupport.NotSupported" />
-
-<div class="ir-page">
-
-    <PageHeader Title="Task Alignment Review"
-                Description="Review how tasks align with Specification requirements and Success Criteria, identify possible deviations, and highlight areas that may need additional testing. This review does not inspect source code or verify that a task is implemented.">
+<ReviewPage Title="Task Alignment Review" Purpose="Check task links to authored requirements and identify items that need human review."
+            GuideHref="/user-guide#howto-task-alignment" TestIdPrefix="ta" Report="@CurrentReadiness"
+            EvidenceLimits="@EvidenceLimits"
+            Findings="@TaskAlignmentReviewFindings.Findings(_report)"
+            Coverage="@TaskAlignmentReviewFindings.Coverage(_report)" DiagramNodes="@TaskAlignmentReviewFindings.Nodes(_report)"
+            DiagramTitle="Task topics" Loading="@(!_loaded)" LoadingText="Loading task and specification artifacts"
+            ExtraTabs="@ReviewTabs" SelectedExtra="@_activePageTab" SelectedExtraChanged="SelectTab" ExtrasLabel="Task review details">
+    <TitleContent>
         @if (_report is not null)
         {
-            <button type="button" class="ir-action" data-testid="ir-reanalyze" @onclick="RunAnalysis">Re-analyze</button>
-            <button type="button" class="ir-action" data-testid="ir-export" @onclick="ExportHtml">Export HTML</button>
+            <Button Variant="ButtonVariant.Secondary" Icon="IconName.Download" OnClick="ExportHtml" data-testid="ir-export">Export HTML</Button>
         }
-    </PageHeader>
+    </TitleContent>
+    <Action Context="action">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass"
+                Disabled="@(!_loaded || !_specLoaded || !_tasksLoaded)"
+                DisabledReason="@(!_loaded ? "Artifacts are loading." : !_specLoaded || !_tasksLoaded ? NeedsMessage : null)"
+                OnClick="RunAnalysis" data-testid="ir-reanalyze">@(_report is null ? "Run analysis" : "Re-analyze")</Button>
+    </Action>
+    <Scope>
+        @if (_loaded)
+        {
+        <Card Title="Review inputs" Icon="IconName.FileText" data-testid="ir-prerun">
+            <FactRow Label="Specification" Value="@RoleStateLabel(RoleState(WorkspaceArtifactType.Specification))" data-state="@RoleDataState(RoleState(WorkspaceArtifactType.Specification))" data-testid="ir-artifact-spec" />
+            @if (RoleState(WorkspaceArtifactType.Specification) is WorkspaceArtifactState.RoleAmbiguous or WorkspaceArtifactState.PackRequired)
+            {
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@ProjectInputPresentation.ExplorerRoute(WorkspaceArtifactType.Specification)" data-testid="ir-artifact-spec-choose">Choose Specification</Button>
+            }
+            <FactRow Label="Tasks" Value="@RoleStateLabel(RoleState(WorkspaceArtifactType.Tasks))" data-state="@RoleDataState(RoleState(WorkspaceArtifactType.Tasks))" data-testid="ir-artifact-tasks" />
+            @if (RoleState(WorkspaceArtifactType.Tasks) is WorkspaceArtifactState.RoleAmbiguous or WorkspaceArtifactState.PackRequired)
+            {
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@ProjectInputPresentation.ExplorerRoute(WorkspaceArtifactType.Tasks)" data-testid="ir-artifact-tasks-choose">Choose Task artifact</Button>
+            }
+            @if (!_specLoaded || !_tasksLoaded)
+            {
+                <p data-testid="ir-needs">@NeedsMessage</p>
+            }
+            <OpenSpecFormatNotice Area="Task Alignment Review" Support="BirkNext.Specifications.FormatConsumerSupport.NotSupported" />
+        </Card>
+        }
+    </Scope>
+    <History>
+        @if (_history.Count > 0)
+        {
+            <Details Summary="Earlier runs of this Task artifact" data-testid="ir-history">
+                <ul>
+                    @foreach (var run in _history)
+                    {
+                        <li data-testid="ir-history-run" data-state="historical">Historical · analyzed @run.AnalyzedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @run.Counts.TotalTasks @(run.Counts.TotalTasks == 1 ? "task" : "tasks") · Task artifact <CodeChip Text="@TaskAlignmentSessionService.ShortHash(run.TasksHash)" CopyLabel="Copy" CopiedText="Copied" NotCopiedText="Your browser did not allow copying. Select and copy the text instead." /></li>
+                    }
+                </ul>
+            </Details>
+        }
+    </History>
+    <ChildContent>
+<div class="ir-page">
 
-    @if (!_loaded)
-    {
-        <InlineLoading Text="Loading current workspace artifacts…" Class="ir-muted" />
-    }
-    else if (NoWorkspace)
+    @if (_loaded && NoWorkspace)
     {
         @* No imported project, no Sample Project and no document in the manual workspace. *@
         <section class="ir-empty" data-testid="ir-no-project">
@@ -50,72 +93,28 @@
             <span>@_analysisError.Message</span>
             @if (ShowDiagnosticDetails)
             {
-                <details>
-                    <summary>Diagnostic details</summary>
+                <Details Summary="Diagnostic details">
                     <pre>@_analysisError</pre>
-                </details>
+                </Details>
             }
         </div>
     }
 
-    @if (_loaded && !NoWorkspace && _report is null)
-    {
-        <section class="ir-prerun" aria-labelledby="ir-prerun-title" data-testid="ir-prerun">
-            <h2 id="ir-prerun-title" class="ir-section-title">Not run</h2>
-            <p class="ir-muted">The review needs the Specification and the Task artifact of <strong>@ProjectDisplay</strong> (@OriginLabel).</p>
-            <ul class="ir-artifacts">
-                @foreach (var (role, testId, label) in new[] { (WorkspaceArtifactType.Specification, "ir-artifact-spec", "Specification"), (WorkspaceArtifactType.Tasks, "ir-artifact-tasks", "Task artifact") })
-                {
-                    var state = RoleState(role);
-                    <li class="ir-artifact" data-state="@RoleDataState(state)" data-testid="@testId">
-                        <span class="ir-artifact-name">@label</span>
-                        <span class="ir-artifact-state">@RoleStateLabel(state)</span>
-                        @if (state is WorkspaceArtifactState.RoleAmbiguous or WorkspaceArtifactState.PackRequired)
-                        {
-                            <a class="ir-artifact-action" href="@ProjectInputPresentation.ExplorerRoute(role)" data-testid="@($"{testId}-choose")">Open @(role == WorkspaceArtifactType.Tasks ? "Task" : "Specification") Explorer</a>
-                        }
-                    </li>
-                }
-            </ul>
-            <div class="ir-prerun-actions">
-                <PrimaryButton OnClick="RunAnalysis" Disabled="@(!_specLoaded || !_tasksLoaded)">Run analysis</PrimaryButton>
-                @if (!_specLoaded || !_tasksLoaded)
-                {
-                    <span class="ir-muted" aria-live="polite" data-testid="ir-needs">@NeedsMessage</span>
-                }
-            </div>
-        </section>
-    }
-    else if (_report is not null)
+    @if (_report is not null)
     {
         var report = _report;
         var snapshot = AlignmentSession.Snapshot;
 
-        <section class="ir-status" aria-label="Analysis status" data-testid="ir-status" data-state="@_currentness">
-            <span class="ir-currentness" data-testid="ir-currentness">@CurrentnessLabel(_currentness)</span>
-            <dl class="ir-provenance">
-                <div><dt>Project</dt><dd>@ProjectDisplay <span class="ir-muted">(@OriginLabel)</span></dd></div>
-                @if (snapshot is not null)
-                {
-                    <div><dt>Specification</dt><dd><code title="SHA-256 of the Specification the result was produced from">@TaskAlignmentSessionService.ShortHash(snapshot.SpecificationHash)</code></dd></div>
-                    <div><dt>Task artifact</dt><dd><code title="SHA-256 of the Task artifact the result was produced from">@TaskAlignmentSessionService.ShortHash(snapshot.TasksHash)</code></dd></div>
-                    <div><dt>Last analyzed</dt><dd data-testid="ir-analyzed-at">@snapshot.AnalyzedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd></div>
-                }
-                @if (RunApi is not null)
-                {
-                    <div><dt>Saved result</dt><dd data-testid="ir-saved" data-state="@SaveDataState">@SaveText</dd></div>
-                }
-                <div><dt>Method</dt><dd>Deterministic rules</dd></div>
-                <div><dt>Design inputs</dt><dd data-testid="ir-design-inputs">@DesignInputs()</dd></div>
-            </dl>
-        </section>
+        <Details Summary="Analysis provenance" data-testid="ir-status" data-state="@_currentness">
+            <FactRow Label="Result currency" Value="@CurrentnessLabel(_currentness)" data-testid="ir-currentness" />
+            <DescriptionList Entries="@ProvenanceEntries" />
+        </Details>
 
         @if (_currentness == TaskAlignmentCurrentness.Stale)
         {
             <div class="ir-stale" role="status" data-testid="ir-stale">
                 <p data-testid="ir-stale-since">@StaleText(snapshot)</p>
                 <p><strong>Results are stale.</strong> The Specification or the Task artifact changed after this analysis ran. The results below describe the earlier artifacts.</p>
-                <button type="button" class="ir-action ir-action--primary" @onclick="RunAnalysis">Re-analyze</button>
             </div>
         }
 
@@ -124,19 +123,6 @@
             <div class="notification notification-warning" role="status" data-testid="ir-save-failed">
                 <strong>Not saved.</strong> @AlignmentSession.SaveError The result is shown for this session only and will not be available after a reload.
             </div>
-        }
-
-        @if (_history.Count > 0)
-        {
-            <details class="ir-history" data-testid="ir-history">
-                <summary>Earlier runs of this Task artifact (@_history.Count) — history only, never the current result</summary>
-                <ul>
-                    @foreach (var run in _history)
-                    {
-                        <li data-testid="ir-history-run" data-state="historical">Historical · analyzed @run.AnalyzedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @run.Counts.TotalTasks @(run.Counts.TotalTasks == 1 ? "task" : "tasks") · Task artifact <code>@TaskAlignmentSessionService.ShortHash(run.TasksHash)</code></li>
-                    }
-                </ul>
-            </details>
         }
 
         @if (report.TotalTasks == 0)
@@ -148,47 +134,41 @@
         }
         else
         {
-            <div class="ir-tabs" role="tablist" aria-label="Implementation Review views">
-                @Tab("alignment", "Spec alignment", report.FindingCount > 0 ? $"{report.FindingCount} finding{(report.FindingCount == 1 ? "" : "s")}" : null)
-                @Tab("impact", "Testing focus", null)
-                @Tab("explorer", "Task context", null)
-            </div>
-
             @if (_activePageTab == "alignment")
             {
                 var filtered = Filtered(report.Findings, AlignmentMatches(_activeFilter));
 
-                <div class="ir-panel" role="tabpanel" id="ir-panel-alignment" aria-labelledby="ir-tab-alignment">
+                <div class="ir-panel" role="tabpanel" id="ir-panel-alignment" aria-label="Spec alignment">
                     <div class="ir-cards" role="group" aria-label="Spec alignment summary" data-testid="ir-summary">
                         <div class="ir-card" data-testid="ir-card-analyzed">
                             <span class="ir-card-value">@report.TotalTasks</span>
                             <span class="ir-card-label">Tasks analyzed</span>
                             <span class="ir-card-hint">One result per task in the Task artifact</span>
                         </div>
-                        <button type="button" class="ir-card ir-card--findings" data-has="@(report.FindingCount > 0 ? "true" : "false")" data-testid="ir-card-findings"
-                                aria-pressed="@(_activeFilter == "findings" ? "true" : "false")" @onclick='() => SetFilter("findings")'>
+                        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--findings" data-has="@(report.FindingCount > 0 ? "true" : "false")" data-testid="ir-card-findings"
+                                Pressed="@(_activeFilter == "findings")" OnClick='() => SetFilter("findings")'>
                             <span class="ir-card-value">@report.FindingCount</span>
                             <span class="ir-card-label">Findings</span>
                             <span class="ir-card-hint">@(report.FindingCount == 0 ? "No task needs action" : $"{report.PossibleDeviations} possible deviation{(report.PossibleDeviations == 1 ? "" : "s")} · {report.NeedsReviewTasks} review question{(report.NeedsReviewTasks == 1 ? "" : "s")}")</span>
-                        </button>
-                        <button type="button" class="ir-card ir-card--linked" data-testid="ir-card-linked"
-                                aria-pressed="@(_activeFilter == "Linked" ? "true" : "false")" @onclick='() => SetFilter("Linked")'>
+                        </Button>
+                        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--linked" data-testid="ir-card-linked"
+                                Pressed="@(_activeFilter == "Linked")" OnClick='() => SetFilter("Linked")'>
                             <span class="ir-card-value">@report.LinkedTasks</span>
                             <span class="ir-card-label">Direct spec links</span>
                             <span class="ir-card-hint">Explicit reference resolves in the Specification — a link, not coverage</span>
-                        </button>
-                        <button type="button" class="ir-card ir-card--design" data-testid="ir-card-design"
-                                aria-pressed="@(_activeFilter == "DesignLinked" ? "true" : "false")" @onclick='() => SetFilter("DesignLinked")'>
+                        </Button>
+                        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--design" data-testid="ir-card-design"
+                                Pressed="@(_activeFilter == "DesignLinked")" OnClick='() => SetFilter("DesignLinked")'>
                             <span class="ir-card-value">@report.DesignLinkedTasks</span>
                             <span class="ir-card-label">Design artifact links</span>
                             <span class="ir-card-hint">Names a Data Model structure or Constitution rule — not requirement coverage</span>
-                        </button>
-                        <button type="button" class="ir-card ir-card--technical" data-testid="ir-card-technical"
-                                aria-pressed="@(_activeFilter == "TechnicalOnly" ? "true" : "false")" @onclick='() => SetFilter("TechnicalOnly")'>
+                        </Button>
+                        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--technical" data-testid="ir-card-technical"
+                                Pressed="@(_activeFilter == "TechnicalOnly")" OnClick='() => SetFilter("TechnicalOnly")'>
                             <span class="ir-card-value">@report.TechnicalOnlyTasks</span>
                             <span class="ir-card-label">Technical-only tasks</span>
                             <span class="ir-card-hint">Setup, infrastructure or test-harness work — no link expected</span>
-                        </button>
+                        </Button>
                     </div>
                     <p class="ir-scope" data-testid="ir-link-semantics">Categories are exclusive: each task has one primary classification (possible deviation, direct spec link, design artifact link, technical only, or needs review). A <strong>direct spec link</strong> means the task explicitly references a Requirement, Success Criterion or user story that resolves in the selected Specification — it does not prove coverage, correctness, implementation or test execution. A <strong>design artifact link</strong> shows alignment with an authored design or governance artifact; it does not mean the task covers a Specification requirement. Neither counts as a pass.</p>
 
@@ -218,7 +198,7 @@
                     {
                         <div class="ir-empty ir-empty--inline" data-testid="ir-filter-empty">
                             <p>@(_activeFilter == "findings" && string.IsNullOrWhiteSpace(_search) ? "No findings — no task needs review or may deviate from the Specification." : "No task results match the filter.")</p>
-                            <button type="button" class="ir-link-button" @onclick="ClearFilters">Show all tasks</button>
+                            <Button Variant="ButtonVariant.Link" OnClick="ClearFilters">Show all tasks</Button>
                         </div>
                     }
                     else
@@ -229,7 +209,7 @@
                                 var key = "a-" + result.TaskId;
                                 var expanded = _expandedFindings.Contains(key);
                                 <li class="ir-row" data-status="@result.Status" data-testid="ir-row">
-                                    <button type="button" class="ir-row-toggle" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" @onclick="() => ToggleFinding(key)">
+                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" OnClick="() => ToggleFinding(key)">
                                         <span class="ir-task-id">@result.TaskId</span>
                                         <span class="ir-row-title">@result.Title</span>
                                         <span class="ir-row-meta">
@@ -246,7 +226,7 @@
                                             @TopicChips(result.AffectedAreas, 3)
                                         </span>
                                         <span class="ir-chevron" aria-hidden="true"></span>
-                                    </button>
+                                    </Button>
                                     @if (expanded)
                                     {
                                         <div class="ir-detail" id="ir-detail-@key" data-testid="ir-detail">
@@ -318,7 +298,7 @@
             {
                 var impactFiltered = Filtered(report.Findings, ImpactMatches(_activeImpactFilter));
 
-                <div class="ir-panel" role="tabpanel" id="ir-panel-impact" aria-labelledby="ir-tab-impact">
+                <div class="ir-panel" role="tabpanel" id="ir-panel-impact" aria-label="Testing focus">
                     <p class="ir-scope" data-testid="ir-risk-scope">Highlights tasks that may deserve additional testing based on task topics and alignment findings. Derived from authored task topics and alignment findings — this is test-focus guidance, not a measured risk score, and regression focus does not mean regression tests exist. For change-driven impact, use <a href="/impact-analysis">Impact Analysis</a>.</p>
 
                     <div class="ir-cards ir-cards--five" role="group" aria-label="Test priority summary" data-testid="ir-risk-summary">
@@ -347,7 +327,7 @@
                     {
                         <div class="ir-empty ir-empty--inline">
                             <p>No task matches the filter.</p>
-                            <button type="button" class="ir-link-button" @onclick="ClearFilters">Show all tasks</button>
+                            <Button Variant="ButtonVariant.Link" OnClick="ClearFilters">Show all tasks</Button>
                         </div>
                     }
                     else
@@ -358,7 +338,7 @@
                                 var key = "r-" + result.TaskId;
                                 var expanded = _expandedFindings.Contains(key);
                                 <li class="ir-row" data-priority="@result.ImpactLevel" data-testid="ir-risk-row">
-                                    <button type="button" class="ir-row-toggle" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" @onclick="() => ToggleFinding(key)">
+                                    <Button Variant="ButtonVariant.Tertiary" Class="ir-row-toggle" Pressed="@expanded" aria-expanded="@(expanded ? "true" : "false")" aria-controls="ir-detail-@key" OnClick="() => ToggleFinding(key)">
                                         <span class="ir-task-id">@result.TaskId</span>
                                         <span class="ir-row-title">@result.Title</span>
                                         <span class="ir-row-meta">
@@ -370,7 +350,7 @@
                                             @TopicChips(result.AffectedAreas, 3)
                                         </span>
                                         <span class="ir-chevron" aria-hidden="true"></span>
-                                    </button>
+                                    </Button>
                                     @if (expanded)
                                     {
                                         <div class="ir-detail" id="ir-detail-@key">
@@ -422,10 +402,10 @@
             }
             else if (_activePageTab == "explorer")
             {
-                <div class="ir-panel" role="tabpanel" id="ir-panel-explorer" aria-labelledby="ir-tab-explorer" data-testid="ir-task-context">
+                <div class="ir-panel" role="tabpanel" id="ir-panel-explorer" aria-label="Task context" data-testid="ir-task-context">
                     <p class="ir-scope">Task context for this review: purpose, topics, authored references and classification per task. The full task structure lives in the Task Explorer (same project, module and Artifact Pack scope). <a href="task-explorer" data-testid="ir-open-task-explorer">Open in Task Explorer</a></p>
                     <div class="ir-table-scroll" tabindex="0" role="region" aria-label="Task context">
-                        <table class="ir-context-table">
+                        <Table Caption="Task context" Compact="true" Zebra="true" Class="ir-context-table">
                             <thead><tr><th scope="col">Task</th><th scope="col">Purpose</th><th scope="col">References</th><th scope="col">Classification</th><th scope="col">Topics</th></tr></thead>
                             <tbody>
                                 @foreach (var result in report.Findings)
@@ -439,7 +419,7 @@
                                     </tr>
                                 }
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
                 </div>
             }
@@ -458,8 +438,11 @@
     }
 
 </div>
+    </ChildContent>
+</ReviewPage>
 
 @code {
+    private static readonly IReadOnlyList<Tabs.TabItem> ReviewTabs = [new("alignment", "Spec alignment"), new("impact", "Testing focus"), new("explorer", "Task context")];
     private string _specText = string.Empty;
     private string _tasksText = string.Empty;
     /// <summary>The selected Constitution and Data Model (optional design inputs): a task naming a rule id or a structure is a design artifact link.
@@ -596,6 +579,49 @@
     private bool NoWorkspace => _specState is { } spec && _tasksState is { } tasks
         && RoleState(WorkspaceArtifactType.Specification) == WorkspaceArtifactState.NoWorkspace
         && RoleState(WorkspaceArtifactType.Tasks) == WorkspaceArtifactState.NoWorkspace;
+
+    private bool IsOpenSpecInput => _specPath is { } path
+        && (path.StartsWith("openspec/", StringComparison.OrdinalIgnoreCase) || path.Contains("/openspec/", StringComparison.OrdinalIgnoreCase));
+    private IReadOnlyList<string>? EvidenceLimits => IsOpenSpecInput ? ["OpenSpec source is not supported by this review"] : null;
+
+    private ReadinessReport CurrentReadiness
+    {
+        get
+        {
+            if (!_loaded) return ReadinessReport.Checking("Loading specification and task artifacts");
+            var facts = new List<ReadinessFact>();
+            if (!_specLoaded) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Specification", "select a readable Specification in its explorer"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Specification selected"));
+            if (!_tasksLoaded) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Tasks", "select a readable Task artifact in its explorer"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Tasks selected"));
+            if (_analysisError is not null) facts.Add(ReadinessFact.Limit(ReadinessAreas.Engines, "Analysis", "the last analysis failed; run it again"));
+            else if (_report is null) facts.Add(ReadinessFact.Limit(ReadinessAreas.Engines, "Analysis", "run the review to classify the selected tasks"));
+            else if (_currentness == TaskAlignmentCurrentness.Stale) facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Current result", "the selected Specification or Tasks changed; re-analyze"));
+            else facts.Add(ReadinessFact.Ok(ReadinessAreas.Engines, "Analysis completed"));
+            if (IsOpenSpecInput) facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Specification format", "OpenSpec inputs are not supported by this review"));
+            return ReadinessReport.Evaluate(facts);
+        }
+    }
+
+    private IReadOnlyList<DescriptionList.Entry> ProvenanceEntries
+    {
+        get
+        {
+            var entries = new List<DescriptionList.Entry> { new("Project", $"{ProjectDisplay} ({OriginLabel})") };
+            if (AlignmentSession.Snapshot is { } snapshot)
+            {
+                entries.Add(new("Specification fingerprint", TaskAlignmentSessionService.ShortHash(snapshot.SpecificationHash), Mono: true,
+                    Tooltip: "Identifies the Specification used for this result."));
+                entries.Add(new("Tasks fingerprint", TaskAlignmentSessionService.ShortHash(snapshot.TasksHash), Mono: true,
+                    Tooltip: "Identifies the Task artifact used for this result."));
+                entries.Add(new("Last analyzed", snapshot.AnalyzedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), TestId: "ir-analyzed-at"));
+            }
+            if (RunApi is not null) entries.Add(new("Saved result", SaveText, TestId: "ir-saved"));
+            entries.Add(new("Method", "Deterministic rules"));
+            entries.Add(new("Design inputs", DesignInputs(), TestId: "ir-design-inputs"));
+            return entries;
+        }
+    }
 
     private WorkspaceArtifactState RoleState(WorkspaceArtifactType role) =>
         (role == WorkspaceArtifactType.Tasks ? _tasksState : _specState) is { } state
@@ -843,45 +869,26 @@
             || f.AffectedAreas.Any(a => TaskTopicTaxonomy.Label(a).Contains(q, StringComparison.OrdinalIgnoreCase));
     }
 
-    private RenderFragment Tab(string key, string label, string? badge) => __builder =>
-    {
-        var active = _activePageTab == key;
-        <button type="button" role="tab" id="ir-tab-@key" class="ir-tab" aria-selected="@(active ? "true" : "false")"
-                aria-controls="ir-panel-@key" data-testid="ir-tab-@key" @onclick="() => SelectTab(key)">
-            @label
-            @if (badge is not null)
-            {
-                <span class="ir-tab-badge">@badge</span>
-            }
-        </button>
-    };
-
     private RenderFragment Chip(string key, string label, int count, bool impact) => __builder =>
     {
-        var active = (impact ? _activeImpactFilter : _activeFilter) == key;
-        <button type="button" class="ir-chip" aria-pressed="@(active ? "true" : "false")" data-filter="@key"
-                @onclick="() => { if (impact) _activeImpactFilter = key; else _activeFilter = key; }">
-            @label <span class="ir-chip-count">@count</span>
-        </button>
+        <Chip Kind="ChipKind.Toggle" Selected="@((impact ? _activeImpactFilter : _activeFilter) == key)" Text="@label" Count="@count" Title="Filter tasks by this classification" data-filter="@key"
+              OnClick="() => { if (impact) _activeImpactFilter = key; else _activeFilter = key; }" />
     };
 
     private RenderFragment SearchBox() => __builder =>
     {
-        <div class="ir-search">
-            <label for="ir-search-@_activePageTab" class="visually-hidden">Search tasks</label>
-            <input id="ir-search-@_activePageTab" type="search" placeholder="Search ID, title, spec item or topic" data-testid="ir-search"
-                   value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
-        </div>
+        <TextInput Type="search" AriaLabel="Search tasks" Help="Search task ids, titles, authored items or topics."
+                   Value="@_search" ValueChanged="(string value) => _search = value" Placeholder="Search ID, title, spec item or topic" TestId="ir-search" />
     };
 
     private RenderFragment PriorityCard(string key, int count, string label, string hint) => __builder =>
     {
-        <button type="button" class="ir-card ir-card--priority" data-priority="@key" data-testid="ir-priority-@key.ToLowerInvariant()"
-                aria-pressed="@(_activeImpactFilter == key ? "true" : "false")" @onclick="() => SetImpactFilter(key)">
+        <Button Variant="ButtonVariant.Secondary" Class="ir-card ir-card--priority" data-priority="@key" data-testid="ir-priority-@key.ToLowerInvariant()"
+                Pressed="@(_activeImpactFilter == key)" OnClick="() => SetImpactFilter(key)">
             <span class="ir-card-value">@count</span>
             <span class="ir-card-label">@label</span>
             <span class="ir-card-hint">@hint</span>
-        </button>
+        </Button>
     };
 
     private static RenderFragment TopicChips(List<AffectedArea> topics, int max) => __builder =>
