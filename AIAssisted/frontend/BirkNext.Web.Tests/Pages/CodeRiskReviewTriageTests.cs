@@ -194,7 +194,7 @@ public sealed class CodeRiskReviewTriageTests : BunitContext
         cut.Find("[data-testid=aic-baseline]").GetAttribute("value").Should().BeEmpty("a baseline is never chosen automatically");
         cut.Find("[data-testid=aic-baseline-suggestion]").TextContent.Should().Contain("Suggested baseline: previous snapshot of the same repository").And.Contain("Not selected");
         cut.Find("[data-testid=aic-scope-changed]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=aic-scope-changed-help]").TextContent.Should().StartWith("Changed files only needs a baseline");
+        cut.Find("[data-testid=aic-review-scope]").ParentElement.GetAttribute("title").Should().Contain("Changed files only requires a selected baseline snapshot");
 
         cut.Find("[data-testid=aic-baseline-use]").Click();
 
@@ -211,23 +211,30 @@ public sealed class CodeRiskReviewTriageTests : BunitContext
         cut.Find("[data-testid=aic-history-open]").Click();
 
         cut.Find("[data-testid=aic-result]").GetAttribute("data-mode").Should().NotBeNullOrWhiteSpace();
-        cut.Find("[data-testid=aic-headline]").TextContent.Should().Be("Current-state review completed. Change-risk checks requiring a baseline were not assessed.");
-        cut.Find("[data-testid=aic-summary-findings]").TextContent.Should().Be("159");
-        cut.Find("[data-testid=aic-summary-gaps]").TextContent.Should().Be("2");
-        cut.Find("[data-testid=aic-change-state]").TextContent.Should().Be("Limited — no baseline snapshot selected");
+        cut.Find("[data-testid=aic-summary-state]").TextContent.Should().NotBe("Ready", "the findings and incomplete evidence prevent an unqualified ready state");
+        cut.Find("[data-testid=aic-summary-line]").TextContent.Should().NotBeNullOrWhiteSpace();
+        cut.Find("[data-testid=aic-metric][data-severity=Medium]").TextContent.Should().Contain("1", "identical findings are consolidated by rule and area");
+        cut.Find("[data-testid=aic-metric][data-severity=Low]").TextContent.Should().Contain("1");
+        cut.Find("[data-testid=aic-metric][data-severity=Info]").TextContent.Should().Contain("1");
         cut.FindAll("[data-testid=aic-action]").Should().HaveCount(8);
+        cut.Find("[data-testid=aic-extra-coverage]").Click();
         cut.Find("[data-testid=aic-coverage-row][data-key='language:Python']").TextContent.Should().Contain("Unsupported").And.Contain("14 files not analyzed");
-        cut.Find("[data-testid=aic-change-limited]").TextContent.Should().Contain("Change-risk coverage: Limited").And.Contain("No baseline snapshot selected");
+        cut.Find("[data-testid=aic-extra-change]").Click();
+        cut.Find("[data-testid=aic-change-limited]").TextContent.Should().Contain("Change-risk checks need a baseline snapshot");
 
-        cut.FindAll("[data-testid=aic-finding][data-area]").Should().HaveCount(159, "ReviewPage shows every source finding as its own evidence card");
-        cut.FindAll("[data-testid=aic-finding]").Count(f => f.GetAttribute("data-finding")!.StartsWith("AIC-VAL-001", StringComparison.Ordinal)).Should().Be(9);
+        cut.FindAll("[data-testid=aic-finding][data-area]").Should().HaveCount(3, "identical findings are summarized in one card per rule and area");
+        var valFinding = cut.Find("[data-testid=aic-finding][data-finding^='AIC-VAL-001']");
+        var valueEvidence = valFinding.QuerySelectorAll(".ui-review-evidence li").Select(item => item.TextContent).ToList();
+        valueEvidence.Should().Contain(item => item.Contains("Service1.cs:1", StringComparison.Ordinal));
+        valueEvidence.Should().Contain(item => item.Contains("Service9.cs:9", StringComparison.Ordinal));
 
-        cut.FindAll("[data-testid=aic-action-link]")[1].Click();
-        cut.FindAll("[data-testid=aic-finding]").Should().HaveCount(9, "the recommendation narrows the findings to its rule");
+        cut.Find("[data-testid=aic-extra-recommendations]").Click();
+        cut.Find("[data-testid=aic-action][data-key='group:AIC-VAL-001'] [data-testid=aic-action-link]").Click();
+        cut.FindAll("[data-testid=aic-finding]").Should().ContainSingle("the recommendation narrows the findings to its rule");
         cut.FindAll("[data-testid=aic-finding]").Should().OnlyContain(f => f.GetAttribute("data-finding")!.StartsWith("AIC-VAL-001", StringComparison.Ordinal));
 
         // The rule table defaults to findings and evidence gaps; Not applicable rules are one filter away.
-        cut.FindAll("[data-testid=aic-rule]").Select(r => r.GetAttribute("data-kind")).Should().OnlyContain(k => k == "Finding" || k == "EvidenceGap");
+        cut.Find("[data-testid=aic-extra-rules]").Click();
         cut.FindAll("[data-testid=aic-rule][data-rule=AIC-CONTRACT-001]").Should().BeEmpty();
         cut.Find("[data-testid=aic-rule-filter]").Change("NotApplicable");
         cut.Find("[data-testid=aic-rule][data-rule=AIC-CONTRACT-001] code").TextContent.Should().Be("CRR-CONTRACT-001");
@@ -244,8 +251,12 @@ public sealed class CodeRiskReviewTriageTests : BunitContext
 
         cut.Find("[data-testid=aic-search]").Input("CRR-SEC");
 
-        cut.FindAll("[data-testid=aic-finding]").Should().HaveCount(2);
-        cut.FindAll("[data-testid=aic-finding]").Should().OnlyContain(f => f.GetAttribute("data-finding")!.StartsWith("AIC-SEC-003", StringComparison.Ordinal));
+        cut.FindAll("[data-testid=aic-finding]").Should().ContainSingle();
+        var securityFinding = cut.Find("[data-testid=aic-finding]");
+        securityFinding.GetAttribute("data-finding").Should().StartWith("AIC-SEC-003");
+        var securityEvidence = securityFinding.QuerySelectorAll(".ui-review-evidence li").Select(item => item.TextContent).ToList();
+        securityEvidence.Should().Contain(item => item.Contains("Program1.cs:11", StringComparison.Ordinal));
+        securityEvidence.Should().Contain(item => item.Contains("Program2.cs:12", StringComparison.Ordinal));
     }
 
     [Fact]

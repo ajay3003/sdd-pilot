@@ -81,7 +81,7 @@ public sealed class PipelineReviewEnvironmentFocusTests : BunitContext
         page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
 
         page.Find("[data-testid=pr-gap-environment]").GetAttribute("value").Should().Be("QA");
-        page.Find("[data-testid=pr-gaps-filtered]").TextContent.Should().Contain($"of {_review.Findings.Count} findings");
+        page.Find("[data-testid=pr-gaps-filtered]").TextContent.Should().Be("Showing 2 of 8 findings");
         page.FindAll("[data-testid=pr-gap-group]").Should().OnlyContain(g => g.TextContent.Contains("QA"));
 
         page.Find("[data-testid=pr-gap-show-all]").Click();

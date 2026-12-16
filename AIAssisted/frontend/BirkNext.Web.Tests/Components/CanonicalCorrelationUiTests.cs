@@ -159,7 +159,7 @@ public sealed class CanonicalCorrelationUiTests : BunitContext
         cut.FindAll("[data-testid=cr-scope]").Should().ContainSingle("the shared ReviewPage owns the scope slot");
         cut.Find("[data-testid=cr-interpret-run]").TextContent.Should().Be("Analyze relationships");
         cut.Find("[data-testid=cr-interpret-what]").TextContent.Should().Be("Re-running reuses unchanged evidence. Previous results and decisions remain.");
-        cut.FindAll("[data-testid=cr-source]").Should().BeEmpty("the source list is a customization, the summary comes first");
+        cut.Find("[data-testid=cr-source-settings]").HasAttribute("open").Should().BeFalse("source choices stay folded until customization is requested");
         cut.Find("details[data-testid=cr-source-settings]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.FindAll("[data-testid=cr-source]").Should().ContainSingle();
         cut.Find("[data-testid=cr-source]").Change(false);
@@ -173,7 +173,7 @@ public sealed class CanonicalCorrelationUiTests : BunitContext
 
         cut.Find("[data-testid=cr-tab-review]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=cr-queue-item]").Should().ContainSingle());
-        cut.Find("[data-testid=cr-tab-review]").TextContent.Should().Be("Needs Review (1)");
+        cut.Find("[data-testid=cr-tab-review]").TextContent.Should().Be("Needs Review1");
         cut.Find("[data-testid=cr-queue-item]").GetAttribute("data-rule").Should().Be(CorrelationRules.TestScopeAmbiguityRule);
         cut.Find("[data-testid=cr-queue-item]").GetAttribute("data-selected").Should().Be("true", "the first question is open in the inspector");
         cut.Find("[data-testid=cr-inspect] .ssb-label").TextContent.Should().Be("Ambiguous");

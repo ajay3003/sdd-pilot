@@ -84,7 +84,7 @@ public sealed class TaskAlignmentPersistenceTests : IDisposable
         _api.SaveAttempts.Should().Be(1, "a restored current result is not analysed and saved again");
         session.Report!.TotalTasks.Should().Be(2);
         reloaded.Find("[data-testid=ir-analyzed-at]").TextContent.Should().Be(stored.AnalyzedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-        reloaded.Find("[data-testid=ir-saved]").TextContent.Should().Be("Saved — available after a reload");
+        reloaded.Find("[data-testid=ir-saved]").TextContent.Trim().Should().Be("Saved — available after a reload");
     }
 
     [Fact]

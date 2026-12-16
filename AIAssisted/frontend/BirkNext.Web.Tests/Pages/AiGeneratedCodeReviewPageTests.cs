@@ -206,10 +206,11 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
 
         cut.Find("[data-testid=aic-extra-rules]").Click();
         cut.FindAll("[data-testid=aic-rule]").Should().NotBeEmpty();
+        cut.Find("[data-testid=aic-rule-filter]").Change("All");
         cut.Find("[data-testid=aic-rule][data-rule=AIC-TEST-006]").GetAttribute("data-state").Should().Be("Unsupported");
         var finding = cut.Find("[data-testid=aic-finding]");
         finding.GetAttribute("data-finding").Should().Be("x");
-        finding.TextContent.Should().Contain("Shop/Controllers/OrdersController.cs:8").And.Contain("runtime enforcement is not verified").And.Contain("Snapshot diff");
+        finding.TextContent.Should().Contain("OrdersController.cs:8").And.Contain("runtime enforcement is not verified").And.Contain("Snapshot diff");
         cut.Find("[data-testid=aic-extra-change]").Click();
         cut.Find("[data-testid=aic-attention]").TextContent.Should().Contain("not a score");
         cut.Find("[data-testid=aic-before-after]").TextContent.Should().Contain("[Authorize] on the type").And.Contain("no authorization metadata");

@@ -6,6 +6,7 @@
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
+@using BirkNext.ProjectImport
 @using Microsoft.AspNetCore.WebUtilities
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
@@ -49,11 +50,13 @@
     private string _activeTab = "compare";
 
     private EnvironmentProject? AnalysisProject => (Services.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService)?.ActiveProfile?.Project;
-    private string? SelectedImport => _preImport ?? DocumentationDrift.FocusImportId(Workspace.SddLifecycle, AnalysisProject);
-    private IReadOnlyList<QualityArea> Areas => DocumentationQuality.Areas(DocumentationDrift.Catalog(Workspace.SddLifecycle),
-        Workspace.SddLifecycle.DocumentationDriftComparisons, SelectedImport,
-        DocumentationDrift.ProjectImports(Workspace.SddLifecycle, AnalysisProject, SelectedImport));
-    private IReadOnlyList<ReviewFinding>? Findings => DocumentationDriftReviewFindings.Findings(Workspace.SddLifecycle, Areas);
+    private static readonly SddLifecycleState EmptyLifecycle = new();
+    private SddLifecycleState Lifecycle => Workspace.SddLifecycle ?? EmptyLifecycle;
+    private string? SelectedImport => _preImport ?? DocumentationDrift.FocusImportId(Lifecycle, AnalysisProject);
+    private IReadOnlyList<QualityArea> Areas => DocumentationQuality.Areas(DocumentationDrift.Catalog(Lifecycle),
+        Lifecycle.DocumentationDriftComparisons, SelectedImport,
+        DocumentationDrift.ProjectImports(Lifecycle, AnalysisProject, SelectedImport));
+    private IReadOnlyList<ReviewFinding>? Findings => DocumentationDriftReviewFindings.Findings(Lifecycle, Areas);
     private ReviewCoverage? Coverage => DocumentationDriftReviewFindings.Coverage(Areas);
     private IReadOnlyList<Diagram.DiagramNode> DiagramNodes => DocumentationDriftReviewFindings.Nodes(Areas);
     private ReadinessReport CurrentReadiness
@@ -63,7 +66,7 @@
             var facts = new List<ReadinessFact>();
             if (string.IsNullOrWhiteSpace(Workspace.CurrentProject)) facts.Add(ReadinessFact.Blocker(ReadinessAreas.Sources, "Project", "select a project in the ContextBar"));
             else facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "Project selected"));
-            if (DocumentationDrift.Catalog(Workspace.SddLifecycle).Count == 0)
+            if (DocumentationDrift.Catalog(Lifecycle).Count == 0)
                 facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Documentation", "import authored or generated documentation to compare"));
             else facts.Add(ReadinessFact.Ok(ReadinessAreas.Evidence, "Documentation imported"));
             if (!Areas.Any(a => a.Comparison is not null)) facts.Add(ReadinessFact.Limit(ReadinessAreas.Scope, "Comparison", "run a comparison to assess documentation differences"));

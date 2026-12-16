@@ -120,9 +120,9 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
         page.Find("[data-testid=az-connection-scope]").TextContent.Should().Contain("overall analysis capability remains unavailable");
         page.Find("[data-testid=az-setup-reference]").HasAttribute("open").Should().BeFalse("setup instructions are reference material, not the main content");
         page.Find("[data-testid=az-setup-reference]").TextContent.Should().Contain("does not make the feature available");
-        page.Find("[data-testid=az-capability-badge-runtime-quality]").TextContent.Should().Be("Partial");
-        page.Find("[data-testid=az-capability-badge-delivery]").TextContent.Should().Be("Partial");
-        page.Find("[data-testid=az-capability-note-delivery]").TextContent.Should().Contain("not correlated");
+        page.Find("[data-testid=az-capability][data-key=runtime-quality]").GetAttribute("data-status").Should().Be("Partial");
+        page.Find("[data-testid=az-capability][data-key=delivery]").GetAttribute("data-status").Should().Be("Partial");
+        page.Find("[data-testid=az-capability][data-key=delivery]").TextContent.Should().Contain("not correlated");
         // Reading order: availability, then connection, then evidence semantics.
         var markup = page.Markup;
         markup.IndexOf("az-unavailable-banner", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("az-connection-state", StringComparison.Ordinal));
@@ -136,7 +136,7 @@ public sealed class AzureEnvironmentAnalysisPageTests : BunitContext
         page.Find("[data-testid=az-sign-in-edge]").TextContent.Should().Contain("dedicated Edge profile");
         page.Find("[data-testid=az-sign-in-device]");
         page.Find("[data-testid=az-pim-guidance]").TextContent.Should().Contain("never activates elevated roles").And.Contain("never infers permissions from group names");
-        page.FindAll("[data-testid=az-scope]").Should().BeEmpty("subscriptions are read only after sign-in");
+        page.FindAll("[data-testid=az-scope] [data-testid^=az-sub-], [data-testid=az-scope] .az-subscriptions").Should().BeEmpty("subscription scope appears only after sign-in");
 
         _status = _status with { State = AzureConnectionState.AwaitingDeviceCode, Method = AzureSignInMethod.DeviceCode, DeviceCode = new("ABCD-1234", "https://microsoft.com/devicelogin", DateTimeOffset.UtcNow.AddMinutes(10)) };
         _api.Setup(a => a.SignInDeviceCodeAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _status);

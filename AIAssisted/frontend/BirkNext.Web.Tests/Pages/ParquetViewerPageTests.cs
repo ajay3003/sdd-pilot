@@ -230,7 +230,7 @@ public sealed class ParquetViewerPageTests : BunitContext
         _lastRows.Filters.Should().ContainSingle(f => f.Column == "kategori" && f.Operator == ParquetFilterOperator.In);
         cut.Find("[data-testid=pq-drill-source]").TextContent.Should().Contain("RECEIVED + REJECTED_ONLY + MISSING");
         cut.Find("[data-testid=pq-filter-chip]").TextContent.Should().Contain("kategori is one of FOSTERHJEM");
-        cut.Find("[data-testid=pq-scope]").TextContent.Should().Contain("Full scan").And.Contain("120 matching");
+        cut.Find("[data-testid=pq-grid-scope]").TextContent.Should().Contain("Full scan").And.Contain("120 matching");
         cut.Find("[data-testid=pq-next]").HasAttribute("disabled").Should().BeFalse("full-scan matches can be paged");
         cut.Find("[data-testid=pq-next]").Click();
         cut.WaitForAssertion(() => _lastRows!.Offset.Should().Be(50));
@@ -243,7 +243,7 @@ public sealed class ParquetViewerPageTests : BunitContext
         cut.Find("[data-testid=pq-extra-validation]").Click();
         cut.Find("[data-testid=pq-view-requirements]").Click();
         cut.FindAll("[data-testid=pq-requirement]").Select(r => r.GetAttribute("data-status")).Should().Equal("NotAssessed", "NotSupported");
-        cut.Find("[data-testid=pq-coverage]").TextContent.Should().Contain("Never a single percentage");
+        cut.Find("[data-testid=pq-requirement-methodology]").TextContent.Should().Contain("Never a single percentage");
         cut.Find("[data-testid=pq-view-schema]").Click();
         cut.Find("[data-testid=pq-schema-summary]").TextContent.Should().Contain("Incompatible");
         cut.Find("[data-testid=pq-schema-finding]").GetAttribute("data-kind").Should().Be("Missing");
@@ -304,7 +304,7 @@ public sealed class ParquetViewerPageTests : BunitContext
         var cut = OpenPage();
         cut.Find("[data-testid=pq-extra-explore]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pq-grid]"));
-        cut.Find("[data-testid=pq-scope]").TextContent.Should().Be("Rows 1–50 of 1000");
+        cut.Find("[data-testid=pq-grid-scope]").TextContent.Should().Be("Rows 1–50 of 1000");
         cut.Find("[data-testid=pq-filter-column]").Change("id");
         cut.Find("[data-testid=pq-filter-operator]").Change(ParquetFilterOperator.Between.ToString());
         cut.Find("[data-testid=pq-filter]").TextContent.Should().Contain("From").And.Contain("To").And.NotContain(" and ");
