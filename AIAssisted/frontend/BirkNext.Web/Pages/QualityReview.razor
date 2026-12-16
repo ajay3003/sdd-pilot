@@ -15,13 +15,25 @@
 @inject BirkNext.Web.Services.Explorers.IArtifactExplorerContext ArtifactContext
 @implements IDisposable
 
-<PageTitle>Document Quality Review</PageTitle>
-<BirkNext.Web.Components.OpenSpecFormatNotice Area="Document Quality Review" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
-
+<PageTitle>Document quality</PageTitle>
+<ReviewPage Title="Document quality" Evidence="@ReviewEvidence" Purpose="Check project documents for quality gaps, consistency, governance, and readiness."
+            GuideHref="/user-guide#howto-document-quality-review" Findings="@SharedFindings" Coverage="@QualityReviewFindings.Coverage(_report)"
+            DiagramNodes="@QualityReviewFindings.Nodes(_report)" TestIdPrefix="qr" Language="en"
+            ActionDisabledReason="@(CannotRun && !_running ? RunDisabledReason : null)" data-testid="qr-review-page">
+    <TitleContent>
+        <BirkNext.Web.Components.OpenSpecFormatNotice Area="Document quality" Support="BirkNext.Specifications.FormatConsumerSupport.NotVerified" />
+    </TitleContent>
+    <Action Context="action">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.MagnifyingGlass" Disabled="@(action.DisabledReason is not null || _running)"
+                DisabledReason="@(action.DisabledReason ?? (_running ? "Review is running." : null))" Busy="@_running"
+                OnClick="RunReview" data-testid="qr-run">@(_running ? "Running…" : "Run review")</Button>
+        @if (action.DisabledReason is { } blocked)
+        {
+            <span role="status" data-testid="qr-run-disabled-reason">@blocked</span>
+        }
+    </Action>
+    <ChildContent>
 <div class="qr-page">
-
-    <PageHeader Title="Document Quality Review"
-                Description="Review the quality, consistency, governance and readiness of project documentation and SDD artifacts in the current workspace. Source code is not required." />
     <p class="qr-section-desc" data-testid="document-review-scope"><strong>Evidence scope:</strong> Project documentation / SDD artifacts. This review does not assess source implementation or runtime behavior.</p>
 
     @{ var sharedEvidence = SharedEvidence; }
@@ -263,7 +275,7 @@
             var selectedReadiness = SelectedReadiness;
             var readinessSummary = QualityReviewPackReadiness.Summarize(selectedReadiness);
             <!-- ── Readiness + run bar ──────────────────────────────────── -->
-            <section class="qr-run-bar" aria-labelledby="qr-readiness-title" data-testid="qr-readiness-card">
+            <Details Summary="Review pack readiness and expected limitations" Quiet="true" Class="qr-run-bar" data-testid="qr-readiness-card">
                 <div class="qr-run-summary-section">
                     <h2 class="qr-run-title" id="qr-readiness-title"><span class="qr-step-badge">3</span> Review readiness</h2>
                     <span class="qr-run-details" data-testid="qr-run-summary">@RunSummaryText</span>
@@ -318,16 +330,7 @@
                         }
                     }
                 </div>
-                <div class="qr-run-action">
-                    <PrimaryButton OnClick="RunReview" Disabled="@CannotRun">
-                        @if (_running) { <span aria-busy="true"><span class="loading-spinner" aria-hidden="true"></span>Running…</span> } else { <span>Run Document Quality Review</span> }
-                    </PrimaryButton>
-                    @if (CannotRun && !_running)
-                    {
-                        <span class="qr-run-blocked" role="status" data-testid="qr-run-disabled-reason">@RunDisabledReason</span>
-                    }
-                </div>
-            </section>
+            </Details>
         }
     </div>
 
@@ -798,6 +801,8 @@
     }
 
 </div>
+    </ChildContent>
+</ReviewPage>
 
 @code {
     private string _constitutionText = string.Empty;
@@ -1197,6 +1202,13 @@
     private BirkNext.Web.Services.Explorers.ArtifactPackSummary? ReviewPack => _roleStates.Values.Select(s => s.HasPacks ? s.PackSummary : null).FirstOrDefault(p => p is not null);
 
     private bool SelectionRequired => _roleStates.Values.Any(s => s.Status == BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.SelectionRequired);
+
+    private IReadOnlyList<string> ReviewEvidence => ArtifactRoles.Where(r => !string.IsNullOrWhiteSpace(ArtifactText(r.Role)))
+        .Select(r => r.Label).ToList();
+
+    private IReadOnlyList<BirkNext.Reviews.ReviewFinding>? SharedFindings => _report is null ? null
+        : QualityReviewFindings.Findings(GetTopIssues(int.MaxValue).Select(issue => new QualityReviewFindings.FindingInput(
+            issue.LogicalId, issue.Title, issue.Severity, string.Join(", ", issue.SourcePacks), issue.Description, issue.Fix, issue.SourcePacks)));
 
     /// <summary>Run needs at least one selected pack whose inputs let it run (Ready or Partial); Blocked packs never run.</summary>
     private bool CannotRun => _running || !AnyArtifactLoaded || SelectionRequired || !SelectedReadiness.Any(r => r.IsRunnable);

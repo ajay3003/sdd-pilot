@@ -4,6 +4,19 @@
    Ankrene her er bokstavelige: Documentation Health og veiledningstestene leser denne filen. *@
 @using BirkNext.Web.Services
 
+<section id="howto-document-quality-review" class="ug-section ug-topic" data-topic="howto-document-quality-review" aria-labelledby="howto-document-quality-review-title">
+    <h2 id="howto-document-quality-review-title" class="ug-section-title" tabindex="-1">Slik går du gjennom dokumentkvalitet</h2>
+    <GuideArticleMeta Topic="howto-document-quality-review" />
+    <Card Title="Dokumentgjennomgang" HeadingLevel="3" Icon="IconName.FileText" Color="UiColor.Info" Class="ug-howto-card" data-testid="guide-howto-document-quality">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Kontroller dokumentgrunnlaget" Where="Dokumentkvalitet" WhereHref="/quality/document">Se hvilke prosjektartefakter som finnes, og hvilke dokumenter hver valgt gjennomgangspakke leser. Tilgjengelig betyr ikke vurdert.</Step>
+            <Step Title="Velg pakkene som passer" Result="Pakkene viser om de kan kjøres, og hva som mangler.">En begrensning betyr at bare deler av dokumentgrunnlaget kan vurderes. En blokkert pakke kan ikke kjøres før det viste grunnlaget er valgt eller lagt til.</Step>
+            <Step Title="Kjør gjennomgangen" Where="Handlingen Run review">Resultatet viser oppsummering og funn fra samme gjennomgang. Alvorlige funn setter status til «Not ready»; Run er fortsatt tilgjengelig for å kontrollere en retting.</Step>
+            <Step Title="Undersøk dokumentasjonen og bevisene" Result="Detaljene viser hvilken pakke og hvilke dokumenter som ga hvert funn.">Åpne pakkene for detaljer. Registrer en menneskelig vurdering separat; den endrer ikke resultatet fra regelen.</Step>
+        </StepList>
+    </Card>
+</section>
+
 <section id="how-to-manual-test" class="ug-section ug-topic" data-topic="how-to-manual-test" aria-labelledby="how-to-manual-test-title">
     <h2 id="how-to-manual-test-title" class="ug-section-title" tabindex="-1">Slik tester du manuelt</h2>
     <GuideArticleMeta Topic="how-to-manual-test" />

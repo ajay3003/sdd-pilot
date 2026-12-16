@@ -445,6 +445,31 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
     }
 
     [Fact]
+    public void SharedReviewPage_UsesTheCanonicalFindingsAndKeepsRunEnabledForHighFindings()
+    {
+        SeedProjectA();
+        _resolver.SetSelectedProject("project-a");
+        var qa = new QaAuditReport
+        {
+            Findings = [new() { RuleCode = "PP-02", Title = "Clear requirements", Severity = QaSeverity.Critical, Category = QaCategory.Constitution }],
+        };
+        _qualityReview.SetReport(MakeReport(new QualityReviewPackResult
+        {
+            PackId = "qa-auditor", PackName = "QA Auditor", Score = 20, Critical = 1, QaAudit = qa,
+        }));
+
+        var cut = Render<QualityReview>();
+        ClickRun(cut);
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("[data-testid=qr-summary-state]").TextContent.Should().Contain("Not ready");
+            cut.Find("[data-testid=qr-findings]").TextContent.Should().Contain("Clear requirements");
+            cut.Find("[data-testid=qr-run]").HasAttribute("disabled").Should().BeFalse("a finding is reviewed by running again");
+        });
+    }
+
+    [Fact]
     public void OverallSummary_ThirtyThreePercent_RendersAsTextOnly()
     {
         // Score of 33% should render as partial progress, not full circle
