@@ -94,12 +94,9 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
         var remote = CreateLocalRepository();
         var mainBefore = Git(_root, "--git-dir", remote, "rev-parse", "main");
         await _fixture.Context.AddInitScriptAsync($$"""
-            if (!sessionStorage.getItem('he-journey-seeded')) {
-              localStorage.setItem('{{SettingsKey}}', JSON.stringify({ activeProfileId: 'he-m2lb-qa', profiles: [
-                { id: 'he-m2lb-qa', name: 'M2LB QA (stand-in)', environmentType: 'QA', targetUrl: 'https://m2lb-qa.example.test/', restBaseUrl: 'https://m2lb-qa-api.example.test/',
-                  authentication: { requiresAuthentication: false, authenticationType: 'None' }, integrations: [] }] }));
-              sessionStorage.setItem('he-journey-seeded', '1');
-            }
+            localStorage.setItem('{{SettingsKey}}', JSON.stringify({ activeProfileId: 'he-m2lb-qa', profiles: [
+              { id: 'he-m2lb-qa', name: 'M2LB QA (stand-in)', environmentType: 'QA', targetUrl: 'https://m2lb-qa.example.test/', restBaseUrl: 'https://m2lb-qa-api.example.test/',
+                authentication: { requiresAuthentication: false, authenticationType: 'None' }, integrations: [] }] }));
             """);
         var page = await _fixture.Context.NewPageAsync();
         await page.SetViewportSizeAsync(1440, 900);

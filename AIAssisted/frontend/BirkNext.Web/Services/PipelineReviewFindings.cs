@@ -50,6 +50,9 @@ public static class PipelineReviewFindings
         bool VisiblePipeline(string? id) => !string.IsNullOrWhiteSpace(id) && !hidden.Contains(id) && !Prod(id);
         var pipelines = sourcePipelines.Where(p => VisiblePipeline(p.Id)).Select(p => p with { Environments = [.. p.Environments.Where(e => !Prod(e))] }).ToList();
         var pipelineIds = pipelines.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Security-check lines carry the pipeline's display name (ctx.Name), while the review rows above carry IDs. Keep only
+        // lines belonging to the visible pipelines, using both identifiers where a pipeline happens to use its ID as its name.
+        var visiblePipelineNames = pipelines.SelectMany(p => new[] { p.Id, p.Name }).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var deployments = result.Deployments.Where(d => d.EnvironmentKind != BirkNext.SourceDomains.SourceEnvironmentKind.Production
             && !Prod(d.Environment) && VisiblePipeline(d.Pipeline)).ToList();
         var deploymentIds = deployments.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -64,7 +67,7 @@ public static class PipelineReviewFindings
         var matrix = result.TestMatrix with { Columns = columns, Rows = [.. result.TestMatrix.Rows.Select(r => r with { Cells = r.Cells.Where(c => columns.Contains(c.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(c => c.Key, c => c.Value) })], Notes = [.. result.TestMatrix.Notes.Where(n => !Prod(n))] };
         var checks = result.SecurityChecks.Select(c =>
         {
-            var lines = c.Lines.Where(l => !Prod(l.Environment) && !Prod(l.File) && pipelineIds.Contains(l.Pipeline)).ToList();
+            var lines = c.Lines.Where(l => !Prod(l.Environment) && !Prod(l.File) && !Prod(l.Pipeline) && visiblePipelineNames.Contains(l.Pipeline)).ToList();
             var judged = lines.Where(l => l.Result != PipelineCheckResult.NotApplicable).ToList();
             var state = judged.Any(l => l.Result == PipelineCheckResult.Fail) ? PipelineCheckResult.Fail
                 : judged.Any(l => l.Result == PipelineCheckResult.Pass) ? PipelineCheckResult.Pass : PipelineCheckResult.NotFound;

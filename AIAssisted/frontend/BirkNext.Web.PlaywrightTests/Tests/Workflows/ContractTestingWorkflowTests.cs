@@ -43,7 +43,7 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
         await page.GetByTestId("ct-import-url-mode").CheckAsync();
         await page.GetByTestId("ct-import-url").FillAsync(url);
         await page.GetByTestId("ct-import-name").FillAsync(name);
-        await page.GetByTestId("ct-import-submit").ClickAsync();
+        await page.GetByTestId("ct-import-submit").ClickAsync(new() { NoWaitAfter = true });
         await page.GetByTestId("ct-detail").WaitForAsync(new() { Timeout = 60000 });
         await Assertions.Expect(page.GetByTestId("ct-detail")).ToContainTextAsync(name, new() { Timeout = 30000 });
         output.WriteLine($"imported {name}: {await page.GetByTestId("ct-version-source").InnerTextAsync()} · {await page.GetByTestId("ct-parse").InnerTextAsync()} · {await page.GetByTestId("ct-validation-depth").InnerTextAsync()}");
@@ -53,12 +53,20 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
     /// <summary>Binds the contract's endpoint (GraphQL path when given) with no authentication.</summary>
     private async Task BindAsync(IPage page, string? graphQlPath)
     {
+        output.WriteLine($"Target Environment: {await page.GetByTestId("context-bar-environment-trigger").InnerTextAsync()}; contract page missing-environment blocks: {await page.GetByTestId("ct-env-missing").CountAsync()}");
         var panel = page.GetByTestId("cep");
         if (await panel.GetAttributeAsync("open") is null) await panel.EvaluateAsync("element => { element.open = true; }");
         if (graphQlPath is not null) await page.GetByTestId("cep-graphql-path").FillAsync(graphQlPath);
         await page.GetByTestId("cep-auth").SelectOptionAsync("None");
-        await page.GetByTestId("cep-save").ClickAsync(new() { NoWaitAfter = true });
-        await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).WaitForAsync(new() { Timeout = 30000 });
+        var save = page.GetByTestId("cep-save");
+        await save.ClickAsync(new() { NoWaitAfter = true });
+        await Assertions.Expect(save).ToBeEnabledAsync(new() { Timeout = 60000 });
+        try { await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).WaitForAsync(new() { Timeout = 30000 }); }
+        catch (TimeoutException)
+        {
+            output.WriteLine("endpoint panel after save: " + await panel.InnerTextAsync());
+            throw;
+        }
         output.WriteLine("binding: " + await page.GetByTestId("cep-summary").InnerTextAsync() + " · " + await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).InnerTextAsync());
         await Assertions.Expect(page.GetByTestId("cep-error")).ToHaveCountAsync(0);
     }

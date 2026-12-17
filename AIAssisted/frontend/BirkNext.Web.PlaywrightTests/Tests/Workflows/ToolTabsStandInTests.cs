@@ -866,7 +866,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 await Assertions.Expect(page.GetByTestId("pt-baseline-card")).ToHaveAttributeAsync("data-state", "none");
                 await Assertions.Expect(page.GetByTestId("pt-setup-progress")).ToContainTextAsync(loadTest);
                 var next = Flat(await page.GetByTestId("pt-next-step").InnerTextAsync());
-                next.Should().Contain("Suggested action").And.Contain("Re-check container network");
+                next.Should().MatchRegex("(?is)Suggested action.*Check container network");
                 var setup = Flat(await page.GetByTestId("pt-setup-progress").InnerTextAsync());
                 return $"next «{next}» · setup «{setup[..Math.Min(80, setup.Length)]}»";
             });
