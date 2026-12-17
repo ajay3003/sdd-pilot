@@ -600,12 +600,13 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 await page.GetByTestId("ct-import-url-mode").CheckAsync();
                 await page.GetByTestId("ct-import-url").FillAsync($"{api.Url}/openapi.json");
                 await page.GetByTestId("ct-import-name").FillAsync(name);
-                await page.GetByTestId("ct-import-submit").ClickAsync();
+                await page.GetByTestId("ct-import-submit").ClickAsync(new() { NoWaitAfter = true });
                 await Assertions.Expect(page.GetByTestId("ct-detail")).ToContainTextAsync(name, new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("ct-parse")).ToBeVisibleAsync(new() { Timeout = 30000 });
                 contract = new Uri(page.Url).Query.TrimStart('?').Split('&').First(p => p.StartsWith("contract=", StringComparison.Ordinal))["contract=".Length..];
                 var environmentPanel = page.GetByTestId("cep");
                 if (await environmentPanel.GetAttributeAsync("open") is null) await environmentPanel.EvaluateAsync("element => { element.open = true; }");
-                await page.GetByTestId("cep-auth").SelectOptionAsync("None");
+                await Assertions.Expect(page.GetByTestId("cep-save")).ToBeVisibleAsync(new() { Timeout = 30000 });
                 await page.GetByTestId("cep-save").ClickAsync(new() { NoWaitAfter = true });
                 await page.GetByTestId("cep-message").Or(page.GetByTestId("cep-error")).First.WaitForAsync(new() { Timeout = 30000 });
                 await Assertions.Expect(page.GetByTestId("cep-error")).ToHaveCountAsync(0);

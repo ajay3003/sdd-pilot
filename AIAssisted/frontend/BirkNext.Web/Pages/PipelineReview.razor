@@ -376,9 +376,13 @@
         return Task.CompletedTask;
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnParametersSet()
     {
         _pageView = ViewParam == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId ? ViewParam : "review";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
         _gitHubCode = await GitHubCodeProvider.ActiveAsync(Services);
         // Pipelines are source evidence: they are reviewed from the current source snapshot with or without a Target Environment.
         _profile = (await ContextFactory.GetActiveContextAsync()).ActiveProfileOrNull;
