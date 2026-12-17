@@ -127,7 +127,7 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "pipe-security.png"), FullPage = true });
 
             // 5. Pipeline Review → Testplans: record, then nothing new on a second click.
-            await page.Locator("[data-testid=pr-tabs] a[href='/pipeline-review?view=testplans']").ClickAsync();
+            await page.GetByTestId("pr-extra-testplans").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("pipeline-review\\?view=testplans"), new() { Timeout = 60000 });
             var plan = page.Locator("[data-testid=prt-plan]", new() { HasText = "Sikkerhetsskanning i pipelines" });
             await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });

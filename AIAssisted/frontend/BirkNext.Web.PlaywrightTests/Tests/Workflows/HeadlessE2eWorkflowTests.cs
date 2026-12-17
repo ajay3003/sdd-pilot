@@ -117,7 +117,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             settingsBefore = await (await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings", new() { Headers = ApiHeaders })).TextAsync();
             var savedSettings = JsonSerializer.Deserialize<HeadlessE2eSettingsView>(settingsBefore, Web)
                 ?? throw new InvalidOperationException("Headless E2E settings were not returned by the local stand-in.");
-            var identities = savedSettings.Identities.Where(i => !i.Primary)
+            var identities = savedSettings.Identities.Where(i => !i.Primary && i.Name != "testbruker-begrenset")
                 .Select(i => new HeadlessE2eIdentityInput(i.Name, i.Account))
                 .Append(new HeadlessE2eIdentityInput("testbruker-begrenset", "testbruker-begrenset@example.test"))
                 .ToArray();
@@ -126,7 +126,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             var configured = await page.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings",
                 new() { Headers = new Dictionary<string, string>(ApiHeaders) { ["Content-Type"] = "application/json" },
                     DataString = JsonSerializer.Serialize(configuredSettings, Web) });
-            configured.Status.Should().Be(200, "the journey configures its fake sign-in identity without a secret");
+            configured.Status.Should().Be(200, "the journey configures its fake sign-in identity without a secret; response: {0}", await configured.TextAsync());
             var linkResponse = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/git-sources/test-automation", new() { Headers = ApiHeaders });
             linkBefore = linkResponse.Status == 200 ? await linkResponse.TextAsync() : null;
 
