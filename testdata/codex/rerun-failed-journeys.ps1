@@ -1,7 +1,8 @@
 param(
     [string]$FirstOutDir = (Join-Path $env:TEMP 'birknext-wf-journeys-batchA'),
     [string]$SecondOutDir = (Join-Path $env:TEMP 'birknext-wf-journeys-batchB'),
-    [string]$OutDir = (Join-Path $env:TEMP ('birknext-wf-journeys-serial-' + [guid]::NewGuid().ToString('N')))
+    [string]$OutDir = (Join-Path $env:TEMP ('birknext-wf-journeys-serial-' + [guid]::NewGuid().ToString('N'))),
+    [switch]$FreshPublish
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,16 +13,20 @@ $runLogs = Join-Path $env:TEMP 'birknext-wf-journeys-serial-rerun-logs'
 $stopFile = Join-Path $env:TEMP ('birknext-journeys-awake-' + [guid]::NewGuid().ToString('N') + '.stop')
 New-Item -ItemType Directory -Force $runLogs | Out-Null
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-# Reuse the already-published local app from Batch A, excluding its old file-backed state.
-# The earlier batch directory can contain a protected local-session folder, so the rerun gets fresh App_Data.
-foreach ($part in @('api', 'web')) {
-    $source = Join-Path $FirstOutDir $part
-    $destination = Join-Path $OutDir $part
-    if (-not (Test-Path (Join-Path $source $(if ($part -eq 'api') { 'BirkNext.Api.dll' } else { 'wwwroot\index.html' })))) {
-        throw "The previous batch's published $part app is missing at $source."
+if (-not $FreshPublish) {
+    # Reuse the already-published local app from Batch A, excluding its old file-backed state.
+    # The earlier batch directory can contain a protected local-session folder, so the rerun gets fresh App_Data.
+    foreach ($part in @('api', 'web')) {
+        $source = Join-Path $FirstOutDir $part
+        $destination = Join-Path $OutDir $part
+        if (-not (Test-Path (Join-Path $source $(if ($part -eq 'api') { 'BirkNext.Api.dll' } else { 'wwwroot\index.html' })))) {
+            throw "The previous batch's published $part app is missing at $source."
+        }
+        robocopy $source $destination /E /XD App_Data /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "Copying the published $part app failed (robocopy $LASTEXITCODE)." }
     }
-    robocopy $source $destination /E /XD App_Data /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "Copying the published $part app failed (robocopy $LASTEXITCODE)." }
+} else {
+    Write-Host 'Fresh API/web publish enabled for this serial rerun.'
 }
 $awake = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'keep-awake.ps1'), '-StopFile', $stopFile
@@ -47,9 +52,9 @@ try {
         $runnerParams = @{
             OutDir = $OutDir
             Database = ("birknext_wf_codex_r{0:D2}" -f ($i + 1))
-            NoPublish = $true
             Classes = @($journey.Name)
         }
+        if (-not ($FreshPublish -and $i -eq 0)) { $runnerParams.NoPublish = $true }
         if ($journey.Frontend) { $runnerParams.FrontendQuality = $true }
         if ($journey.Performance) { $runnerParams.Performance = $true }
 
