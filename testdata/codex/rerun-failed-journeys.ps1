@@ -3,7 +3,7 @@ param(
     [string]$SecondOutDir = (Join-Path $env:TEMP 'birknext-wf-journeys-batchB'),
     [string]$OutDir = (Join-Path $env:TEMP ('birknext-wf-journeys-serial-' + [guid]::NewGuid().ToString('N'))),
     [string]$PublishedOutDir = '',
-    [string[]]$JourneyNames = @(),
+    [string]$JourneyNames = '',
     [switch]$FreshPublish
 )
 
@@ -46,10 +46,11 @@ $journeys = @(
     @{ Name = 'FrontendQualityReviewWorkflowTests'; Batch = 'A'; Frontend = $true; Performance = $false },
     @{ Name = 'PerformanceTestReviewWorkflowTests'; Batch = 'B'; Frontend = $false; Performance = $true }
 )
-if ($JourneyNames.Count -gt 0) {
-    $unknown = $JourneyNames | Where-Object { $_ -notin $journeys.Name }
+if ($JourneyNames) {
+    $requestedNames = @($JourneyNames -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $unknown = $requestedNames | Where-Object { $_ -notin $journeys.Name }
     if ($unknown) { throw "Unknown journey name: $($unknown -join ', '). Known: $($journeys.Name -join ', ')" }
-    $journeys = @($journeys | Where-Object { $_.Name -in $JourneyNames })
+    $journeys = @($journeys | Where-Object { $_.Name -in $requestedNames })
 }
 $databaseRunId = [guid]::NewGuid().ToString('N').Substring(0, 8)
 
