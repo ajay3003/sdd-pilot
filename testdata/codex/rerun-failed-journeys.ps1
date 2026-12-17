@@ -2,6 +2,8 @@ param(
     [string]$FirstOutDir = (Join-Path $env:TEMP 'birknext-wf-journeys-batchA'),
     [string]$SecondOutDir = (Join-Path $env:TEMP 'birknext-wf-journeys-batchB'),
     [string]$OutDir = (Join-Path $env:TEMP ('birknext-wf-journeys-serial-' + [guid]::NewGuid().ToString('N'))),
+    [string]$PublishedOutDir = '',
+    [string[]]$JourneyNames = @(),
     [switch]$FreshPublish
 )
 
@@ -16,8 +18,9 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 if (-not $FreshPublish) {
     # Reuse the already-published local app from Batch A, excluding its old file-backed state.
     # The earlier batch directory can contain a protected local-session folder, so the rerun gets fresh App_Data.
+    $publishedRoot = if ($PublishedOutDir) { (Resolve-Path $PublishedOutDir).Path } else { $FirstOutDir }
     foreach ($part in @('api', 'web')) {
-        $source = Join-Path $FirstOutDir $part
+        $source = Join-Path $publishedRoot $part
         $destination = Join-Path $OutDir $part
         if (-not (Test-Path (Join-Path $source $(if ($part -eq 'api') { 'BirkNext.Api.dll' } else { 'wwwroot\index.html' })))) {
             throw "The previous batch's published $part app is missing at $source."
@@ -43,6 +46,12 @@ $journeys = @(
     @{ Name = 'FrontendQualityReviewWorkflowTests'; Batch = 'A'; Frontend = $true; Performance = $false },
     @{ Name = 'PerformanceTestReviewWorkflowTests'; Batch = 'B'; Frontend = $false; Performance = $true }
 )
+if ($JourneyNames.Count -gt 0) {
+    $unknown = $JourneyNames | Where-Object { $_ -notin $journeys.Name }
+    if ($unknown) { throw "Unknown journey name: $($unknown -join ', '). Known: $($journeys.Name -join ', ')" }
+    $journeys = @($journeys | Where-Object { $_.Name -in $JourneyNames })
+}
+$databaseRunId = [guid]::NewGuid().ToString('N').Substring(0, 8)
 
 $overall = 0
 try {
@@ -51,7 +60,7 @@ try {
         $log = Join-Path $runLogs ("{0:D2}-{1}.log" -f ($i + 1), $journey.Name)
         $runnerParams = @{
             OutDir = $OutDir
-            Database = ("birknext_wf_codex_r{0:D2}" -f ($i + 1))
+            Database = ("birknext_wf_codex_{0}_r{1:D2}" -f $databaseRunId, ($i + 1))
             Classes = @($journey.Name)
         }
         if (-not ($FreshPublish -and $i -eq 0)) { $runnerParams.NoPublish = $true }

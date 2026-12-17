@@ -230,6 +230,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(page.GetByTestId("context-bar-environment-trigger")).ToContainTextAsync("M2LB QA (stand-in)", new() { Timeout = 120000 });
                 var card = page.GetByTestId("he-readiness-card");
                 await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
+                await card.GetByTestId("he-readiness-card-toggle").ClickAsync();
                 var items = card.GetByTestId("he-readiness-card-items").Locator("li");
                 var differs = items.Filter(new() { HasText = "Lagret QA-miljø er et annet" });
                 if (await differs.CountAsync() > 0) await differs.GetByTestId("he-readiness-card-fix-action").ClickAsync(); // an earlier saved one: only on request
