@@ -1,6 +1,6 @@
 # Full Playwright workflow run - manual repeat guide
 
-Updated: 2026-12-17 17:14:23 +01:00
+Updated: 2026-12-17 17:38:47 +01:00
 
 ## Run setup
 
@@ -9,8 +9,9 @@ Updated: 2026-12-17 17:14:23 +01:00
 - Execution: isolated local API and web instances, independent databases, and local stand-ins. No real QA or external identity/provider service is called.
 - Sleep handling: system sleep is temporarily held off while the batches run; the helper restores normal sleep when both batches exit.
 - Manual use: follow each class summary and complete its ordered JourneySteps checklist with synthetic accounts and local stand-ins.
-- Run note: the initial parallel batches produced 102 cases: 62 passed, 9 failed, 31 skipped. Batch A/B overlapped and competed for CPU, so the recorded timeouts must be checked in a serial rerun before treating them as product defects.
-- Opt-in note: Frontend Quality and Performance were skipped because the batch launcher omitted `-FrontendQuality` and `-Performance`. The runner has local stand-ins for both; the corrected launcher now passes both switches.
+- Run note: the initial parallel batches produced 102 cases: 62 passed, 9 failed, 31 skipped. Batch A/B overlapped and competed for CPU. The serial post-push rerun of all nine affected journeys finished with 22 cases passed, 0 failed, and 0 skipped.
+- Why Frontend Quality and Performance were not enabled in the initial batch: `run-batch.ps1` omitted `-FrontendQuality` and `-Performance`. The runner only starts each local stand-in and sets its target URL when the matching switch is supplied, while the browser journeys require those URLs and skip when they are absent. The corrected launcher passes both switches. Both standalone journeys and their Tool Tabs workflows now pass against local stand-ins.
+- Contract Testing rerun finding: the embedded page reloaded its full data set on every parent parameter pass. API Review readiness updates rerender the parent, creating a repeated-load loop. The page now skips unchanged route/target parameters and keeps explicit reloads and route changes; the affected Contract Testing and Tool Views journeys pass.
 
 ## Batch A
 
@@ -33,9 +34,9 @@ Updated: 2026-12-17 17:14:23 +01:00
 | ExplorerTextCoverageWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | FindingDecisionsRealM2lbTests | Skipped | 1 total; 0 failed; 1 skipped |
 | FrontendCapabilitiesWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
-| FrontendQualityReviewWorkflowTests | Skipped | 1 total; 0 failed; 1 skipped |
+| FrontendQualityReviewWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | GatewayReviewWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
-| HeadlessE2eWorkflowTests | Failed | 3 total; 1 failed; 0 skipped |
+| HeadlessE2eWorkflowTests | Passed | 3 total; 0 failed; 0 skipped |
 | InfrastructureReviewWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | InfrastructureWorkspaceWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | IntegrationCatalogSeedWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
@@ -338,7 +339,7 @@ Critical E2E end to end with the REAL Browser Companion extension and the isolat
 
 ### FrontendQualityReviewWorkflowTests
 
-**Run status:** Skipped - 1 total; 0 failed; 1 skipped.
+**Run status:** Passed - 1 total; 0 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchA\logs\tests-FrontendQualityReviewWorkflowTests.log`
 
 **Test method(s):**
@@ -374,7 +375,7 @@ Frontend Quality Review end to end against a local stand-in website (frontend-ta
 
 ### HeadlessE2eWorkflowTests
 
-**Run status:** Failed - 3 total; 1 failed; 0 skipped.
+**Run status:** Passed - 3 total; 0 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchA\logs\tests-HeadlessE2eWorkflowTests.log`
 
 **Test method(s):**
@@ -662,7 +663,7 @@ Manual Testing, end to end on the test's own synthetic project: discover scenari
 | NavigationWorkflowTests | Passed | 2 total; 0 failed; 0 skipped |
 | NewTestPlanFromTemplateWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | PerformanceTestplansWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
-| PerformanceTestReviewWorkflowTests | Skipped | 1 total; 0 failed; 1 skipped |
+| PerformanceTestReviewWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | PipelineReviewSecurityWorkflowTests | Passed | 2 total; 0 failed; 0 skipped |
 | ProjectEvidenceWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ProjectSourcesWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
@@ -690,7 +691,7 @@ Manual Testing, end to end on the test's own synthetic project: discover scenari
 | ToolReadinessWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ToolTabsRealM2lbTests | Skipped | 4 total; 0 failed; 4 skipped |
 | ToolTabsStandInTests | Passed | 6 total; 0 failed; 0 skipped |
-| ToolViewsWorkflowTests | Failed | 1 total; 1 failed; 0 skipped |
+| ToolViewsWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 
 ### MessagingReviewWorkflowTests
 
@@ -761,7 +762,7 @@ All Modules is the complete catalog and every workspace view only a preference: 
 
 ### PerformanceTestReviewWorkflowTests
 
-**Run status:** Skipped - 1 total; 0 failed; 1 skipped.
+**Run status:** Passed - 1 total; 0 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchB\logs\tests-PerformanceTestReviewWorkflowTests.log`
 
 **Test method(s):**
@@ -1349,7 +1350,7 @@ Test Data redesign (2026-12-06) end to end, as a tester uses it with the built-i
 
 ### ToolViewsWorkflowTests
 
-**Run status:** Failed - 1 total; 1 failed; 0 skipped.
+**Run status:** Passed - 1 total; 0 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchB\logs\tests-ToolViewsWorkflowTests.log`
 
 **Test method(s):**
