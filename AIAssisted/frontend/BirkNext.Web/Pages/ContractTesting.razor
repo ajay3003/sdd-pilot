@@ -205,7 +205,13 @@
 
 @code {
     [Parameter] public EventCallback<ReadinessReport> ReadinessChanged { get; set; }
+    [Parameter] public string? ActiveTargetKey { get; set; }
     private string? _publishedReadinessKey;
+    private ContractPageParameters? _loadedParameters;
+
+    private sealed record ContractPageParameters(
+        string? ContractKey, int? Version, string? View, Guid? Test, int? From, bool? Import, string? Mode,
+        string? Project, string? Keys, Guid? Snapshot, string? File, string? Operation, string? ActiveTargetKey);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -747,6 +753,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        var parameters = new ContractPageParameters(ContractKey, VersionQuery, ViewQuery, TestId, FromQuery, ImportQuery,
+            ModeQuery, Project, KeysQuery, SnapshotQuery, FileQuery, OperationQuery, ActiveTargetKey);
+        if (_loadedParameters == parameters) return;
+        _loadedParameters = parameters;
+
         _loading = true; _error = null;
         if (Api is not { } api) { _error = "Contract Testing is not available in this host."; _loading = false; return; }
         if (_projects is null) (_projects, _) = await api.ProjectsAsync();
@@ -816,7 +827,11 @@
         if (id == TestId) await ReloadAsync();
         else Go(Link(view: "tests", test: id));
     }
-    private async Task ReloadAsync() => await OnParametersSetAsync();
+    private async Task ReloadAsync()
+    {
+        _loadedParameters = null;
+        await OnParametersSetAsync();
+    }
 
     private async Task PickFile(InputFileChangeEventArgs e)
     {

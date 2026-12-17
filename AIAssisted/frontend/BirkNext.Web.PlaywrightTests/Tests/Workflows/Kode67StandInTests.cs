@@ -124,7 +124,7 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
         async Task OpenAutomatedTestplansAsync()
         {
             await GoAsync(page, "api-quality-review");
-            await page.GetByTestId("aqr-extra-testplans").ClickAsync(new() { Timeout = 120000 });
+            await page.GetByTestId("aqr-extra-testplaner").ClickAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("aqr-testplans")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("atp-plan").First).ToBeVisibleAsync(new() { Timeout = 120000 });
         }

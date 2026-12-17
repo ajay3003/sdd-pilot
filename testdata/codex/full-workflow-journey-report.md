@@ -1,6 +1,6 @@
 # Full Playwright workflow run - manual repeat guide
 
-Updated: 2026-12-17 14:32:24 +01:00
+Updated: 2026-12-17 16:15:21 +01:00
 
 ## Run setup
 
@@ -9,8 +9,9 @@ Updated: 2026-12-17 14:32:24 +01:00
 - Execution: isolated local API and web instances, independent databases, and local stand-ins. No real QA or external identity/provider service is called.
 - Sleep handling: system sleep is temporarily held off while the batches run; the helper restores normal sleep when both batches exit.
 - Manual use: follow each class summary and complete its ordered JourneySteps checklist with synthetic accounts and local stand-ins.
-- Run note: the initial parallel batches produced 102 cases: 62 passed, 9 failed, 31 skipped. Batch A/B overlapped and competed for CPU, so the recorded timeouts must be checked in a serial rerun before treating them as product defects.
-- Opt-in note: Frontend Quality and Performance were skipped because the batch launcher omitted `-FrontendQuality` and `-Performance`. The runner has local stand-ins for both; the corrected launcher now passes both switches.
+- Run note: the initial parallel batches produced 102 cases: 62 passed, 9 failed, 31 skipped. Batch A/B overlapped and competed for CPU. Serial reruns confirmed one infrastructure timeout (Project Evidence passed), and exposed a repeated-load defect in the embedded Contract Testing view.
+- Why Frontend Quality and Performance were not enabled in the initial batch: `run-batch.ps1` did not pass `-FrontendQuality` or `-Performance`. The runner starts the local target and exports the target URL only when each switch is present; the browser journeys require those variables and are skipped otherwise. The launcher now passes both switches. In the serial `ToolTabsStandInTests` rerun, the Frontend Quality and Performance journeys both passed against local stand-ins. Their standalone workflow classes remain to be rerun.
+- Serial rerun progress: AQR Real Calls improved from 2 failures to 1; Project Evidence passed; Tool Tabs had 5/6 cases pass, with Contract Testing still failing. Tool Views was stopped after confirming the same repeated Contract Testing requests. The guard fix is committed with this report; affected journeys are to be rerun after push.
 
 ## Batch A
 
@@ -19,7 +20,7 @@ Updated: 2026-12-17 14:32:24 +01:00
 | RealM2lbManualTestingTests | Passed | 1 total; 0 failed; 0 skipped |
 | ApiQualityReviewWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ApiReviewCheckedWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
-| AqrRealCallsWorkflowTests | Failed | 7 total; 2 failed; 0 skipped |
+| AqrRealCallsWorkflowTests | Failed | 7 total; 1 failed; 0 skipped |
 | AqrUs52881RunWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | AutomatedTestplanToolWorkflowTests | Passed | 2 total; 0 failed; 0 skipped |
 | AzureDevOpsTransferWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
@@ -107,7 +108,7 @@ API Quality Review end to end against a local stand-in API (ApiStandIn; nothing 
 
 ### AqrRealCallsWorkflowTests
 
-**Run status:** Failed - 7 total; 2 failed; 0 skipped.
+**Run status:** Failed - 7 total; 1 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchA\logs\tests-AqrRealCallsWorkflowTests.log`
 
 **Test method(s):**
@@ -664,7 +665,7 @@ Manual Testing, end to end on the test's own synthetic project: discover scenari
 | PerformanceTestplansWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | PerformanceTestReviewWorkflowTests | Skipped | 1 total; 0 failed; 1 skipped |
 | PipelineReviewSecurityWorkflowTests | Passed | 2 total; 0 failed; 0 skipped |
-| ProjectEvidenceWorkflowTests | Failed | 1 total; 1 failed; 0 skipped |
+| ProjectEvidenceWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ProjectSourcesWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | RealM2lbProjectSourcesTests | Skipped | 1 total; 0 failed; 1 skipped |
 | RecommendedWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
@@ -689,7 +690,7 @@ Manual Testing, end to end on the test's own synthetic project: discover scenari
 | TestPlanningSettingsWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ToolReadinessWorkflowTests | Passed | 1 total; 0 failed; 0 skipped |
 | ToolTabsRealM2lbTests | Skipped | 4 total; 0 failed; 4 skipped |
-| ToolTabsStandInTests | Failed | 6 total; 2 failed; 2 skipped |
+| ToolTabsStandInTests | Failed | 6 total; 1 failed; 0 skipped |
 | ToolViewsWorkflowTests | Failed | 1 total; 1 failed; 0 skipped |
 
 ### MessagingReviewWorkflowTests
@@ -792,7 +793,7 @@ Performance Test Review end to end with the real k6 engine (Podman) against a lo
 
 ### ProjectEvidenceWorkflowTests
 
-**Run status:** Failed - 1 total; 1 failed; 0 skipped.
+**Run status:** Passed - 1 total; 0 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchB\logs\tests-ProjectEvidenceWorkflowTests.log`
 
 **Test method(s):**
@@ -1273,7 +1274,7 @@ Test Data redesign (2026-12-06) end to end, as a tester uses it with the built-i
 
 ### ToolTabsStandInTests
 
-**Run status:** Failed - 6 total; 2 failed; 2 skipped.
+**Run status:** Failed - 6 total; 1 failed; 0 skipped.
 **Log:** `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-journeys-batchB\logs\tests-ToolTabsStandInTests.log`
 
 **Test method(s):**

@@ -448,7 +448,7 @@
     @if (_pageView == ContractChecks.ViewId)
     {
         @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing lives here; its own sub-view is ?cview=. *@
-        <BirkNext.Web.Pages.ContractTesting ReadinessChanged="OnContractReadinessChanged" />
+        <BirkNext.Web.Pages.ContractTesting ReadinessChanged="OnContractReadinessChanged" ActiveTargetKey="@ContractTargetKey" />
     }
     else if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
     {
@@ -1161,6 +1161,10 @@
         _contractTabReadiness = report;
         return Task.CompletedTask;
     }
+
+    private string? ContractTargetKey => _context is { } context
+        ? $"{context.ActiveProfileOrNull?.Id}|{context.TargetUrl}|{context.ActiveTargetError}"
+        : null;
 
     private Task OnRunAsReadinessChanged(ReadinessReport report)
     {

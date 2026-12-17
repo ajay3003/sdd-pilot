@@ -658,8 +658,12 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             await steps.RunAsync("«Godkjenn for kjøring» stays disabled with its reason until a child is marked for integration flows", async () =>
             {
                 var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
-                await card.GetByTestId("he-flow-problems-more").Locator("summary").ClickAsync();
-                await Assertions.Expect(card.GetByTestId("he-flow-problems")).ToContainTextAsync("integrasjonsflyter");
+                var problems = card.GetByTestId("he-flow-problems");
+                await Assertions.Expect(problems).ToBeVisibleAsync();
+                var why = problems.Locator("details > summary");
+                await Assertions.Expect(why).ToBeVisibleAsync();
+                await why.ClickAsync();
+                await Assertions.Expect(problems).ToContainTextAsync("integrasjonsflyter");
                 await card.Locator("[data-testid^='he-approve-by-']").FillAsync("Playwright");
                 await card.GetByTestId("he-confirm-creates-data").CheckAsync();
                 await Assertions.Expect(card.GetByTestId("he-approve")).ToBeDisabledAsync();

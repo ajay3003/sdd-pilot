@@ -314,6 +314,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         // After a reload the run and its request and response are still there (kept by the backend).
         await page.ReloadAsync();
         var again = page.Locator("[data-testid=atp-case][data-case=s1]");
+        await Assertions.Expect(again.GetByTestId("atp-case-result")).ToBeAttachedAsync(new() { Timeout = 60000 });
         await again.GetByTestId("atp-case-open").ClickAsync(new() { Timeout = 120000 });
         await Assertions.Expect(again.GetByTestId("atp-exchange")).ToContainTextAsync("/api/skole/12", new() { Timeout = 30000 });
         output.WriteLine($"requests answered by the stand-in: {string.Join(", ", _proxy.Seen.Distinct())}");

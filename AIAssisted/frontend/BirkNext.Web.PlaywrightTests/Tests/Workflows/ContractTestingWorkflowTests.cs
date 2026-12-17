@@ -55,6 +55,7 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
     private async Task BindAsync(IPage page, string? graphQlPath)
     {
         output.WriteLine($"Target Environment: {await page.GetByTestId("context-bar-environment-trigger").InnerTextAsync()}; contract page missing-environment blocks: {await page.GetByTestId("ct-env-missing").CountAsync()}");
+        await Assertions.Expect(page.GetByTestId("ct-page")).ToHaveAttributeAsync("aria-busy", "false", new() { Timeout = 120000 });
         var panel = page.GetByTestId("cep");
         if (await panel.GetAttributeAsync("open") is null) await panel.Locator("summary").ClickAsync();
         await Assertions.Expect(page.GetByTestId("cep-save")).ToBeVisibleAsync(new() { Timeout = 30000 });
