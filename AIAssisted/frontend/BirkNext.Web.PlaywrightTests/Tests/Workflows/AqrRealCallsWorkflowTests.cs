@@ -82,6 +82,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         _proxy.Session = true;
         var page = await OpenAsync(showAll: false);
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Review real calls", Exact = true })).ToBeVisibleAsync();
+        await page.GetByTestId("aqr-advanced-toggle").ClickAsync();
         // Groups start closed: only the REST and GraphQL headers show.
         await ExpectCount(page.GetByTestId("rcw-group"), 2);
         await ExpectCount(page.GetByTestId("rcw-subgroup"), 0);

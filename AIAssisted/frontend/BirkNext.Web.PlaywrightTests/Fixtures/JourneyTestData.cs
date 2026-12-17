@@ -13,6 +13,9 @@ public static class JourneyTestData
     public static string Folder()
     {
         if (Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } configured && Directory.Exists(configured)) return configured;
+        if (Environment.GetEnvironmentVariable("BIRKNEXT_REPOSITORY_ROOT") is { Length: > 0 } repository
+            && Directory.Exists(Path.Combine(repository, "AIAssisted", "testdata", "journeys")))
+            return Path.Combine(repository, "AIAssisted", "testdata", "journeys");
         foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
             for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)

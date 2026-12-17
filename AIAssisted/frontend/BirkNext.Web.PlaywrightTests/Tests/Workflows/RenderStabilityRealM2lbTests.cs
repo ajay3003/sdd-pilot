@@ -216,7 +216,7 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
             var pages = new (string Name, string Route, string Ready)[]
             {
                 ("Dependency Review", "dependency-review", "[data-testid=dr-landing], [data-testid=dr-result]"),
-                ("API Quality Review", "api-quality-review", "[data-testid=aqr-page-views]"),
+                ("API Quality Review", "api-quality-review", "[data-testid=aqr-extras]"),
                 ("API Quality Review › Contract checks", "api-quality-review?view=contracts", "[data-testid=ct-page][aria-busy=false]"),
                 ("Integration Quality Review", "integration-quality-review", "[data-testid=iqr-views], [data-testid=iqr-error]"),
                 ("Frontend Quality Review", "frontend-quality-review", ".fqr-page"),

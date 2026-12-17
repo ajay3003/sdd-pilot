@@ -56,7 +56,7 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
     {
         output.WriteLine($"Target Environment: {await page.GetByTestId("context-bar-environment-trigger").InnerTextAsync()}; contract page missing-environment blocks: {await page.GetByTestId("ct-env-missing").CountAsync()}");
         var panel = page.GetByTestId("cep");
-        if (await panel.GetAttributeAsync("open") is null) await panel.EvaluateAsync("element => { element.open = true; }");
+        if (await panel.GetAttributeAsync("open") is null) await panel.Locator("summary").ClickAsync();
         await Assertions.Expect(page.GetByTestId("cep-save")).ToBeVisibleAsync(new() { Timeout = 30000 });
         if (graphQlPath is not null) await page.GetByTestId("cep-graphql-path").FillAsync(graphQlPath);
         // A new contract binding is anonymous by default; the stand-in environment has no authentication.

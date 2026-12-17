@@ -62,20 +62,20 @@ public sealed class ToolViewsWorkflowTests(ITestOutputHelper output) : IAsyncLif
             await steps.RunAsync("FQR page views: Review is current", async () =>
             {
                 await GoAsync(page, "frontend-quality-review");
-                var views = page.GetByTestId("fqr-page-views");
+                var views = page.GetByTestId("fqr-extras");
                 await views.WaitForAsync(new() { Timeout = 120000 });
                 (await views.Locator("[data-key]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.key)")).Should().Equal(["review", "testplans"]);
                 await Assertions.Expect(views.Locator("[data-key=review]")).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.GetByTestId("fqr-testplans")).ToHaveCountAsync(0);
-                return "fqr-page-views = [review, testplans]; review current; no testplans panel";
+                return "fqr-extras tabs = [review, testplans]; review current; no testplans panel";
             });
 
             await steps.RunAsync("FQR ?view=testplans shows Automated testplans", async () =>
             {
-                await page.GetByTestId("fqr-page-views").Locator("[data-key=testplans]").ClickAsync();
+                await page.GetByTestId("fqr-extras").Locator("[data-key=testplans]").ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/frontend-quality-review\?view=testplans$"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("fqr-testplans")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                await Assertions.Expect(page.GetByTestId("fqr-page-views").Locator("[data-key=testplans]")).ToHaveAttributeAsync("aria-current", "page");
+                await Assertions.Expect(page.GetByTestId("fqr-extras").Locator("[data-key=testplans]")).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator("#fqt-heading")).ToContainTextAsync("Automated testplans");
                 await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.GetByTestId("fqr-testplans")).ToBeVisibleAsync(new() { Timeout = 120000 });
